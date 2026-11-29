@@ -94,9 +94,10 @@ impl GinuxTools {
 
 /// The checkout's Ginux tools, built (release) on first use in each process,
 /// so a run never uses older Ginux than the checkout:
-/// - the runtime: `cargo build -p ginux-init --bin ginux --target x86_64-unknown-linux-gnu`;
+/// - the runtime: `cargo build -p ginux-init --bin ginux --target x86_64-unknown-linux-gnu`
+///   with `RUSTFLAGS` set to the Makefile's `FREESTANDING_RUSTFLAGS` (upstream #322);
 /// - the CLI and image tool: `cargo build -p ginux-cli -p ginux-oci --target x86_64-unknown-linux-musl`
-///   with `RUSTFLAGS` empty (the checkout's target flags are the runtime's);
+///   with `RUSTFLAGS` empty (the freestanding flags are the runtime's);
 /// - the allocator: `cargo build -p ginux-allocator` for the host, `RUSTFLAGS` empty;
 /// - the helper: `tools/ginux/scripts/ginux-host-instance-helper.sh` as it is.
 pub fn tools(repo: &Path) -> Result<&'static GinuxTools> {
@@ -113,6 +114,21 @@ pub fn tools(repo: &Path) -> Result<&'static GinuxTools> {
     // The ordinary programs build apart from the freestanding runtime, so
     // their different flags never make cargo rebuild the other's crates.
     let host_dir = target_dir.join("host");
+    // The runtime's freestanding link flags are Ginux's own, in its Makefile
+    // (upstream #322); read them from the checkout being built.
+    let makefile = dir.join("Makefile");
+    let freestanding_flags = fs::read_to_string(&makefile)
+        .with_context(|| format!("reading '{}'", makefile.display()))?
+        .lines()
+        .find_map(|line| line.strip_prefix("FREESTANDING_RUSTFLAGS := "))
+        .map(|flags| flags.trim().to_string())
+        .filter(|flags| !flags.is_empty())
+        .with_context(|| {
+            format!(
+                "no `FREESTANDING_RUSTFLAGS := ` line in '{}': the Ginux runtime cannot be linked without it",
+                makefile.display()
+            )
+        })?;
     let step = crate::timeline::Step::begin("tool", "cargo build ginux");
     let cargo = |what: &str, args: &[&str], target: &Path, plain_flags: bool| -> Result<()> {
         crate::teprintln!(
@@ -133,6 +149,8 @@ pub fn tools(repo: &Path) -> Result<&'static GinuxTools> {
             cmd = cmd
                 .env("RUSTFLAGS", "")
                 .env("CC_x86_64_unknown_linux_musl", "gcc");
+        } else {
+            cmd = cmd.env("RUSTFLAGS", &freestanding_flags);
         }
         cmd.run_interactive()?;
         Ok(())

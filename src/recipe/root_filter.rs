@@ -142,11 +142,9 @@ fn rewrite(layer: &Path, out: &Path) -> Result<()> {
         let raw = entry.path()?.into_owned();
         let path = member_path(&raw)?;
         let kind = entry.header().entry_type();
-        if !path.as_os_str().is_empty() {
-            if refusal(&path, kind).is_some() {
-                // Its data is skipped when the next entry is read.
-                continue;
-            }
+        if !path.as_os_str().is_empty() && refusal(&path, kind).is_some() {
+            // Its data is skipped when the next entry is read.
+            continue;
         }
         let mut header = entry.header().clone();
         if entry.size() != header.size()? {

@@ -24,13 +24,25 @@ const RECIPE_API = 1;
 // the release public keys (`*.pub`, possibly none), installed at
 // /usr/share/levitate/release-keys/; without one the system refuses every
 // release (docs/release-engineering.md, sections 2 and 10).
+// recboot (the loader on the ESP, its fallback and the firmware boot entry, in
+// every system's base) installs its `dist` input (tools/recboot/dist) for INIT:
+// the recboot-refresh service, enabled from a base path (systemd: a link under
+// /usr/lib/systemd/system; OpenRC: its script in the default runlevel). It runs
+// once per boot and changes the ESP only after a proven boot.
+// recipe also installs its `licences` input under usr/share/licenses/: the
+// builder's levitate-tools/ (the project's LICENSE-MIT and LICENSE-APACHE and
+// THIRD-PARTY-LICENSES.txt, the notice of every workspace tool the live medium
+// and the systems carry, recab and the install tools included) and ginux/
+// (Ginux's LICENSE and NOTICE and the notice of the crates its programs link).
+// recipe is in every base, so every update carries them.
 // The program output is published by Recipe for the consumer to install; the
 // rootfs output is the tree it installs.
 const NEEDS = #{
     inputs: #{ source: "directory", catalog: "directory?", recipe_guard: "file?", ginux_cli: "file?", ginux_helper: "file?",
                ginux_image: "file?", ginux_runtime: "file?", ginux_allocator: "file?",
                runtime_layout: "file?", runtime_reference: "file?", minimal_layout: "file?",
-               minimal_reference: "file?", program: "file?", dist: "directory?", keys: "directory?" },
+               minimal_reference: "file?", program: "file?", dist: "directory?", keys: "directory?",
+               licences: "directory?" },
     defines: #{ BIN: "recstrap", INSTALL_PATH: "", INIT: "" },
     outputs: #{ program: "file", rootfs: "directory" },
     // Packaging Recipe retains compiler outputs while copying its selected
@@ -40,6 +52,10 @@ const NEEDS = #{
 };
 const PACKAGE = #{ name: "install-tools", description: "One install tool as a static musl program, and the tree it installs" };
 const RUST_TARGET = "x86_64-unknown-linux-musl";
+
+// The licence files recipe's tree installs under usr/share/licenses/.
+const LICENCE_FILES = ["levitate-tools/LICENSE-MIT", "levitate-tools/LICENSE-APACHE",
+    "levitate-tools/THIRD-PARTY-LICENSES.txt", "ginux/LICENSE", "ginux/NOTICE", "ginux/THIRD-PARTY-LICENSES.txt"];
 
 // The inputs Recipe's runtime is staged from.
 const RUNTIME_INPUTS = ["recipe_guard", "ginux_cli", "ginux_helper", "ginux_image", "ginux_runtime", "ginux_allocator",
@@ -75,8 +91,10 @@ fn build(src, out) {
     if bin == "recipe" {
         recipe_state(out.rootfs);
         recipe_runtime(out);
+        install_licences(out.rootfs);
     }
     if bin == "recupdate" { install_recupdate(out.rootfs); }
+    if bin == "recboot" { install_recboot(out.rootfs); }
 }
 
 // Where the program goes in the package tree.
@@ -139,6 +157,12 @@ fn recipe_state(root) {
 
 fn recipe_inputs() {
     if INPUTS.catalog == () { throw "Recipe packaging requires the public catalog input"; }
+    if INPUTS.licences == () {
+        throw "Recipe packaging requires the licences input (the builder writes it: levitate-tools/ and ginux/)";
+    }
+    for file in LICENCE_FILES {
+        if !is_file(join_path(INPUTS.licences, file)) { throw "the licences input lacks " + file; }
+    }
     if !is_file(join_path(INPUTS.catalog, "index.json")) {
         throw "the public catalog has no index.json; run 'recipe index' in recipes/ and commit it";
     }
@@ -168,6 +192,19 @@ fn recipe_runtime(out) {
         "--sudoers", "wheel"]);
     for entry in RUNTIME_MODES {
         target_mode(out.rootfs, entry[0], entry[1]);
+    }
+}
+
+fn install_licences(root) {
+    let dest = join_path(root, "usr/share/licenses");
+    mkdir(dest);
+    copy_tree_contents(INPUTS.licences, dest);
+    for dir in ["usr/share/licenses", "usr/share/licenses/levitate-tools", "usr/share/licenses/ginux"] {
+        target_mode(root, dir, 0o755);
+    }
+    for file in LICENCE_FILES {
+        chmod(join_path(dest, file), 0o644);
+        target_mode(root, "usr/share/licenses/" + file, 0o644);
     }
 }
 
@@ -230,6 +267,39 @@ fn install_recupdate(root) {
     }
 }
 
+// recboot's service for the INIT define, as [source, path, mode].
+fn recboot_files() {
+    if INPUTS.dist == () { throw "recboot packaging requires the dist input (tools/recboot/dist)"; }
+    let init = DEFINES.INIT;
+    if init == "systemd" {
+        [[join_path(INPUTS.dist, "recboot-refresh.service"), "usr/lib/systemd/system/recboot-refresh.service", 0o644]]
+    } else if init == "openrc" {
+        [[join_path(INPUTS.dist, "recboot-refresh.openrc"), "etc/init.d/recboot-refresh", 0o755]]
+    } else {
+        throw "recboot packaging requires INIT (systemd or openrc), not '" + init + "'";
+    }
+}
+
+fn install_recboot(root) {
+    for file in recboot_files() {
+        let dest = join_path(root, file[1]);
+        mkdir(dirname(dest));
+        copy_file(file[0], dest);
+        chmod(dest, file[2]);
+        target_mode(root, file[1], file[2]);
+    }
+    if DEFINES.INIT == "systemd" {
+        // Enabled from /usr/lib, a base path: every update carries the link.
+        let link = join_path(root, "usr/lib/systemd/system/multi-user.target.wants/recboot-refresh.service");
+        mkdir(dirname(link));
+        ln_force("/usr/lib/systemd/system/recboot-refresh.service", link);
+    } else {
+        let link = join_path(root, "etc/runlevels/default/recboot-refresh");
+        mkdir(dirname(link));
+        ln_force("/etc/init.d/recboot-refresh", link);
+    }
+}
+
 fn verify(out) {
     if !is_file(out.program) { throw DEFINES.BIN + " program is missing"; }
     if !is_file(join_path(out.rootfs, install_path())) { throw "the installed package tree lacks /" + install_path(); }
@@ -245,6 +315,14 @@ fn verify(out) {
         }
         for path in ["usr/share/recipe/sources/levitate.toml", "usr/share/recipe/sources/levitate/index.json"] {
             if !is_file(join_path(out.rootfs, path)) { throw "Recipe's official source is missing " + path; }
+        }
+        for file in LICENCE_FILES {
+            if !is_file(join_path(out.rootfs, "usr/share/licenses/" + file)) { throw "/usr/share/licenses/" + file + " is not installed"; }
+        }
+    }
+    if DEFINES.BIN == "recboot" {
+        for file in recboot_files() {
+            if !is_file(join_path(out.rootfs, file[1])) { throw "recboot is missing /" + file[1]; }
         }
     }
     if DEFINES.BIN == "recupdate" {

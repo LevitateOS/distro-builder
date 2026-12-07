@@ -1,26 +1,20 @@
 //! The source offer of a release: `SOURCES.txt`, written next to the ISO by
 //! the release build, and the `LICENSES.txt` the system recipe puts into the
-//! image (`/usr/share/doc/levitate/LICENSES.txt`). Both carry the same written
-//! offer; the list names the exact upstream source of every package and
-//! component of the release (docs/release-engineering.md).
+//! image (`/usr/share/doc/levitate/LICENSES.txt`). Both carry the same offer:
+//! the complete corresponding source is published in the source store
+//! (`LevitateOS/sources`, `crate::source_mirror`), and a written offer stays as
+//! a second route (docs/release-engineering.md, section 12).
 //!
-//! The list covers, sorted and without any time or host in it:
-//!
-//! - the kernel: the pinned kernel.org tarball (`kernel/metadata.rhai`);
-//! - the components built from a pinned source by a recipe (`SOURCES` of the
-//!   default set's recipes and their dependencies, of the initramfs's busybox
-//!   and of the display server), except
-//!   LevitateOS's own prebuilt programs, whose source is this repository;
-//! - one entry per source package of the base lock and the desktop lock: for
-//!   Fedora the source RPM the locked binary RPM's own header names, for
-//!   Alpine the aports commit the package's `.PKGINFO` names.
-//!
-//! The locks pin binary packages and carry neither source hashes nor licences,
-//! so those come from the packages' own headers in the download store; a fact
-//! that is in neither place is written `unknown`, never guessed.
+//! `SOURCES.txt` is made from the build's `sources.json`
+//! (`crate::source_mirror`): one row per mirrored file, in groups (the kernel,
+//! the initramfs busybox, the recipes' pinned sources, the build scripts,
+//! Recipe's Rocky runtime images, and the source packages of the base and
+//! desktop locks), sorted and without any time or host in it. Every row names
+//! the SHA-256 of its mirrored file and its address in the source store; a
+//! licence no header states is written `unknown`, never guessed.
 
 use anyhow::{ensure, Context, Result};
-use distro_contract::profile::{Libc, PackageBackend};
+use distro_contract::profile::PackageBackend;
 use distro_contract::Variant;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -30,59 +24,42 @@ use std::process::{Command, Stdio};
 
 use crate::pipeline::source::preseed_recipe;
 use crate::recipe::rootfs_source::{lock_path, lock_rows, store_dir, LockRow};
+use crate::source_mirror::{group, Collection, STORE_URL};
 use distro_contract::profile::Flavour;
 
 /// The list's file name, next to the ISO and as an asset of the release.
 pub(crate) const FILE: &str = "SOURCES.txt";
 
-/// The written offer, word for word.
-pub(crate) const OFFER: &str = "For at least three years after the release, on request to the project's issue \
-tracker (https://github.com/LevitateOS/LevitateOS/issues) we provide the complete corresponding source code of \
-every GPL- and LGPL-licensed program in the release on a medium customarily used for software interchange, for \
-no more than the cost of physically performing the distribution. The exact upstream source packages and their \
-hashes are listed in SOURCES.txt.";
+/// The offer, word for word: the source store first, the written offer second.
+pub(crate) const OFFER: &str = "The complete corresponding source of every program in this release is published \
+at https://github.com/LevitateOS/sources, as listed with hashes in SOURCES.txt. It stays there while this release \
+is offered for download and for at least three years after that. In addition, for the same period, we provide it \
+on request to the project's issue tracker (https://github.com/LevitateOS/LevitateOS/issues) on a medium \
+customarily used for software interchange, for no more than the cost of physically performing the distribution.";
 
-const UNKNOWN: &str = "unknown";
-const KOJI: &str = "https://kojipkgs.fedoraproject.org/packages";
-const APORTS: &str = "https://gitlab.alpinelinux.org/alpine/aports/-/tree";
-const KERNEL_LICENSE: &str = "GPL-2.0-only WITH Linux-syscall-note";
+pub(crate) const UNKNOWN: &str = "unknown";
+pub(crate) const KOJI: &str = "https://kojipkgs.fedoraproject.org/packages";
+pub(crate) const APORTS: &str = "https://gitlab.alpinelinux.org/alpine/aports/-/tree";
+pub(crate) const KERNEL_LICENSE: &str = "GPL-2.0-only WITH Linux-syscall-note";
 /// A source hosted under this owner is the project's own: its source is the
 /// repository, not an upstream package.
-const OWN: &str = "https://github.com/LevitateOS/";
+pub(crate) const OWN: &str = "https://github.com/LevitateOS/";
 
-/// One line of the list.
-struct Entry {
-    name: String,
-    version: String,
-    licenses: BTreeSet<String>,
-    url: String,
-    sha256: String,
-    /// The binary packages (or the kernel's own output) built from it.
-    packages: BTreeSet<String>,
-}
-
-impl Entry {
-    fn line(&self) -> String {
-        let licenses = if self.licenses.is_empty() {
-            UNKNOWN.to_string()
-        } else {
-            self.licenses.iter().cloned().collect::<Vec<_>>().join("; ")
-        };
-        let packages = self.packages.iter().cloned().collect::<Vec<_>>().join(",");
-        format!("{}\t{}\t{licenses}\t{}\t{}\t{packages}\n", self.name, self.version, self.url, self.sha256)
-    }
+/// The release the base lock names (`release()`): Fedora's number (`45`) or
+/// Alpine's branch without its `v` (`3.24`).
+pub(crate) fn lock_release(variant: &Variant) -> Result<String> {
+    let base = lock_path(&preseed_recipe(variant, Flavour::Base))?;
+    let text = fs::read_to_string(&base).with_context(|| format!("reading {}", base.display()))?;
+    text.lines()
+        .find_map(|line| line.trim().strip_prefix("fn release() {")?.strip_suffix('}'))
+        .map(|value| value.trim().trim_matches('"').trim_start_matches('v').to_string())
+        .filter(|value| !value.is_empty())
+        .with_context(|| format!("{} has no release()", base.display()))
 }
 
 /// The packages' own world, as the lock names it: "Fedora 45" or "Alpine 3.24".
 fn package_world(variant: &Variant) -> Result<String> {
-    let base = lock_path(&preseed_recipe(variant, Flavour::Base))?;
-    let text = fs::read_to_string(&base).with_context(|| format!("reading {}", base.display()))?;
-    let release = text
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("fn release() {")?.strip_suffix('}'))
-        .map(|value| value.trim().trim_matches('"').trim_start_matches('v').to_string())
-        .filter(|value| !value.is_empty())
-        .with_context(|| format!("{} has no release()", base.display()))?;
+    let release = lock_release(variant)?;
     Ok(match variant.contract.profile.packages {
         PackageBackend::Rpm => format!("Fedora {release} RPM"),
         PackageBackend::Apk => format!("Alpine {release} APK"),
@@ -117,11 +94,12 @@ pub(crate) fn licenses_text(variant: &Variant) -> Result<String> {
             "The licence texts of the packages are in /usr/share/licenses, one folder for each package."
         }
         PackageBackend::Apk => {
-            "Alpine's packages carry the name of their licence, not its text. The texts this system has are in \
-             /usr/share/licenses, one folder for each licence identifier the packages declare (for example \
-             GPL-2.0-or-later/LICENSE); /usr/share/licenses/MISSING.txt lists the identifiers whose text it \
-             does not have, each with the packages that declare it. A package that ships its own licence \
-             files installs them with the package."
+            "Alpine's packages carry the name of their licence, not its text, so the texts are taken from \
+             the source packages: /usr/share/licenses/<origin>/ holds each source package's licence and \
+             copyright files (aports/ those of its Alpine build folder, <archive>/ those of each upstream \
+             archive), and /usr/share/licenses/common/<identifier>/LICENSE the generic text of each declared \
+             licence. /usr/share/licenses/INDEX.txt lists every package with its source package, its \
+             licence and its licence folder, or why it has none."
         }
     };
     Ok(format!(
@@ -134,204 +112,176 @@ pub(crate) fn licenses_text(variant: &Variant) -> Result<String> {
          The licences of the project and of the software in the release: {licenses}\n\
          The project's own programs are in https://github.com/LevitateOS/LevitateOS.\n\
          \n\
-         The exact source package of everything in the release, with its licence and hash, is listed in \
-         SOURCES.txt, an asset of this release:\n{sources}\n\
+         The complete corresponding source of everything in the release is published in the source store, \
+         {store}. SOURCES.txt, an asset of this release, lists every source with its licence, the SHA-256 \
+         of its file and its address in the store:\n{sources}\n\
          \n\
-         Written offer\n\
+         Source and written offer\n\
          \n\
          {OFFER}\n",
         version = identity.os_version,
         licenses = licenses_url(variant),
         sources = sources_url(variant),
+        store = STORE_URL,
     ))
 }
 
-/// The licence texts the system recipe installs under `/usr/share/licenses`,
-/// as the `license_texts` input: records `@@@ <path>` followed by the file's
-/// text, each record ending in a newline and joined by one more.
-///
-/// AcornOS: the identifiers the locked packages declare in their `.PKGINFO`
-/// (and the kernel's), each with the text the project holds for it in
-/// `LICENSES/<identifier>.txt` (a `-only`, `-or-later` or `+` identifier takes
-/// the text of its family: `GPL-2.0.txt` serves `GPL-2.0-or-later`) as
-/// `<identifier>/LICENSE`; every identifier without a text is listed in
-/// `MISSING.txt` with the packages that declare it, never given an invented
-/// text. A text added to `LICENSES/` is picked up by its name alone.
-/// LevitateOS: empty, Fedora's packages carry their own texts.
-pub(crate) fn license_texts(variant: &Variant) -> Result<String> {
-    if variant.contract.profile.packages == PackageBackend::Rpm {
-        return Ok(String::new());
-    }
-    // The desktop lock's APKs are in the store only once its preseed ran;
-    // every package a lock names has to be read, or the list is incomplete.
-    let desktop = preseed_recipe(variant, Flavour::Desktop);
-    crate::recipe::rootfs_source::preseed_rootfs_source(&variant.repo_root, &variant.id, &desktop, Flavour::Desktop, false)
-        .context("acquiring the desktop lock to read its packages' licences")?;
-    let mut declared: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let mut unread = Vec::new();
-    for row in lock_packages(variant)? {
-        let info = stored(variant, &row).map(|path| apk_info(&path)).transpose();
-        match info {
-            Ok(Some(info)) => {
-                let ids = info.get("license").map(|text| license_ids(text)).unwrap_or_default();
-                if ids.is_empty() {
-                    declared.entry(UNKNOWN.into()).or_default().insert(row.name.clone());
-                }
-                for id in ids {
-                    declared.entry(id).or_default().insert(row.name.clone());
-                }
-            }
-            Ok(None) => unread.push(format!("{} (not in the download store)", row.id)),
-            Err(error) => unread.push(format!("{}: {error:#}", row.id)),
-        }
-    }
-    ensure!(
-        unread.is_empty(),
-        "the licences of these locked packages could not be read from their .PKGINFO, so the licence list \
-         would be incomplete: {}. Run the desktop and base preseeds (`cargo xtask build` does) and rebuild.",
-        unread.join("; ")
-    );
-    for id in license_ids(KERNEL_LICENSE) {
-        declared.entry(id).or_default().insert("linux".into());
-    }
-
-    let dir = variant.repo_root.join("LICENSES");
-    let mut records = Vec::new();
-    let mut missing = String::new();
-    for (id, packages) in &declared {
-        match license_file(&dir, id) {
-            Some(file) => {
-                let text = fs::read_to_string(&file).with_context(|| format!("reading {}", file.display()))?;
-                records.push((format!("{id}/LICENSE"), text));
-            }
-            None => {
-                let packages = packages.iter().cloned().collect::<Vec<_>>().join(",");
-                missing.push_str(&format!("{id}\t{packages}\n"));
-            }
-        }
-    }
-    records.push((
-        "MISSING.txt".into(),
-        format!(
-            "# Licence identifiers declared by the packages of this system (the Alpine package locks and the \
-             kernel)\n# whose text this image does not carry. One per line: the identifier, a tab, the packages \
-             that declare it.\n# A package that ships its own licence files installs them with the package.\n{missing}"
-        ),
-    ));
-    let mut text = String::new();
-    for (index, (path, content)) in records.iter().enumerate() {
-        ensure!(
-            content.ends_with('\n') && !content.lines().any(|line| line.starts_with("@@@ ")),
-            "the licence text for {path} would break the record format of the license_texts input"
-        );
-        if index > 0 {
-            text.push('\n');
-        }
-        text.push_str(&format!("@@@ {path}\n{content}"));
-    }
-    Ok(text)
-}
-
-/// The licence identifiers of a package's `license` field: an SPDX expression
-/// or, as Alpine writes some, a plain list. The operators and parentheses go;
-/// `Public Domain` is one identifier.
-fn license_ids(expression: &str) -> BTreeSet<String> {
-    let flat = expression.replace(['(', ')', ','], " ").replace("Public Domain", "Public-Domain");
-    flat.split_whitespace()
-        .filter(|token| !matches!(*token, "AND" | "OR" | "WITH"))
-        .map(str::to_string)
-        .collect()
-}
-
-/// The text the project holds for licence `id`: `LICENSES/<id>.txt`, else that
-/// of the id's family without `+`, `-only` or `-or-later`.
-fn license_file(dir: &Path, id: &str) -> Option<PathBuf> {
-    let safe = |name: &str| {
-        !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'+' | b'_'))
-    };
-    let family = id.trim_end_matches('+');
-    let family = family.strip_suffix("-or-later").or_else(|| family.strip_suffix("-only")).unwrap_or(family);
-    [id, family]
-        .into_iter()
-        .filter(|name| safe(name))
-        .map(|name| dir.join(format!("{name}.txt")))
-        .find(|path| path.is_file())
-}
-
-/// Writes [`FILE`] into the release's run directory `dir`.
+/// Writes [`FILE`] and a copy of the build's `sources.json` (with the
+/// licence facts the system part wrote) into the release's run directory `dir`.
 pub(crate) fn write(variant: &Variant, dir: &Path) -> Result<()> {
+    let repo = &variant.repo_root;
+    let path = crate::source_mirror::collection_path(repo, &variant.id);
+    let mut collection = Collection::read(&path).with_context(|| {
+        "reading the build's source collection; the source step of `cargo xtask build` writes it, so build again"
+    })?;
+    ensure!(
+        collection.distro == variant.id,
+        "{} is the source collection of {}, not of {}; build again",
+        path.display(),
+        collection.distro,
+        variant.id
+    );
+    collection.refresh_licences(repo);
+    collection.write(&path)?;
+    collection.write(&dir.join(crate::source_mirror::SOURCES_JSON))?;
+
     let identity = &variant.contract.identity;
-    let world = package_world(variant)?;
-    let mut groups: Vec<(&str, &str, Vec<Entry>)> = Vec::new();
-
-    let (packages_title, packages_note, packages) = match variant.contract.profile.packages {
-        PackageBackend::Rpm => (
-            "fedora-source-packages",
-            "One entry for each source RPM of the base lock and the desktop lock \
-             (distro/builder/os-recipes/sources). The source RPM's name, version and release are read from the \
-             SOURCERPM tag of the locked binary RPM's own header, and its licence from the LICENSE tag \
-             (the locks pin binary RPMs and carry neither). The URL is where Fedora's Koji keeps that source \
-             RPM, derived from those three. The SHA-256 of a source RPM is unknown to the locks, so it is \
-             written unknown; the SHA-256 of every binary RPM is in the locks.",
-            fedora_entries(variant)?,
-        ),
-        PackageBackend::Apk => (
-            "alpine-source-packages",
-            "One entry for each origin (source package) of the base lock and the desktop lock \
-             (distro/builder/os-recipes/sources). The origin, version, licence and the aports commit are read from \
-             the .PKGINFO of the locked APK (the locks pin APKs and carry none of them). The URL is the origin's \
-             folder in Alpine's aports repository at that commit: its APKBUILD names the upstream source \
-             archives and their hashes (SHA-512), which this list does not repeat, so the SHA-256 column is \
-             unknown; the SHA-256 of every APK is in the locks.",
-            alpine_entries(variant)?,
-        ),
-    };
-    groups.push((
-        "kernel",
-        "The kernel, built by this project from the pinned kernel.org tarball \
-         (distro/builder/os-recipes/kernel/metadata.rhai).",
-        vec![kernel_entry(variant)?],
-    ));
-    groups.push((
-        "components-built-from-pinned-sources",
-        "Components built or taken from a pinned source by a recipe (SOURCES of the recipe). A prebuilt \
-         program pinned by its SHA-256 (busybox, GPL-2.0-only) is listed by the pinned file's URL; its \
-         source is the upstream project's release of the same version. LevitateOS's own programs are not listed: their \
-         source is https://github.com/LevitateOS/LevitateOS and the repositories it names.",
-        recipe_entries(variant)?,
-    ));
-    groups.push((packages_title, packages_note, packages));
-
-    let mut text = format!(
-        "SOURCES.txt: the source of {} {} (release serial {})\n\n{OFFER}\n\n",
+    let title = format!(
+        "SOURCES.txt: the source of {} {} (release serial {})",
         identity.os_name, identity.os_version, identity.release_serial
     );
+    let intro = format!(
+        "{} is built from {} packages, its own programs and a kernel built from pinned source. This list is \
+         written by the release build from the pins the build used and the files it collected, sorted.",
+        identity.os_name,
+        package_world(variant)?
+    );
+    let text = render(&title, &intro, &collection, variant.contract.profile.packages);
+    let list = dir.join(FILE);
+    distro_contract::runs::write_atomic(&list, text.as_bytes()).with_context(|| format!("writing {}", list.display()))?;
+    crate::tprintln!("[release] wrote {FILE} ({} bytes) and {}", text.len(), crate::source_mirror::SOURCES_JSON);
+    Ok(())
+}
+
+/// The note under a group's title.
+fn group_note(title: &str, backend: PackageBackend) -> &'static str {
+    match title {
+        group::KERNEL => {
+            "The kernel, built by this project from the pinned kernel.org tarball \
+             (distro/builder/os-recipes/kernel/metadata.rhai). Its configuration and build scripts are in the \
+             build-scripts entry."
+        }
+        group::BUSYBOX => {
+            "The busybox the live and the installed initramfs run, built from these pinned sources by \
+             distro/builder/os-recipes/busybox-static.rhai. Its configuration and recipe are in the build-scripts \
+             entry."
+        }
+        group::RECIPES => {
+            "Components built or taken from a pinned source by a recipe (SOURCES of the default set's recipes \
+             and their dependencies, and of the display server): the pinned file, or git archive of the pinned \
+             commit. LevitateOS's own programs are not listed: their source is \
+             https://github.com/LevitateOS/LevitateOS and the repositories it names."
+        }
+        group::BUN => {
+            "The Bun runtime the install TUI's single binary carries (bun build --compile links it statically): \
+             Bun's source at the tag distro/builder/os-recipes/bun-toolchain.rhai pins, and oven-sh/WebKit \
+             (JavaScriptCore, LGPL-2.0-or-later) at the commit that Bun tree pins in WEBKIT_VERSION, both as git \
+             archive of the commit. Every other library Bun's build links statically, at \
+             the commit or tag its tree pins (scripts/build/deps), as git archive of that commit, with the licence \
+             Bun's LICENSE.md states for it (hdrhistogram and rust-argon2, which it leaves out, with their own \
+             trees' licences), and the ICU source tarball WebKit's Linux release builds into its libraries, as \
+             WebKit's Dockerfiles pin it. Every crates.io package Bun's Cargo.lock names (bun/crate/<name>), as \
+             the .crate file checked against the lock's checksum, with the licence its Cargo.toml states (\"see \
+             crate\" when it states none that can be read). SQLite is in Bun's own tree; simdutf is in WebKit's (Source/WTF/wtf/simdutf); \
+             Bun's base64 is its own code (src/base64). Bun's LICENSE.md says how to relink Bun with a changed WebKit."
+        }
+        group::BUILD => {
+            "The release's build scripts: git archive of the superproject commit for distro/builder/os-recipes, \
+             distro/variants and LICENSES, and of the recipes/ submodule at the commit it records. They hold the \
+             kernel's and busybox's configuration and every recipe that builds a component."
+        }
+        group::ROCKY => {
+            "Recipe's two runtime images (usr/share/recipe/runtime/compiler.oci.tar and minimal.oci.tar): one Rocky \
+             Linux source RPM for every binary RPM that went into them (the base rootfs's RPM database before any \
+             pruning, and the RPMs merged into it; tools/recipe/bootstrap), each checked against the Rocky key \
+             pinned in product-ci.json, and the Rust source of the toolchain they carry, checked against its \
+             published SHA-256."
+        }
+        group::FEDORA if backend == PackageBackend::Rpm => {
+            "One entry for each source RPM of the base lock and the desktop lock \
+             (distro/builder/os-recipes/sources), named by the SOURCERPM tag of the locked binary RPMs' own \
+             headers, with the licence their LICENSE tag states. Each was fetched from Fedora (Koji's signed copy, \
+             the updates or release source tree, else Koji's unsigned copy), its name, version and release \
+             checked, and its signature checked against the Fedora key the lock generator trusts; sources.json \
+             records the copies that carry no signature."
+        }
+        group::ALPINE => {
+            "One entry for each origin (source package) of the base lock and the desktop lock, read from the \
+             locked APKs' .PKGINFO. Each mirrored file is a tar of the origin's aports folder at the commit the \
+             packages name (APKBUILD, patches, init files), every upstream file its source= names, checked against \
+             the APKBUILD's SHA-512, and a SOURCE-INFO file naming the commit and the URLs."
+        }
+        _ => "Sources of the release.",
+    }
+}
+
+/// The text of a source list (`SOURCES.txt`, and the backfill's
+/// `SOURCES-MIRROR.txt`): `title`, the offer, the store and the commits,
+/// `intro`, the columns, then one group per kind of source. Data lines have
+/// seven tab-separated columns: name, version, licence, upstream URL,
+/// SHA-256 of the mirrored file, mirror URL (a split file: its part URLs,
+/// comma-joined) and the binary packages built from it (comma-joined).
+pub(crate) fn render(title: &str, intro: &str, collection: &Collection, backend: PackageBackend) -> String {
+    let mut text = format!("{title}\n\n{OFFER}\n\nSource store: {STORE_URL}\n");
+    if !collection.superproject.is_empty() {
+        text.push_str(&format!(
+            "Built from the LevitateOS superproject at commit {} and its recipes/ submodule at commit {}.\n",
+            collection.superproject, collection.recipes
+        ));
+    }
     text.push_str(&format!(
-        "{} is built from {world} packages, its own programs and a kernel built from pinned source. \
-         This list is written by the release build from the pins the build used, sorted, and carries \
-         `unknown` wherever a fact is in no pin or package header.\n\
-         Columns, separated by a tab: name, version, licence (as the package states it; several \
-         binary packages of one source may state several), source URL, SHA-256 of that source, \
-         the binary packages built from it.\n",
-        identity.os_name
+        "{intro}\n\
+         Every row names one file in the source store, the complete source of that row.\n\
+         Columns, separated by a tab: name, version, licence (as the package states it; several binary packages of \
+         one source may state several; unknown when no header states one), upstream URL, SHA-256 of the mirrored \
+         file, mirror URL (a file split in parts: the part URLs, comma-joined), the binary packages built from it.\n"
     ));
-    for (title, note, mut entries) in groups {
-        entries.sort_by(|a, b| (&a.name, &a.version).cmp(&(&b.name, &b.version)));
-        text.push_str(&format!("\n[{title}] {} entries\n# {note}\n", entries.len()));
-        for entry in &entries {
-            text.push_str(&entry.line());
+    if collection.skipped {
+        text.push_str(
+            "This build was made with --no-sources: no source was collected, so it lists none and cannot be \
+             published.\n",
+        );
+    }
+    for line in &collection.missing {
+        text.push_str(&format!("Not collected: {line}\n"));
+    }
+    let mut groups: BTreeMap<usize, (&str, Vec<&crate::source_mirror::Entry>)> = BTreeMap::new();
+    for entry in &collection.entries {
+        let rank = group::ORDER.iter().position(|g| *g == entry.group).unwrap_or(group::ORDER.len());
+        groups.entry(rank).or_insert_with(|| (entry.group.as_str(), Vec::new())).1.push(entry);
+    }
+    for (_, (title, mut entries)) in groups {
+        entries.sort_by(|a, b| (&a.name, &a.version, &a.asset).cmp(&(&b.name, &b.version, &b.asset)));
+        text.push_str(&format!("\n[{title}] {} entries\n# {}\n", entries.len(), group_note(title, backend)));
+        for entry in entries {
+            let licences = if entry.licences.is_empty() { UNKNOWN.to_string() } else { entry.licences.join("; ") };
+            text.push_str(&format!(
+                "{}\t{}\t{licences}\t{}\t{}\t{}\t{}\n",
+                entry.name,
+                entry.version,
+                entry.upstream.first().map(String::as_str).unwrap_or(UNKNOWN),
+                entry.sha256,
+                entry.mirror_url,
+                entry.packages.join(",")
+            ));
         }
     }
-    let path = dir.join(FILE);
-    distro_contract::runs::write_atomic(&path, text.as_bytes())
-        .with_context(|| format!("writing {}", path.display()))?;
-    crate::tprintln!("[release] wrote {FILE} ({} bytes)", text.len());
-    Ok(())
+    text
 }
 
 /// The base lock's and the desktop lock's rows (the packages the system and
 /// the default set are made of), each package once.
-fn lock_packages(variant: &Variant) -> Result<Vec<LockRow>> {
+pub(crate) fn lock_packages(variant: &Variant) -> Result<Vec<LockRow>> {
     let mut seen = BTreeSet::new();
     let mut rows = Vec::new();
     for flavour in [Flavour::Base, Flavour::Desktop] {
@@ -345,57 +295,14 @@ fn lock_packages(variant: &Variant) -> Result<Vec<LockRow>> {
 }
 
 /// A locked package's file in the download store, when the store has it.
-fn stored(variant: &Variant, row: &LockRow) -> Option<PathBuf> {
+pub(crate) fn stored(variant: &Variant, row: &LockRow) -> Option<PathBuf> {
     Some(store_dir(&variant.repo_root).join(&row.sha256)).filter(|path| path.is_file())
-}
-
-fn fedora_entries(variant: &Variant) -> Result<Vec<Entry>> {
-    let mut sources: BTreeMap<String, Entry> = BTreeMap::new();
-    for row in lock_packages(variant)? {
-        let header = stored(variant, &row).and_then(|path| match rpm_header(&path) {
-            Ok(header) => Some(header),
-            Err(error) => {
-                crate::tprintln!("[release] warning: {}: {error:#}", row.id);
-                None
-            }
-        });
-        let (srpm, license) = match header {
-            Some((srpm, license)) => (Some(srpm), license),
-            None => (koji_srpm(&row.url), None),
-        };
-        let parsed = srpm.as_deref().and_then(split_srpm);
-        let entry = match (&srpm, &parsed) {
-            (Some(srpm), Some((name, version, release))) => sources.entry(srpm.clone()).or_insert_with(|| Entry {
-                name: name.clone(),
-                version: format!("{version}-{release}"),
-                licenses: BTreeSet::new(),
-                url: format!("{KOJI}/{name}/{version}/{release}/src/{srpm}"),
-                sha256: UNKNOWN.into(),
-                packages: BTreeSet::new(),
-            }),
-            _ => {
-                // No store file and no koji URL: the binary package is all the lock says.
-                crate::tprintln!("[release] warning: {} has no source RPM name in the store or its URL", row.id);
-                sources.entry(format!("binary:{}", row.id)).or_insert_with(|| Entry {
-                    name: row.name.clone(),
-                    version: UNKNOWN.into(),
-                    licenses: BTreeSet::new(),
-                    url: UNKNOWN.into(),
-                    sha256: UNKNOWN.into(),
-                    packages: BTreeSet::new(),
-                })
-            }
-        };
-        entry.licenses.extend(license);
-        entry.packages.insert(row.name);
-    }
-    Ok(sources.into_values().collect())
 }
 
 /// `name-version-release.src.rpm` of a koji URL
 /// (`packages/<source name>/<version>/<release>/...`), which names the source
 /// RPM exactly.
-fn koji_srpm(url: &str) -> Option<String> {
+pub(crate) fn koji_srpm(url: &str) -> Option<String> {
     let rest = url.strip_prefix(KOJI)?.strip_prefix('/')?;
     let mut parts = rest.split('/');
     let (name, version, release) = (parts.next()?, parts.next()?, parts.next()?);
@@ -403,7 +310,7 @@ fn koji_srpm(url: &str) -> Option<String> {
 }
 
 /// `(name, version, release)` of `name-version-release.src.rpm`.
-fn split_srpm(srpm: &str) -> Option<(String, String, String)> {
+pub(crate) fn split_srpm(srpm: &str) -> Option<(String, String, String)> {
     let stem = srpm.strip_suffix(".src.rpm")?;
     let mut parts = stem.rsplitn(3, '-');
     let (release, version, name) = (parts.next()?, parts.next()?, parts.next()?);
@@ -412,13 +319,22 @@ fn split_srpm(srpm: &str) -> Option<(String, String, String)> {
 
 /// The source RPM and the licence an RPM's own header states. Reads the lead,
 /// the signature header and the main header only.
-fn rpm_header(path: &Path) -> Result<(String, Option<String>)> {
+pub(crate) fn rpm_header(path: &Path) -> Result<(String, Option<String>)> {
     const SOURCERPM: u32 = 1044;
     const LICENSE: u32 = 1014;
+    let mut tags = rpm_tags(path, &[SOURCERPM, LICENSE], false)?;
+    let srpm = tags.remove(&SOURCERPM).filter(|s| s.ends_with(".src.rpm")).context("the header has no SOURCERPM")?;
+    Ok((srpm, tags.remove(&LICENSE)))
+}
+
+/// The string tags `wanted` of an RPM's main header (those it has). With
+/// `source`, the lead must say it is a source RPM.
+pub(crate) fn rpm_tags(path: &Path, wanted: &[u32], source: bool) -> Result<BTreeMap<u32, String>> {
     let mut file = BufReader::new(fs::File::open(path).with_context(|| format!("opening {}", path.display()))?);
     let mut lead = [0u8; 96];
     file.read_exact(&mut lead).context("reading the RPM lead")?;
     ensure!(lead[..4] == [0xed, 0xab, 0xee, 0xdb], "{} is not an RPM", path.display());
+    ensure!(!source || lead[6..8] == [0, 1], "{} is not a source RPM", path.display());
     read_section(&mut file, true).context("reading the signature header")?;
     let (index, data) = read_section(&mut file, false).context("reading the main header")?;
     let string = |wanted: u32| -> Option<String> {
@@ -427,16 +343,15 @@ fn rpm_header(path: &Path) -> Result<(String, Option<String>)> {
         let end = rest.iter().position(|b| *b == 0)?;
         Some(String::from_utf8_lossy(&rest[..end]).into_owned())
     };
-    let srpm = string(SOURCERPM).filter(|s| s.ends_with(".src.rpm")).context("the header has no SOURCERPM")?;
-    Ok((srpm, string(LICENSE)))
+    Ok(wanted.iter().filter_map(|tag| string(*tag).map(|value| (*tag, value))).collect())
 }
 
 /// One RPM header index entry: (tag, type, offset, count).
-type IndexEntry = (u32, u32, u32, u32);
+pub(crate) type IndexEntry = (u32, u32, u32, u32);
 
 /// One RPM header section: its index entries (tag, type, offset, count) and
 /// data; `pad` skips the padding to 8 bytes the signature header has.
-fn read_section(file: &mut impl Read, pad: bool) -> Result<(Vec<IndexEntry>, Vec<u8>)> {
+pub(crate) fn read_section(file: &mut impl Read, pad: bool) -> Result<(Vec<IndexEntry>, Vec<u8>)> {
     let mut intro = [0u8; 16];
     file.read_exact(&mut intro)?;
     ensure!(intro[..3] == [0x8e, 0xad, 0xe8], "not an RPM header");
@@ -461,45 +376,9 @@ fn read_section(file: &mut impl Read, pad: bool) -> Result<(Vec<IndexEntry>, Vec
     Ok((entries, data))
 }
 
-fn alpine_entries(variant: &Variant) -> Result<Vec<Entry>> {
-    let mut sources: BTreeMap<(String, String, String), Entry> = BTreeMap::new();
-    for row in lock_packages(variant)? {
-        let info = stored(variant, &row).and_then(|path| match apk_info(&path) {
-            Ok(info) => Some(info),
-            Err(error) => {
-                crate::tprintln!("[release] warning: {}: {error:#}", row.id);
-                None
-            }
-        });
-        let field = |key: &str| info.as_ref().and_then(|info| info.get(key)).cloned();
-        let origin = field("origin").or_else(|| field("pkgname")).unwrap_or_else(|| row.name.clone());
-        let version = field("pkgver").unwrap_or_else(|| UNKNOWN.into());
-        let commit = field("commit").unwrap_or_else(|| UNKNOWN.into());
-        // The repository folder (main, community) is in the lock's URL:
-        // .../<release>/<repository>/<arch>/<file>.
-        let repository = row.url.rsplit('/').nth(2).unwrap_or(UNKNOWN).to_string();
-        let url = if commit == UNKNOWN || repository == UNKNOWN {
-            UNKNOWN.to_string()
-        } else {
-            format!("{APORTS}/{commit}/{repository}/{origin}")
-        };
-        let entry = sources.entry((origin.clone(), version.clone(), commit)).or_insert_with(|| Entry {
-            name: origin,
-            version,
-            licenses: BTreeSet::new(),
-            url,
-            sha256: UNKNOWN.into(),
-            packages: BTreeSet::new(),
-        });
-        entry.licenses.extend(field("license"));
-        entry.packages.insert(row.name);
-    }
-    Ok(sources.into_values().collect())
-}
-
 /// The `key = value` lines of an APK's `.PKGINFO` (the first of a repeated
 /// key). Read with the host's `tar`, which the build already needs.
-fn apk_info(path: &Path) -> Result<BTreeMap<String, String>> {
+pub(crate) fn apk_info(path: &Path) -> Result<BTreeMap<String, String>> {
     let output = Command::new("tar")
         .arg("-xzOf")
         .arg(path)
@@ -516,66 +395,4 @@ fn apk_info(path: &Path) -> Result<BTreeMap<String, String>> {
         }
     }
     Ok(info)
-}
-
-fn kernel_entry(variant: &Variant) -> Result<Entry> {
-    let pin = crate::pipeline::kernel::pin(variant)?;
-    Ok(Entry {
-        name: "linux".into(),
-        version: pin.version.clone(),
-        licenses: BTreeSet::from([KERNEL_LICENSE.to_string()]),
-        url: crate::pipeline::kernel::source_tarball_url(variant)?,
-        sha256: pin.sha256,
-        packages: BTreeSet::from([format!("linux-{}", pin.release)]),
-    })
-}
-
-/// The pinned sources of the recipes that make up the release.
-fn recipe_entries(variant: &Variant) -> Result<Vec<Entry>> {
-    let repo = &variant.repo_root;
-    let dir = repo.join("recipes");
-    let mut files: Vec<PathBuf> = crate::default_set::closure(repo, &variant.contract.desktop.recipes)?
-        .iter()
-        .map(|name| dir.join(format!("{name}.rhai")))
-        .collect();
-    files.push(repo.join(crate::release::BUSYBOX_RECIPE));
-    files.extend(crate::display_server::recipe(variant));
-    let libc = match variant.contract.profile.libc {
-        Libc::Glibc => "glibc",
-        Libc::Musl => "musl",
-    };
-    let mut entries = Vec::new();
-    for file in files {
-        let folder = file.parent().context("a recipe has a folder")?;
-        let declaration = levitate_recipe::needs::declaration(&file, Some(folder))
-            .with_context(|| format!("reading {}", file.display()))?;
-        let declared = &declaration.declared;
-        let license = declared.about.as_ref().and_then(|about| about["license"].as_str()).map(str::to_string);
-        let sources: Vec<_> = declared
-            .sources
-            .iter()
-            .filter(|(name, _)| name.as_str() != levitate_recipe::declarations::PACKAGES_SOURCE)
-            .filter(|(_, source)| source.libc.is_none_or(|l| l.as_str() == libc))
-            .collect();
-        for (key, source) in &sources {
-            use levitate_recipe::declarations::Origin;
-            let (url, sha256) = match &source.origin {
-                Origin::Url { url, sha256 } => (url.clone(), sha256.clone()),
-                Origin::Git { git, commit, .. } => (format!("git+{git}@{commit}"), UNKNOWN.to_string()),
-            };
-            if url.trim_start_matches("git+").starts_with(OWN) {
-                continue;
-            }
-            let recipe = declaration.name().to_string();
-            entries.push(Entry {
-                name: if sources.len() == 1 { recipe.clone() } else { format!("{recipe}/{key}") },
-                version: declaration.version().unwrap_or(UNKNOWN).to_string(),
-                licenses: license.iter().cloned().collect(),
-                url,
-                sha256,
-                packages: BTreeSet::from([format!("recipe {recipe}")]),
-            });
-        }
-    }
-    Ok(entries)
 }

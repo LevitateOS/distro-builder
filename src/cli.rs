@@ -26,6 +26,37 @@ pub enum Command {
         /// The `release` product only: build from a tree with uncommitted
         /// changes; its manifest records `"dirty": true`.
         allow_dirty: bool,
+        /// The `release` product only: write the ISO even though it carries
+        /// test hooks (`release_media`), with a warning.
+        allow_test_hooks: bool,
+        /// The `release` product only: build with a kernel whose configuration
+        /// lacks options of the variant's kconfig, with a warning
+        /// (`kernel::check_release_kconfig`).
+        allow_kconfig_drift: bool,
+        /// Skip collecting the release's sources into the source store
+        /// (`source_mirror`); its `sources.json` says so, and such an image
+        /// cannot be published.
+        no_sources: bool,
+    },
+    /// Print what collecting `distro`'s sources would fetch and what the store
+    /// already holds, with the mirror URL each would get (`source_mirror`).
+    SourcesPlan { distro: String },
+    /// Collect `distro`'s sources into the store and write its `sources.json`
+    /// (what a build does before its system part).
+    SourcesCollect { distro: String },
+    /// Collect the sources an older release's six-column `list` (its
+    /// `SOURCES.txt`) names, with Recipe's runtime images listed from its
+    /// `base` part (`base.tar.zst`), and write `sources.json` and
+    /// `SOURCES-MIRROR.txt` to `output`, planned into `bucket-<os>-<serial>`.
+    /// `tree` is a checkout of that release's commit with its submodules: its
+    /// variant and runtime-image pins are read from there.
+    SourcesBackfill {
+        distro: String,
+        serial: u64,
+        list: PathBuf,
+        base: PathBuf,
+        tree: PathBuf,
+        output: PathBuf,
     },
     /// Print the key of a prebuilt (`prebuilt::Key`): `family` is `tools`,
     /// `tui`, `desktop-apps`, `display-server` or `login-screen`, `name` a tool
@@ -102,7 +133,10 @@ pub fn usage() -> String {
     format!(
         "Usage: distro-builder --repo-root <dir> <command>\n\n\
          Commands:\n  \
-         release build <product> <distro> [--exact] [--no-prebuilt] [--allow-dirty]  build a release ISO from its cached parts ({releases}); --exact: reuse only what byte-identical Recipe and Ginux built, and use no prebuilt; --no-prebuilt: compile our tools and the TUI binary instead of reusing or downloading them; --allow-dirty: build the release product from a tree with uncommitted changes (its manifest records \"dirty\": true)\n  \
+         release build <product> <distro> [--exact] [--no-prebuilt] [--allow-dirty] [--allow-test-hooks] [--allow-kconfig-drift] [--no-sources]  build a release ISO from its cached parts ({releases}); --exact: reuse only what byte-identical Recipe and Ginux built, and use no prebuilt; --no-prebuilt: compile our tools and the TUI binary instead of reusing or downloading them; --allow-dirty: build the release product from a tree with uncommitted changes (its manifest records \"dirty\": true); --allow-test-hooks: write the release ISO even though it carries test hooks, with a warning; --allow-kconfig-drift: build the release product with a kernel built without options of the kconfig, with a warning; --no-sources: skip collecting the sources (sources.json says skipped; such an image cannot be published)\n  \
+         sources plan <distro>                              print which sources the store holds and which a collection would fetch, with their mirror URLs\n  \
+         sources collect <distro>                           collect a distro's sources into .artifacts/store and write .artifacts/sources/<distro>/sources.json\n  \
+         sources backfill <distro> --serial <n> --list <SOURCES.txt> --base <base.tar.zst> --tree <checkout> --output <dir>  collect the sources an older release's six-column SOURCES.txt names (and its runtime images' from its base part), reading its variant and runtime pins from <checkout>, a checkout of that release's commit with its submodules; write sources.json and SOURCES-MIRROR.txt to <dir>\n  \
          product prepare <product> <distro> <dir>           prepare a product's rootfs and overlay ({products})\n  \
          transform build product-erofs <prepared_dir>       write a prepared product's EROFS images\n  \
          artifact prepare-tool-source <package> <dir>       write a tool's offline source tree\n  \
@@ -132,6 +166,9 @@ impl Command {
                 exact,
                 no_prebuilt,
                 allow_dirty,
+                allow_test_hooks,
+                allow_kconfig_drift,
+                no_sources,
             } => {
                 push(&[&"release", &"build", &product.name(), distro]);
                 if *exact {
@@ -143,7 +180,40 @@ impl Command {
                 if *allow_dirty {
                     push(&[&"--allow-dirty"]);
                 }
+                if *allow_test_hooks {
+                    push(&[&crate::release_media::ALLOW_FLAG]);
+                }
+                if *allow_kconfig_drift {
+                    push(&[&crate::kernel::ALLOW_KCONFIG_DRIFT_FLAG]);
+                }
+                if *no_sources {
+                    push(&[&"--no-sources"]);
+                }
             }
+            Self::SourcesPlan { distro } => push(&[&"sources", &"plan", distro]),
+            Self::SourcesCollect { distro } => push(&[&"sources", &"collect", distro]),
+            Self::SourcesBackfill {
+                distro,
+                serial,
+                list,
+                base,
+                tree,
+                output,
+            } => push(&[
+                &"sources",
+                &"backfill",
+                distro,
+                &"--serial",
+                &serial.to_string(),
+                &"--list",
+                list,
+                &"--base",
+                base,
+                &"--tree",
+                tree,
+                &"--output",
+                output,
+            ]),
             Self::PrebuiltList => push(&[&"prebuilt", &"list"]),
             Self::PrebuiltPublishRuntime => push(&[&"prebuilt", &"publish-runtime"]),
             Self::PrebuiltKey {
@@ -243,7 +313,9 @@ pub fn parse(args: &[String]) -> Result<(PathBuf, Command), Usage> {
     let words: Vec<&str> = rest.iter().map(String::as_str).collect();
     let command = match words.as_slice() {
         ["release", "build", name, id, flags @ ..]
-            if flags.iter().all(|flag| ["--exact", "--no-prebuilt", "--allow-dirty"].contains(flag)) =>
+            if flags.iter().all(|flag| {
+                ["--exact", "--no-prebuilt", "--allow-dirty", "--no-sources", crate::release_media::ALLOW_FLAG, crate::kernel::ALLOW_KCONFIG_DRIFT_FLAG].contains(flag)
+            }) =>
         {
             let product = product(name)?;
             if !product.is_iso() {
@@ -258,6 +330,23 @@ pub fn parse(args: &[String]) -> Result<(PathBuf, Command), Usage> {
                 exact: flags.contains(&"--exact"),
                 no_prebuilt: flags.contains(&"--no-prebuilt"),
                 allow_dirty: flags.contains(&"--allow-dirty"),
+                allow_test_hooks: flags.contains(&crate::release_media::ALLOW_FLAG),
+                allow_kconfig_drift: flags.contains(&crate::kernel::ALLOW_KCONFIG_DRIFT_FLAG),
+                no_sources: flags.contains(&"--no-sources"),
+            }
+        }
+        ["sources", "plan", id] => Command::SourcesPlan { distro: distro(id)? },
+        ["sources", "collect", id] => Command::SourcesCollect { distro: distro(id)? },
+        ["sources", "backfill", id, "--serial", serial, "--list", list, "--base", base, "--tree", tree, "--output", output] => {
+            Command::SourcesBackfill {
+                distro: distro(id)?,
+                serial: serial
+                    .parse()
+                    .map_err(|_| Usage(format!("--serial takes a release serial number, not '{serial}'")))?,
+                list: list.into(),
+                base: base.into(),
+                tree: tree.into(),
+                output: output.into(),
             }
         }
         ["prebuilt", "list"] => Command::PrebuiltList,

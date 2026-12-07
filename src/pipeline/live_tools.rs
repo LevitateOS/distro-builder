@@ -39,7 +39,9 @@ const fn tool(package: &'static str, binary: Option<&'static str>, layer: ToolLa
 /// update replaces them. recab is in the base of both install modes; only an
 /// A/B install's boot step (`recsetup --boot ab`) writes and enables its
 /// `recab-started` service, and on a mutable system every A/B command
-/// refuses. Last, the install screen's split pane.
+/// refuses. recboot (the loader on the ESP, its fallback copy and the
+/// firmware boot entry) is in the base of both install modes too, with its
+/// `recboot-refresh` service enabled. Last, the install screen's split pane.
 pub(crate) const LIVE_TOOLS: &[LiveTool] = &[
     tool("recpart", None, ToolLayer::Overlay),
     tool("recstrap", None, ToolLayer::Overlay),
@@ -47,6 +49,7 @@ pub(crate) const LIVE_TOOLS: &[LiveTool] = &[
     tool("recstrap", Some("recchroot"), ToolLayer::Overlay),
     tool("recstrap", Some("recsetup"), ToolLayer::Overlay),
     tool("recab", None, ToolLayer::Rootfs),
+    tool("recboot", None, ToolLayer::Rootfs),
     tool("recguest", None, ToolLayer::Rootfs),
     tool("levitate-recipe", None, ToolLayer::Rootfs),
     tool("recupdate", None, ToolLayer::Rootfs),

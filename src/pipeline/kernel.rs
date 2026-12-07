@@ -284,6 +284,83 @@ pub fn kconfig_text(variant: &Variant) -> Result<String> {
     Ok(text)
 }
 
+/// Every `CONFIG_X=value` line of `kconfig` (the variant's kernel
+/// configuration, [`kconfig_text`]) that the built kernel configuration
+/// `config` (a `.config`) does not have, each with what it got instead. A
+/// `=n` line is met by an unset option.
+pub fn kconfig_dropped(kconfig: &str, config: &str) -> Result<Vec<String>> {
+    let have: std::collections::HashMap<&str, &str> = config
+        .lines()
+        .filter(|line| line.starts_with("CONFIG_"))
+        .filter_map(|line| line.split_once('='))
+        .collect();
+    let mut dropped = Vec::new();
+    for line in kconfig.lines().map(str::trim).filter(|line| line.starts_with("CONFIG_")) {
+        let Some((name, want)) = line.split_once('=') else {
+            bail!("kconfig line is not CONFIG_X=value: '{line}'");
+        };
+        let ok = match have.get(name) {
+            Some(got) => *got == want,
+            None => want == "n",
+        };
+        if !ok {
+            dropped.push(format!("{line} (got {})", have.get(name).copied().unwrap_or("unset")));
+        }
+    }
+    Ok(dropped)
+}
+
+/// The built configuration in a kernel bundle, relative to its root.
+pub const KERNEL_CONFIG_PATH: &str = "kernel-build/.config";
+
+/// The override of [`check_release_kconfig`]: build the release with a kernel
+/// whose configuration lacks options of the variant's kconfig.
+pub const ALLOW_KCONFIG_DRIFT_FLAG: &str = "--allow-kconfig-drift";
+
+static ALLOW_KCONFIG_DRIFT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Lets this build go on with a kernel that lacks kconfig options
+/// ([`ALLOW_KCONFIG_DRIFT_FLAG`]): [`check_release_kconfig`] warns instead of
+/// failing.
+pub fn select_allow_kconfig_drift() {
+    ALLOW_KCONFIG_DRIFT.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Fails unless the kernel installed at `kernel` (`runs::kernel_dir`) was
+/// built with every option of the variant's kconfig. A kconfig change (such
+/// as the console fonts the release relies on, once `video=` is gone) only
+/// reaches a release once the kernel is rebuilt and republished; the release
+/// build runs this so a stale prebuilt kernel cannot ship quietly.
+pub fn check_release_kconfig(variant: &Variant, kernel: &Path) -> Result<()> {
+    let path = kernel.join(KERNEL_CONFIG_PATH);
+    let config = std::fs::read_to_string(&path).with_context(|| {
+        format!(
+            "reading the installed kernel's configuration {}; republish the kernel with `cargo xtask kernel publish {}`",
+            path.display(),
+            variant.id
+        )
+    })?;
+    let dropped = kconfig_dropped(&kconfig_text(variant)?, &config)?;
+    if dropped.is_empty() {
+        return Ok(());
+    }
+    let message = format!(
+        "the installed {} kernel ({}) was built without {} option(s) of the kconfig ({SHARED_KCONFIG} and the \
+         variant's kconfig): {}. Rebuild and republish it with `cargo xtask kernel publish {}`, then install it; to \
+         build the release with this kernel anyway, pass `{ALLOW_KCONFIG_DRIFT_FLAG}`.",
+        variant.id,
+        path.display(),
+        dropped.len(),
+        dropped.join(", "),
+        variant.id
+    );
+    if ALLOW_KCONFIG_DRIFT.load(std::sync::atomic::Ordering::SeqCst) {
+        crate::tprintln!("warning: {ALLOW_KCONFIG_DRIFT_FLAG}: {message}");
+        return Ok(());
+    }
+    bail!("{message}")
+}
+
 /// The kconfig the recipes are given: [`kconfig_text`], written to the
 /// variant's recipe work directory.
 fn merged_kconfig(variant: &Variant) -> Result<PathBuf> {

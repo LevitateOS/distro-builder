@@ -243,7 +243,10 @@ pub(crate) fn system(variant: &Variant, kernel: &Path) -> Result<Part> {
 }
 
 /// `product`'s overlay part, built on `system` (the system part).
+/// A product built from another's parts (`ProductId::parts_product`: test-release
+/// from release's) links that product's overlay part.
 pub(crate) fn overlay(variant: &Variant, product: ProductId, system: &Part) -> Result<Part> {
+    let product = product.parts_product();
     let kind = format!("overlay-{product}");
     let build = crate::product::build(product);
     let label = label(&kind, &variant.id);

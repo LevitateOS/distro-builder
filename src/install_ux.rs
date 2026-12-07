@@ -30,6 +30,27 @@ pub use distro_contract::install_ux::{
 /// the install tests treat it as the live serial console being ready.
 pub const LIVE_LOGIN_HINT: &str = "root is logged in on every console (no password)";
 
+/// The line under [`LIVE_LOGIN_HINT`] in `/etc/issue` and in `live-help`:
+/// the live session runs no SSH server, and how to start one for an install
+/// over the network. A root password does not work over SSH (OpenSSH's
+/// default `PermitRootLogin prohibit-password`), so the way in is a key.
+pub fn live_ssh_hint(init: distro_contract::profile::InitSystem) -> String {
+    let start = match init {
+        distro_contract::profile::InitSystem::Systemd => "systemctl start sshd",
+        distro_contract::profile::InitSystem::Openrc => "rc-service sshd start",
+    };
+    format!(
+        "SSH is off. To install over the network: put your public key in \
+         /root/.ssh/authorized_keys, then run `{start}`."
+    )
+}
+
+/// What a test medium's `/etc/issue` and `live-help` say in place of
+/// [`live_ssh_hint`]: its test tree starts sshd and lets in the key from the
+/// boot injection medium.
+pub const TEST_SSH_LINE: &str =
+    "Test medium: sshd runs and takes the key from the BOOT_INJECT boot injection medium.";
+
 /// The screen's apps, resolved from the workspace.
 pub struct Screen<'a> {
     pub docs: &'a TuiApp,

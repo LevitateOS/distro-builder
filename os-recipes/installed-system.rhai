@@ -269,9 +269,12 @@ fn pretty_name() {
 
 // What the image says about the licences of its software and where its source
 // is: the builder's `licenses` input (src/source_offer.rs), the same written
-// offer as the release's SOURCES.txt. The licence texts the builder collected
-// (its `license_texts` input: records "@@@ <path>" and the file's text, each
-// ending in a newline and joined by one more) go under usr/share/licenses.
+// offer as the release's SOURCES.txt. The licence files the builder harvested
+// (its `licence_files` input, src/licence_files.rs) are copied under
+// usr/share/licenses byte for byte, and the texts it generated (its
+// `license_texts` input, INDEX.txt: records "@@@ <path>" and the file's text,
+// each ending in a newline and joined by one more) are written there. Both
+// are empty on LevitateOS, whose packages carry their own licence files.
 fn licenses(root) {
     for path in ["usr/share/doc", "usr/share/doc/levitate"] { directory(root, path, 0o755); }
     put(root, "usr/share/doc/levitate/LICENSES.txt", read_file(INPUTS.licenses), 0o644);
@@ -279,6 +282,7 @@ fn licenses(root) {
     records.remove(0);
     if records.len() == 0 { return; }
     directory(root, "usr/share/licenses", 0o755);
+    copy_tree_contents(INPUTS.licence_files, join_path(root, "usr/share/licenses"));
     for record in records {
         let end = record.index_of("\n");
         let path = record.sub_string(0, end);
@@ -456,8 +460,10 @@ fn apply(root, init) {
     if is_file(join_path(root, "etc/motd")) { put(root, "etc/motd", "Welcome to " + pretty_name() + ".\n", 0o644); }
     put(root, "etc/locale.conf", "LANG=C.UTF-8\n", 0o644);
     locale_env(root, init);
-    // sshd's privilege-separation directories.
+    // sshd's privilege-separation directories and its runtime directory, so
+    // sshd starts wherever it is enabled or started by hand.
     for path in ["var/empty/sshd", "usr/share/empty.sshd"] { directory(root, path, 0o755); }
+    sshd_runtime_dir(root, init);
     let gettys = [];
     for console in all_consoles() { gettys.push([console, ""]); }
     consoles(root, init, gettys);

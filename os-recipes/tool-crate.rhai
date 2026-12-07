@@ -6,7 +6,11 @@ const RECIPE_API = 1;
 // One cargo build covers every binary, so the crate compiles once however many
 // programs it has and however many distros package them. The output `bins` is a
 // directory with one executable per binary; install-tools.rhai takes each as
-// its `program` input.
+// its `program` input. `bins` also holds THIRD-PARTY-LICENSES.txt, the notice of
+// the crates, Rust standard library and musl the programs link: the builder
+// writes it from the vendored tree into the source's notice/ folder
+// (distro/builder/src/notices.rs), so it is part of the source and of the
+// prebuilt's key, and it travels with the programs.
 const NEEDS = #{
     inputs: #{ source: "directory" },
     defines: #{ BINS: "recstrap" },
@@ -17,6 +21,8 @@ const NEEDS = #{
 };
 const PACKAGE = #{ name: "tool-crate" };
 const RUST_TARGET = "x86_64-unknown-linux-musl";
+// The third-party notice in the prepared source.
+const NOTICE = "notice/THIRD-PARTY-LICENSES.txt";
 
 fn bins() { DEFINES.BINS.split(",") }
 
@@ -60,6 +66,12 @@ fn build(src, out) {
         mv(join_path(target_dir, name), program);
         chmod(program, 0o755);
     }
+    let notice = join_path(INPUTS.source, NOTICE);
+    if !is_file(notice) {
+        throw "the source has no " + NOTICE + ": import the source closure the builder prepares (distro-builder artifact prepare-tool-source), which writes it";
+    }
+    copy_file(notice, join_path(out, "THIRD-PARTY-LICENSES.txt"));
+    chmod(join_path(out, "THIRD-PARTY-LICENSES.txt"), 0o644);
 }
 
 // recipe calls libc's renameat2, which the musl that Rust's musl target links
@@ -79,4 +91,5 @@ fn verify(out) {
     for name in bins() {
         if !is_file(join_path(out, name)) { throw name + " output is missing"; }
     }
+    if !is_file(join_path(out, "THIRD-PARTY-LICENSES.txt")) { throw "the third-party notice is missing"; }
 }

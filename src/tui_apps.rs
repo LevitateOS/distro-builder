@@ -156,6 +156,12 @@ pub struct Story {
     pub env: BTreeMap<String, String>,
     #[serde(default)]
     pub steps: Vec<StoryStep>,
+    /// A story of the real tools on a live system, never replayed against stand-ins:
+    /// the install scenario's `--driver ui` replays it over SSH, filling the
+    /// `{placeholders}` of its arguments, keys and expected text
+    /// (`install_tests::story::PLACEHOLDERS`); `cargo xtask check tui` only parses it.
+    #[serde(default)]
+    pub real: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -166,6 +172,10 @@ pub struct StoryStep {
     pub keys: String,
     /// Text the screen must show afterwards.
     pub expect: Option<String>,
+    /// A real story's slow step (an apply, a copy): the install scenario waits the
+    /// setup budget for its text instead of the short step wait.
+    #[serde(default)]
+    pub long: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]

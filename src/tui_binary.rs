@@ -9,6 +9,16 @@
 //! `tui-binary` recipe owns frozen dependency acquisition, compilation and
 //! publication; its `bun-toolchain` dependency owns the verified compiler and
 //! target runtime. No host Bun installation or node_modules cache is required.
+//!
+//! The binary's third-party notice (`THIRD-PARTY-LICENSES.txt`, REC-19) is the
+//! prebuilt's second file. The builder puts `notice/` in the source snapshot:
+//! the notice's head with the Bun runtime's licence
+//! (`LICENSES/third-party/bun-<version>-LICENSE.md`), the npm packages the apps
+//! import (`npm-packages.tsv`, walked exactly from `bun.lock`), the standard
+//! licence texts and the project's licence files. `tui-binary.rhai` reads each
+//! package's licence and files from the frozen install it compiles with and
+//! writes the notice, so the notice is made from what the key hashes. The image
+//! gets it at `usr/share/licenses/<binary>/`.
 
 use crate::tui_apps::{TuiApp, Workspace};
 use anyhow::{Context, Result, bail};
@@ -22,8 +32,21 @@ use std::path::Path;
 /// The install screen's binary (test-install-base overlay).
 pub(crate) const INSTALL_BINARY: &str = "usr/local/libexec/install-tui";
 
-/// The one file of the TUI binary's prebuilt, and the recipe's output of that name.
+/// The TUI binary's file in its prebuilt, and the recipe's output of that name.
 const PROGRAM: &str = "program";
+/// The recipe's output holding the notice.
+const NOTICE_OUTPUT: &str = "notice";
+/// The files of the TUI binary's prebuilt: the program and its third-party notice.
+pub(crate) const PREBUILT_FILES: [&str; 2] = [PROGRAM, crate::notices::NOTICE_FILE];
+/// The pinned Bun recipe (its `PACKAGE.version` names the runtime the binary embeds).
+pub(crate) const BUN_RECIPE: &str = "distro/builder/os-recipes/bun-toolchain.rhai";
+/// The Bun runtime's licences, as its LICENSE.md lists them: Bun itself (MIT),
+/// JavaScriptCore and WebKit (LGPL-2.0-or-later), tinycc (LGPL-2.1-or-later) and the
+/// other libraries it links statically (boringssl, libarchive, zstd, picohttpparser,
+/// ICU and the MIT, BSD, Apache-2.0 and zlib ones).
+pub(crate) const BUN_LICENCE: &str = "MIT AND LGPL-2.0-or-later AND LGPL-2.1-or-later AND Apache-2.0 AND BSD-2-Clause AND \
+BSD-3-Clause AND ISC AND OpenSSL AND Zlib AND Unicode-3.0 AND (BSD-3-Clause OR GPL-2.0-only) AND \
+(MIT OR Artistic-1.0-Perl)";
 
 const LIB_DIRS: &[&str] = &["usr/lib", "usr/lib64", "lib", "lib64"];
 
@@ -57,7 +80,7 @@ pub(crate) fn install(
         crate::prebuilt::Family::Tui,
         stem,
         || tui_key(repo_root, stem, target, source.path()),
-        &[PROGRAM],
+        &PREBUILT_FILES,
         || crate::prebuilt::source_commits(repo_root, source_dirs(repo_root).unwrap_or_default()),
         || {
             let target_input = source.path().join("runtime-target");
@@ -74,7 +97,10 @@ pub(crate) fn install(
             .discard_superseded()
             .run()
             .context("building the TUI layer through Recipe")?;
-            Ok(vec![(PROGRAM.to_string(), result.file(PROGRAM)?)])
+            Ok(vec![
+                (PROGRAM.to_string(), result.file(PROGRAM)?),
+                (crate::notices::NOTICE_FILE.to_string(), result.file(NOTICE_OUTPUT)?),
+            ])
         },
     )?;
     let published = obtained.path(PROGRAM)?.to_path_buf();
@@ -85,6 +111,18 @@ pub(crate) fn install(
     fs::copy(&published, &binary)
         .with_context(|| format!("copying published TUI program '{}'", published.display()))?;
     fs::set_permissions(&binary, fs::Permissions::from_mode(0o755))?;
+    // The notice and the project's licence files go with the binary, in the same layer.
+    let licences = layer.join("usr/share/licenses").join(stem);
+    fs::create_dir_all(&licences)?;
+    let notice = obtained.path(crate::notices::NOTICE_FILE)?;
+    fs::copy(notice, licences.join(crate::notices::NOTICE_FILE))
+        .with_context(|| format!("copying the TUI program's notice '{}'", notice.display()))?;
+    for file in crate::notices::PROJECT_LICENCES {
+        fs::copy(repo_root.join(file), licences.join(file)).with_context(|| format!("copying {file}"))?;
+    }
+    for file in fs::read_dir(&licences)? {
+        fs::set_permissions(file?.path(), fs::Permissions::from_mode(0o644))?;
+    }
 
     let bin_dir = layer.join(BIN_DIR);
     fs::create_dir_all(&bin_dir).with_context(|| format!("creating '{}'", bin_dir.display()))?;
@@ -164,7 +202,7 @@ fn source_dirs(repo_root: &Path) -> Result<Vec<std::path::PathBuf>> {
 /// the apps, and every member a selected member's package.json names among its
 /// dependencies (any kind: a dev or peer dependency may be imported for its types), by
 /// package name. Paths relative to the checkout, as `workspaces` names them.
-fn imported_members(repo_root: &Path, members: &[String], apps: &[&TuiApp]) -> Result<BTreeSet<String>> {
+fn imported_members(repo_root: &Path, members: &[String], apps: &[&TuiApp], kinds: &[&str]) -> Result<BTreeSet<String>> {
     let mut by_name = BTreeMap::new();
     for member in members {
         let path = repo_root.join(member).join("package.json");
@@ -194,7 +232,7 @@ fn imported_members(repo_root: &Path, members: &[String], apps: &[&TuiApp]) -> R
             continue;
         }
         let Some((_, manifest)) = by_name.values().find(|(path, _)| *path == member) else { continue };
-        for kind in ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"] {
+        for kind in kinds {
             for name in manifest.get(kind).and_then(serde_json::Value::as_object).into_iter().flat_map(|deps| deps.keys()) {
                 if let Some((path, _)) = by_name.get(name) {
                     todo.push(path.clone());
@@ -246,7 +284,7 @@ fn prepare_source(repo_root: &Path, work: &Path, apps: &[&TuiApp]) -> Result<tem
         .iter()
         .map(|member| member.as_str().map(str::to_owned).context("workspace member is a path string"))
         .collect::<Result<_>>()?;
-    let imported = imported_members(repo_root, &members, apps)?;
+    let imported = imported_members(repo_root, &members, apps, &ALL_DEPENDENCIES)?;
     for member in &members {
         let relative = Path::new(member);
         if relative.as_os_str().is_empty()
@@ -320,9 +358,217 @@ fn prepare_source(repo_root: &Path, work: &Path, apps: &[&TuiApp]) -> Result<tem
         source.path().join("entry.ts"),
         entry_source(repo_root, repo_root, apps)?,
     )?;
+    write_notice_inputs(repo_root, source.path(), &members, apps)?;
     // The key hashes modes: the same on every machine, whatever its umask.
     crate::prebuilt::normalize_modes(source.path())?;
     Ok(source)
+}
+
+/// Every kind of dependency a package.json names.
+const ALL_DEPENDENCIES: [&str; 4] = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
+/// The kinds that can reach the compiled program (a dev dependency is a tool or types).
+const RUNTIME_DEPENDENCIES: [&str; 3] = ["dependencies", "peerDependencies", "optionalDependencies"];
+
+/// Writes the source snapshot's `notice/` (see the module docs): `head.txt`, the
+/// notice up to its npm entries; `npm-packages.tsv`, one line per npm package the
+/// apps can import at run time (`<install path>\t<name>\t<version>\t<required|optional>`,
+/// the path as `bun install --linker=hoisted` lays it out); `LICENSES/`, the
+/// standard texts for a package that ships no licence file; and the project's
+/// licence files.
+fn write_notice_inputs(repo_root: &Path, source: &Path, members: &[String], apps: &[&TuiApp]) -> Result<()> {
+    let dir = source.join(crate::notices::NOTICE_DIR);
+    fs::create_dir_all(dir.join("LICENSES"))?;
+    let bun = bun_version(repo_root)?;
+    let bun_file = repo_root.join(format!("LICENSES/third-party/bun-{bun}-LICENSE.md"));
+    let bun_text = fs::read_to_string(&bun_file).with_context(|| {
+        format!(
+            "Bun {bun}'s LICENSE.md is not committed: fetch \
+             https://raw.githubusercontent.com/oven-sh/bun/bun-v{bun}/LICENSE.md into {}",
+            bun_file.display()
+        )
+    })?;
+    let names: Vec<&str> = apps.iter().map(|app| app.name.as_str()).collect();
+    let mut notice = crate::notices::Notice::new(format!("{} (the TUI apps {})", file_stem(INSTALL_BINARY), names.join(", ")));
+    notice.note("The TUI apps are TypeScript, compiled into one program by `bun build --compile`, which embeds the");
+    notice.note("Bun runtime. The npm packages listed after Bun are the ones the apps import, from bun.lock, as");
+    notice.note("installed for the compile. The apps themselves are the project's (MIT OR Apache-2.0; LICENSE-MIT and");
+    notice.note("LICENSE-APACHE are beside this file).");
+    notice.add_fixed(crate::notices::Entry {
+        name: "Bun runtime".into(),
+        version: bun,
+        licence: BUN_LICENCE.into(),
+        repository: "https://github.com/oven-sh/bun".into(),
+        notes: vec!["JavaScriptCore's source is at https://github.com/oven-sh/WebKit (LICENSE.md says how to relink Bun).".into()],
+        texts: vec![crate::notices::Text { file: "LICENSE.md".into(), body: bun_text }],
+    });
+    fs::write(dir.join("head.txt"), notice.render_with(false))?;
+    let lock = read_bun_lock(&repo_root.join("bun.lock"))?;
+    let runtime = imported_members(repo_root, members, apps, &RUNTIME_DEPENDENCIES)?;
+    let mut tsv = String::from("# install path\tname\tversion\trequired or optional (written by distro-builder, tui_binary.rs)\n");
+    for package in npm_packages(&lock, &runtime)? {
+        tsv.push_str(&format!(
+            "{}\t{}\t{}\t{}\n",
+            package.path,
+            package.name,
+            package.version,
+            if package.required { "required" } else { "optional" }
+        ));
+    }
+    fs::write(dir.join("npm-packages.tsv"), tsv)?;
+    for entry in fs::read_dir(repo_root.join("LICENSES"))? {
+        let entry = entry?;
+        if entry.file_type()?.is_file() && entry.path().extension().is_some_and(|e| e == "txt") {
+            fs::copy(entry.path(), dir.join("LICENSES").join(entry.file_name()))?;
+        }
+    }
+    for file in crate::notices::PROJECT_LICENCES {
+        fs::copy(repo_root.join(file), dir.join(file))?;
+    }
+    Ok(())
+}
+
+/// The Bun version `bun-toolchain.rhai` pins (`PACKAGE.version`).
+fn bun_version(repo_root: &Path) -> Result<String> {
+    let text = fs::read_to_string(repo_root.join(BUN_RECIPE)).with_context(|| format!("reading {BUN_RECIPE}"))?;
+    text.lines()
+        .find(|line| line.trim_start().starts_with("const PACKAGE"))
+        .and_then(|line| line.split("version: \"").nth(1))
+        .and_then(|rest| rest.split('"').next())
+        .map(str::to_string)
+        .with_context(|| format!("{BUN_RECIPE} has no PACKAGE version"))
+}
+
+/// `bun.lock` as JSON (Bun writes it with trailing commas).
+fn read_bun_lock(path: &Path) -> Result<serde_json::Value> {
+    let text = fs::read_to_string(path).with_context(|| format!("reading '{}'", path.display()))?;
+    let mut out = String::with_capacity(text.len());
+    let chars: Vec<char> = text.chars().collect();
+    let (mut in_string, mut escaped) = (false, false);
+    for (i, &c) in chars.iter().enumerate() {
+        if in_string {
+            out.push(c);
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        if c == '"' {
+            in_string = true;
+        } else if c == ',' && chars[i + 1..].iter().find(|c| !c.is_whitespace()).is_some_and(|n| *n == '}' || *n == ']') {
+            continue;
+        }
+        out.push(c);
+    }
+    serde_json::from_str(&out).with_context(|| format!("parsing '{}'", path.display()))
+}
+
+/// One npm package of the program.
+struct NpmPackage {
+    path: String,
+    name: String,
+    version: String,
+    required: bool,
+}
+
+/// The package names of a bun.lock key (`a/@scope/b` is `a`, `@scope/b`).
+fn key_segments(key: &str) -> Vec<String> {
+    let mut segments = Vec::new();
+    let mut parts = key.split('/');
+    while let Some(part) = parts.next() {
+        if part.starts_with('@') {
+            segments.push(format!("{part}/{}", parts.next().unwrap_or_default()));
+        } else {
+            segments.push(part.to_string());
+        }
+    }
+    segments
+}
+
+/// Every npm package the workspace members `runtime` (paths) reach through the
+/// dependencies that can be imported at run time, as `bun.lock` resolves them:
+/// a dependency of the package at key `a/b` is `a/b/<dep>`, else `a/<dep>`,
+/// else `<dep>` (a workspace member's at `<member name>/<dep>`, else `<dep>`).
+/// A package reached only through optional dependencies (or another platform's)
+/// is optional: the recipe skips it when the install has no such package.
+fn npm_packages(lock: &serde_json::Value, runtime: &BTreeSet<String>) -> Result<Vec<NpmPackage>> {
+    use serde_json::Value;
+    let workspaces = lock["workspaces"].as_object().context("bun.lock has no workspaces")?;
+    let packages = lock["packages"].as_object().context("bun.lock has no packages")?;
+    let member_of_name: BTreeMap<&str, &str> = workspaces
+        .iter()
+        .filter_map(|(path, ws)| Some((ws["name"].as_str()?, path.as_str())))
+        .collect();
+    let resolve = |scope: &[String], dep: &str| -> Option<String> {
+        (0..=scope.len()).rev().map(|n| {
+            let mut key = scope[..n].join("/");
+            if !key.is_empty() {
+                key.push('/');
+            }
+            key + dep
+        })
+        .find(|key| packages.contains_key(key))
+    };
+    // Key -> required; a key upgraded from optional to required is walked again.
+    let mut found: BTreeMap<String, bool> = BTreeMap::new();
+    let mut queue: Vec<(Vec<String>, String, bool, String)> = Vec::new();
+    let push_deps = |queue: &mut Vec<(Vec<String>, String, bool, String)>, scope: Vec<String>, meta: &Value, required: bool, from: &str| {
+        let optional_peers: BTreeSet<&str> =
+            meta["optionalPeers"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        for (kind, need) in [("dependencies", required), ("optionalDependencies", false), ("peerDependencies", required)] {
+            for (dep, spec) in meta[kind].as_object().into_iter().flatten() {
+                if spec.as_str().is_some_and(|s| s.starts_with("workspace:")) {
+                    continue;
+                }
+                let need = need && !(kind == "peerDependencies" && optional_peers.contains(dep.as_str()));
+                queue.push((scope.clone(), dep.clone(), need, from.to_string()));
+            }
+        }
+    };
+    for member in runtime {
+        let ws = workspaces.get(member).with_context(|| format!("bun.lock has no workspace {member}; run `bun install`"))?;
+        let scope = ws["name"].as_str().map(|n| vec![n.to_string()]).unwrap_or_default();
+        push_deps(&mut queue, scope, ws, true, member);
+    }
+    while let Some((scope, dep, required, from)) = queue.pop() {
+        let Some(key) = resolve(&scope, &dep) else {
+            if required {
+                bail!("bun.lock resolves no {dep} for {from}; run `bun install` and commit bun.lock");
+            }
+            continue;
+        };
+        match found.get(&key) {
+            Some(true) => continue,
+            Some(false) if !required => continue,
+            _ => {}
+        }
+        found.insert(key.clone(), required);
+        let entry = &packages[&key];
+        let id = entry[0].as_str().unwrap_or_default();
+        if id.contains("@workspace:") {
+            continue;
+        }
+        push_deps(&mut queue, key_segments(&key), &entry[2], required, &key);
+    }
+    let mut list = Vec::new();
+    for (key, required) in found {
+        let id = packages[&key][0].as_str().with_context(|| format!("bun.lock entry {key} has no package id"))?;
+        if id.contains("@workspace:") {
+            continue;
+        }
+        let at = id.rfind('@').filter(|at| *at > 0).with_context(|| format!("bun.lock entry {key} has the id '{id}', not name@version"))?;
+        let segments = key_segments(&key);
+        let path = match member_of_name.get(segments[0].as_str()) {
+            Some(member) if segments.len() > 1 => format!("{member}/node_modules/{}", segments[1..].join("/node_modules/")),
+            _ => format!("node_modules/{}", segments.join("/node_modules/")),
+        };
+        list.push(NpmPackage { path, name: id[..at].to_string(), version: id[at + 1..].to_string(), required });
+    }
+    list.sort_by(|a, b| (&a.name, &a.version, &a.path).cmp(&(&b.name, &b.version, &b.path)));
+    Ok(list)
 }
 
 /// The shared libraries the bun build for `libc` links are in `rootfs`.

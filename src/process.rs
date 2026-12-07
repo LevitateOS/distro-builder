@@ -339,7 +339,7 @@ pub const HOST_TOOLS: &[HostTool] = &[
     },
     HostTool {
         program: "curl",
-        purpose: "downloads busybox and the Fedora repository indexes",
+        purpose: "downloads the release's source packages and the Fedora repository indexes",
         needs: &[Build, BaseLock],
         dnf: &["curl"],
         apt: &["curl"],
@@ -348,6 +348,14 @@ pub const HOST_TOOLS: &[HostTool] = &[
     HostTool {
         program: "mkfs.erofs",
         purpose: "writes the rootfs and overlay images (erofs-utils 1.8+, with zstd and --tar)",
+        needs: &[Build],
+        dnf: &["erofs-utils"],
+        apt: &["erofs-utils"],
+        upstream: None,
+    },
+    HostTool {
+        program: "dump.erofs",
+        purpose: "the release media gate reads the overlay image (release_media)",
         needs: &[Build],
         dnf: &["erofs-utils"],
         apt: &["erofs-utils"],
@@ -385,12 +393,14 @@ pub const HOST_TOOLS: &[HostTool] = &[
         apt: &["zstd"],
         upstream: None,
     },
+    // ukify only assembles the UKI's sections; the EFI stub it builds on comes
+    // from the rootfs (`--stub`), so no host systemd-boot package is needed.
     HostTool {
         program: "ukify",
-        purpose: "builds the UKIs",
+        purpose: "assembles the UKIs on the rootfs's EFI stub",
         needs: &[Build],
-        dnf: &["systemd-ukify", "systemd-boot-unsigned"],
-        apt: &["systemd-ukify", "systemd-boot-efi"],
+        dnf: &["systemd-ukify"],
+        apt: &["systemd-ukify"],
         upstream: None,
     },
     HostTool {
@@ -435,8 +445,8 @@ pub const HOST_TOOLS: &[HostTool] = &[
     },
     HostTool {
         program: "rpmkeys",
-        purpose: "verifies the Fedora base packages' signatures",
-        needs: &[BaseLock],
+        purpose: "verifies the signatures of the Fedora base packages and of the source RPMs the source store collects",
+        needs: &[BaseLock, Build],
         dnf: &["rpm"],
         apt: &["rpm"],
         upstream: None,

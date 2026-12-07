@@ -146,7 +146,8 @@ from and kept under `.artifacts/parts/<distro>/<kind>/<key>/`
   last change), the rootfs EROFS, the installed initramfs and the release set
   (`release-set.json`, `live/` and `boot/` members, `system-sources.sha256`).
   Every product shares it.
-- `overlay-<product>`: the product's overlay tree (live session with the
+- `overlay-<product>`: the product's overlay tree (test-release links
+  release's, `ProductId::parts_product`; live session with the
   `network` group, overlay tools, install screen; on the release medium also
   the recab app for A/B installs, the Updater for mutable installs and the
   default software set's recipes and list, `src/default_set.rs`) built on the
@@ -215,7 +216,35 @@ the release run's directory (copies across filesystems; nothing is moved out of
 a part), links `rootfs-source` and the overlay tree to the parts' trees for
 readers such as the preflight, builds the live initramfs (never cached),
 verifies the release set and writes the ISO with reciso. The run directory has
-the same files as before parts existed. No product is built on another:
+the same files as before parts existed.
+
+**Release and test media.** The `release` ISO's live initramfs has no test
+code: no boot injection reader, no serial test profile, no sshd. Every other
+live product (test-live-ssh, test-install-base, test-release) is test media:
+the combiner renders `os-recipes/test-hooks.rhai` (the serial test profile and
+the enable links of `release_media::TEST_SERVICES`, sshd) into a `test-hooks/`
+tree in its run directory, adds the overlay's `/etc/issue` and `live-help` with
+the "SSH is off" line replaced by `install_ux::TEST_SSH_LINE`, and passes the
+tree to recinit as `test_hooks`, whose `/init` copies it into the live root
+and imports the `BOOT_INJECT` payload. Test products skip collecting the
+sources (`source_mirror`); only `release` is published.
+test-release is the release built from the release's parts
+(`ProductId::parts_product`), so it differs from the shipped ISO only in the
+live initramfs and the UKIs that embed it; `cargo xtask build release` builds
+both. After writing a `release` ISO the combiner runs
+`release_media::check` on what the ISO boots: the initramfs in each live
+UKI's `.initrd` section must have no `/test-hooks` and no `BOOT_INJECT`, the
+UKIs' command lines no `video=`, and the overlay EROFS image (read with
+`dump.erofs`) no `99-serial-test.sh` and no `sshd*` unit in any `.wants`
+directory or OpenRC runlevel. `--allow-test-hooks` turns the refusal into a warning;
+`cargo xtask release publish` runs the same check, with the same override,
+recorded in the signed manifest as `"test_hooks": true`. The live command
+line forces no display mode; the scenario VMs ask libvirt for 1920x1080, and
+the console fonts come from the kernel configuration. So before a `release`
+ISO the build checks that the installed kernel's `kernel-build/.config` has
+every option of the kconfig (`kernel::check_release_kconfig`); a kernel built
+before a kconfig change is refused with `cargo xtask kernel publish <distro>`
+as the way forward, and `--allow-kconfig-drift` turns that into a warning. No product is built on another:
 building test-install-base builds no test-base-rootfs or test-live-ssh ISO. `product prepare`
 ensures the same parts and copies their trees into its directory, so
 `transform build product-erofs` may change them there. Parts are never

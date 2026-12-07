@@ -86,10 +86,22 @@ fn run(repo: &Path, command: Command) -> Result<()> {
             exact,
             no_prebuilt,
             allow_dirty,
+            allow_test_hooks,
+            allow_kconfig_drift,
+            no_sources,
         } => {
             process::check_host_tools(HostNeed::Build)?;
+            if no_sources {
+                distro_builder::source_mirror::select_no_sources();
+            }
             if allow_dirty {
                 distro_builder::release::select_allow_dirty();
+            }
+            if allow_test_hooks {
+                distro_builder::release_media::select_allow_test_hooks();
+            }
+            if allow_kconfig_drift {
+                distro_builder::kernel::select_allow_kconfig_drift();
             }
             if no_prebuilt {
                 distro_builder::prebuilt::select_no_prebuilt();
@@ -103,6 +115,22 @@ fn run(repo: &Path, command: Command) -> Result<()> {
                 );
             }
             build::build_one(repo, &distro, product)
+        }
+        Command::SourcesPlan { distro } => distro_builder::source_mirror::plan_cmd(repo, &distro),
+        Command::SourcesCollect { distro } => {
+            process::check_host_tools(HostNeed::Build)?;
+            distro_builder::source_mirror::collect_cmd(repo, &distro)
+        }
+        Command::SourcesBackfill {
+            distro,
+            serial,
+            list,
+            base,
+            tree,
+            output,
+        } => {
+            process::check_host_tools(HostNeed::Build)?;
+            distro_builder::source_mirror::backfill_cmd(repo, &distro, serial, &list, &base, &tree, &output)
         }
         Command::PrebuiltKey { family, name, distro } => {
             prebuilt::key_cmd(repo, &family, &name, distro.as_deref())

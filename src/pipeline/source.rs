@@ -140,7 +140,10 @@ pub fn materialize_rootfs_source(variant: &Variant) -> Result<PathBuf> {
         PackageBackend::Rpm => RPM_EFFECTS_RECIPE,
         PackageBackend::Apk => APK_EFFECTS_RECIPE,
     });
-    let texts = system_texts(variant)?;
+    // The licence files (AcornOS: harvested from the source bundles; the
+    // gate of `licence_files` stops here) and their index.
+    let licences = crate::licence_files::harvest(variant)?;
+    let texts = system_texts(variant, &licences.records)?;
     let seq = crate::timeline::Seq::new();
     let step = |what: &str| {
         crate::tprintln!("[rootfs:{id}] {what}");
@@ -151,7 +154,7 @@ pub fn materialize_rootfs_source(variant: &Variant) -> Result<PathBuf> {
     // changed (`configured`).
     let mut configured = configured::Entry::new(
         repo,
-        configured_fields(variant, &base_preseed, &effects_recipe, &recipe, &texts)?,
+        configured_fields(variant, &base_preseed, &effects_recipe, &recipe, &texts, &licences.digest)?,
     )?;
     if let Some(tree) = configured.reuse_or_lock()? {
         step(&format!("configured tree {} reused", configured.short()));
@@ -215,6 +218,7 @@ pub fn materialize_rootfs_source(variant: &Variant) -> Result<PathBuf> {
     for (name, file) in distro_contract::BRANDING {
         add_input(&mut inputs, name, variant.path(file))?;
     }
+    add_input(&mut inputs, "licence_files", licences.dir.clone())?;
     let build_dir = work.join(stem(&recipe)?);
     fs::create_dir_all(&build_dir)
         .with_context(|| format!("creating {}", build_dir.display()))?;
@@ -234,16 +238,17 @@ pub fn materialize_rootfs_source(variant: &Variant) -> Result<PathBuf> {
 }
 
 /// What the system recipe installs from the builder: the setup program, the
-/// system's identity and the root effects recipe. Each text is a field of the
-/// configured tree's key.
-fn system_texts(variant: &Variant) -> Result<Vec<(&'static str, String)>> {
+/// system's identity, its licence index (`licence_records`, from
+/// `licence_files::harvest`) and the root effects recipe. Each text is a
+/// field of the configured tree's key.
+fn system_texts(variant: &Variant, licence_records: &str) -> Result<Vec<(&'static str, String)>> {
     let privilege = variant.contract.profile.privilege;
     let effects = variant.repo_root.join(ROOT_EFFECTS_RECIPE);
     Ok(vec![
         ("system_setup", crate::guest::render(&crate::guest::SYSTEM_SETUP, &[])?),
         ("os_release", os_release(&variant.contract)),
         ("licenses", crate::source_offer::licenses_text(variant)?),
-        ("license_texts", crate::source_offer::license_texts(variant)?),
+        ("license_texts", licence_records.to_string()),
         ("capabilities", distro_contract::capabilities_text().to_string()),
         ("admin_rule_file", privilege.admin_rule_file().to_string()),
         ("admin_rule", privilege.admin_rule()),
@@ -262,6 +267,7 @@ fn configured_fields(
     effects_recipe: &Path,
     recipe: &Path,
     texts: &[(&'static str, String)],
+    licence_files: &str,
 ) -> Result<Vec<(String, String)>> {
     use sha2::{Digest, Sha256};
     let repo = &variant.repo_root;
@@ -293,6 +299,8 @@ fn configured_fields(
     for (name, text) in texts {
         fields.push((format!("text-{name}"), sha256(text.as_bytes())));
     }
+    // The `licence_files` input: its file list and bytes.
+    fields.push(("licence-files".into(), licence_files.to_string()));
     for (name, file) in distro_contract::BRANDING {
         fields.push((format!("branding-{name}"), crate::prebuilt::file_digest(&variant.path(file))?));
     }

@@ -12,4 +12,10 @@ Install commands:
 On the install screen, its bottom line lists the keys. On a console that
 runs the install screen, leaving the login shell (exit or Ctrl-D) brings
 the screen back; the other consoles log root in to a shell.
+
+On a serial console the install screen does not start by itself: run
+  /@INSTALL_SCREEN@ --here
+to start it on this console.
+
+@SSH_HINT@
 EOF2

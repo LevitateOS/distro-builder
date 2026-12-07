@@ -2,8 +2,11 @@ const RECIPE_API = 1;
 // Compiles the login screen, reclogin (tools/reclogin: reclogind and
 // reclogin-greeter), and publishes the tree the `login-screen` group recipe
 // installs: the two programs, the PAM services, the settings file, the
-// accounts, the init system's service files, the brand folder and the
-// guest's files.
+// accounts, the init system's service files, the brand folder, the guest's
+// files, and usr/share/licenses/reclogin/ (the project's LICENSE-MIT and
+// LICENSE-APACHE and THIRD-PARTY-LICENSES.txt, the notice of the crates and
+// Rust standard library the programs link; the builder writes all three into
+// the source closure's notice/ folder, distro/builder/src/notices.rs).
 //   --input source=<the offline source closure the builder prepares:
 //                   tools/reclogin, a one-member workspace, the pruned
 //                   Cargo.lock and every crates.io crate vendored>
@@ -113,8 +116,9 @@ fn check_source() {
 }
 
 // The tree, in one place: [path in the tree, mode, where it comes from]. The
-// source is a built program ("program:<name>") or a file of the crate,
-// relative to tools/reclogin. reclogind finds the greeter next to itself
+// source is a built program ("program:<name>"), a file of the source
+// closure's notice/ folder ("notice:<name>") or a file of the crate, relative
+// to tools/reclogin. reclogind finds the greeter next to itself
 // (/usr/bin) and the brand folder at /usr/share/reclogin (src/brand.rs), the
 // fonts in its fonts/ folder; the systemd unit and the OpenRC wrapper start
 // /usr/bin/reclogind; the OpenRC service starts the wrapper at
@@ -133,6 +137,9 @@ fn installed_files() {
         ["usr/lib/sysusers.d/reclogin.conf", 0o644, "dist/sysusers/reclogin.conf"],
         [brand + "brand.json", 0o644, "assets/" + os_id + "/brand.json"],
         [brand + "background.png", 0o644, "assets/" + os_id + "/background.png"],
+        ["usr/share/licenses/reclogin/LICENSE-MIT", 0o644, "notice:LICENSE-MIT"],
+        ["usr/share/licenses/reclogin/LICENSE-APACHE", 0o644, "notice:LICENSE-APACHE"],
+        ["usr/share/licenses/reclogin/THIRD-PARTY-LICENSES.txt", 0o644, "notice:THIRD-PARTY-LICENSES.txt"],
     ];
     // The guest (stage 7): where tools/reclogin/README.md, "Files under dist/
     // for the guest", installs each file. The account comes with the
@@ -141,7 +148,7 @@ fn installed_files() {
         ["etc/pam.d/reclogin-guest", 0o644, "dist/pam/reclogin-guest." + os_id],
         ["etc/security/limits.d/50-reclogin-guest.conf", 0o644, "dist/guest/50-reclogin-guest.limits.conf"],
         ["etc/ssh/sshd_config.d/50-reclogin-guest.conf", 0o644, "dist/guest/50-reclogin-guest.sshd.conf"],
-        ["usr/share/polkit-1/rules.d/50-reclogin-guest.rules", 0o644, "dist/guest/50-reclogin-guest.rules"],
+        ["usr/share/polkit-1/rules.d/00-reclogin-guest.rules", 0o644, "dist/guest/00-reclogin-guest.rules"],
         ["usr/libexec/reclogin/reclogin-guest-notice", 0o755, "dist/guest/reclogin-guest-notice"],
         [brand + "guest-home/.config/autostart/reclogin-guest-notice.desktop", 0o644,
             "dist/guest/guest-home/.config/autostart/reclogin-guest-notice.desktop"],
@@ -209,10 +216,12 @@ fn build(src, out) {
     for file in installed_files() {
         let from = if file[2].starts_with("program:") {
             built(file[2].sub_string(8))
+        } else if file[2].starts_with("notice:") {
+            join_path(INPUTS.source, "notice/" + file[2].sub_string(7))
         } else {
             join_path(crate_dir(), file[2])
         };
-        if !is_file(from) { throw "tools/reclogin has no " + file[2] + " for /" + file[0]; }
+        if !is_file(from) { throw "the source closure (tools/reclogin, notice/) has no " + file[2] + " for /" + file[0]; }
         let dest = join_path(out, file[0]);
         mkdir(dirname(dest));
         copy_file(from, dest);

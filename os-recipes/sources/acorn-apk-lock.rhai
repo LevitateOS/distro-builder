@@ -214,6 +214,7 @@ fn packages() {
         ["sof-firmware", "sof-firmware-2026.09.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/sof-firmware-2026.09.2-r0.apk", "34ec5bd0cd4b30fe6e1212a39711f59c01b5427fa908defb920c33082460fc26"],
         ["ssl_client", "ssl_client-1.38.0-r9", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/ssl_client-1.38.0-r9.apk", "59374ac1411f93a840427ac37d6e1efc4aaadd31ec7ae908784cad1a02d29c75"],
         ["systemd-boot", "systemd-boot-262.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/systemd-boot-262.2-r0.apk", "0263d948974d1b56dc17eb4f9a57c4f5151863953403088bba5ad7909ea5c03f"],
+        ["systemd-efistub", "systemd-efistub-262.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/systemd-efistub-262.2-r0.apk", "87a6c56b40b650734cb4c49918f37a4c9b75c2abe3f8f8d4f5bd9563afa032b7"],
         ["tar", "tar-1.35-r5", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/tar-1.35-r5.apk", "9e0d7979506f3ffb878fd2d668b530e97ba8f1a8683830e4c46d6a9483426c13"],
         ["tzdata", "tzdata-2026f-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/tzdata-2026f-r0.apk", "c893af65b88527d7706486576d8adf8bbced37179d753470737b357c93da95cc"],
         ["udev-init-scripts", "udev-init-scripts-35-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/udev-init-scripts-35-r1.apk", "40344dbe436f90c151ade5440057585735bfd2ac17607008922b0a66936c63fd"],

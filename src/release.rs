@@ -4,8 +4,10 @@
 //! combiner links the parts' files into the run directory, builds the live
 //! initramfs (small, never cached), verifies the release set and writes the
 //! ISO with reciso. The live medium boots the target rootfs's own
-//! systemd-boot. For the `release` product it then writes the update release
-//! next to the ISO (`crate::update_release::write`).
+//! systemd-boot. For the `release` product it then checks that the medium
+//! carries no test hooks (`crate::release_media`) and writes the update
+//! release next to the ISO (`crate::update_release::write`). The other live
+//! products get a test initramfs (`recinit::TinyConfig::test_hooks`).
 
 pub use crate::update_release::{begin as begin_release_source, select_allow_dirty};
 use anyhow::{bail, ensure, Context, Result};
@@ -56,15 +58,17 @@ impl BootRole {
 }
 
 /// Tokens on every boot of every variant: both consoles (the last named,
-/// tty0, is `/dev/console`), the audit trail from the first process with room
-/// for its early records (auditd ships on both), and the display mode.
-fn shared_tokens() -> [String; 5] {
+/// tty0, is `/dev/console`) and the audit trail from the first process with
+/// room for its early records (auditd ships on both). No display mode: the
+/// kernel uses each connector's preferred mode, and fbcon picks the 16x32
+/// font on a large panel (`CONFIG_FONT_TER16x32`). A user who wants a fixed
+/// mode adds `video=...` in the boot menu's editor.
+fn shared_tokens() -> [String; 4] {
     [
         format!("console={}", recinit::live::SERIAL_CONSOLE),
         "console=tty0".into(),
         "audit=1".into(),
         "audit_backlog_limit=8192".into(),
-        "video=1920x1080".into(),
     ]
 }
 
@@ -100,6 +104,14 @@ pub fn kernel_cmdline(init: InitSystem, role: BootRole) -> Vec<String> {
 /// Where the rootfs ships systemd-boot's x86-64 EFI binary (the rootfs
 /// producers require it; recab installs it on the installed ESP).
 const SYSTEMD_BOOT_EFI: &str = "usr/lib/systemd/boot/efi/systemd-bootx64.efi";
+
+/// Where the rootfs ships systemd's x86-64 EFI stub, which the ISO's UKIs are
+/// built on (systemd-boot-unsigned on LevitateOS, systemd-efistub on AcornOS),
+/// so they do not depend on the build machine.
+const UKI_STUB_EFI: &str = "usr/lib/systemd/boot/efi/linuxx64.efi.stub";
+
+/// The test tree beside a test medium's ISO, which its initramfs carries.
+const TEST_HOOKS_TREE: &str = "test-hooks";
 
 /// The recipe that produces the release's busybox binary.
 pub(crate) const BUSYBOX_RECIPE: &str = "distro/builder/os-recipes/busybox-static.rhai";
@@ -137,6 +149,9 @@ pub fn assemble(
 
     let what = step("reading the kernel");
     let release = kernel_release(kernel).context(what)?;
+    if product == ProductId::Release {
+        crate::kernel::check_release_kconfig(variant, kernel)?;
+    }
     let modules = kernel.join(KERNEL_MODULES_DIR).join(&release);
     if !modules.is_dir() {
         bail!(
@@ -149,9 +164,14 @@ pub fn assemble(
             .with_context(|| format!("resolving the install screen's apps for {id}"))?;
     }
 
+    let what = step("collecting the sources");
+    if product == ProductId::Release {
+        crate::source_mirror::build_step(variant).context(what)?;
+    }
     let what = step("ensuring the system part");
     let system = crate::parts::system(variant, kernel).context(what)?;
     let what = step("ensuring the overlay part");
+    // test-release links the release's overlay part (`parts_product`).
     let overlay = crate::parts::overlay(variant, product, &system).context(what)?;
     ensure!(
         system.record.inputs.get("kernel-release") == Some(&release),
@@ -183,6 +203,26 @@ pub fn assemble(
     let what = step("acquiring busybox");
     let busybox = busybox(variant).context(what)?;
 
+    // A live product other than `release` is test media: its initramfs gets
+    // the test tree (serial test profile, sshd enabled) and the boot
+    // injection reader. `release` and products without a live session get
+    // the release /init.
+    let test_hooks = if build.live_session && product != ProductId::Release {
+        let what = step("writing the test tree");
+        let tree = dir.join(TEST_HOOKS_TREE);
+        (|| -> Result<()> {
+            if fs::symlink_metadata(&tree).is_ok() {
+                fs::remove_dir_all(&tree)?;
+            }
+            fs::create_dir_all(&tree)?;
+            crate::pipeline::overlay::create_test_hooks(variant, &dir.join(build.overlay_dir), &tree)
+        })()
+        .context(what)?;
+        Some(tree)
+    } else {
+        None
+    };
+
     let what = step("building the live initramfs");
     let initramfs_live = dir.join(&names.initramfs_live);
     recinit::build_tiny_initramfs(
@@ -197,6 +237,7 @@ pub fn assemble(
                 product.title()
             ),
             gzip_level: recinit::DEFAULT_GZIP_LEVEL,
+            test_hooks,
         },
         false,
     )
@@ -260,6 +301,11 @@ pub fn assemble(
         ),
     ];
     config.systemd_boot = rootfs.join(SYSTEMD_BOOT_EFI);
+    config.uki_stub = rootfs.join(UKI_STUB_EFI);
+    if product == ProductId::Release {
+        shipped_loader_listed(&variant.repo_root, &identity.os_id, &identity.os_version, &config.systemd_boot)
+            .context(what.clone())?;
+    }
     let iso = reciso::create_iso(&config, &|message| crate::tprintln!("  {message}")).context(what)?;
     if product == ProductId::Release {
         let size = fs::metadata(&iso).with_context(|| format!("reading {}", iso.display()))?.len();
@@ -271,6 +317,13 @@ pub fn assemble(
             iso.display(),
             size as f64 / 1073741824.0
         );
+    }
+
+    // Release media carry no test hooks; `--allow-test-hooks` turns the
+    // refusal into a warning.
+    if product == ProductId::Release {
+        let what = step("checking the release medium for test hooks");
+        crate::release_media::check(variant, dir).context(what)?;
     }
 
     // The release medium's run directory is also the update release
@@ -336,17 +389,62 @@ pub(crate) fn add_modules(rootfs: &Path, modules: &Path, release: &str) -> Resul
     Ok(())
 }
 
-/// The static busybox the initramfs run, from its recipe.
+/// The static busybox the initramfs run, from its recipe (`busybox_build`
+/// on the checkout).
 pub fn busybox(variant: &Variant) -> Result<PathBuf> {
     let repo = &variant.repo_root;
-    Invocation::new(
-        repo,
-        "install",
-        repo.join(BUSYBOX_RECIPE),
-        recipe_work_dir(repo, &variant.id)?,
+    busybox_build(repo, repo, &recipe_work_dir(repo, &variant.id)?, None, None)
+}
+
+/// Builds busybox-static from the build scripts under `tree`: the checkout
+/// `repo`, or an unpacked `levitate-build-<commit12>.tar`, which holds the
+/// same `distro/builder/os-recipes`. The recipe gets its committed
+/// configuration, expected applet list and musl patches from `tree` (inputs
+/// `config`, `applets`, `musl_patches`), and the applets recinit's inits run
+/// as `init_applets`, a file this writes into `work` from recinit's own
+/// lists. It runs in the Recipe work folder `work`. `cache`
+/// replaces the builder's download store as Recipe's offline cache
+/// (`<cache>/sha256/<hex>`); `log` takes what the run prints.
+pub fn busybox_build(
+    repo: &Path,
+    tree: &Path,
+    work: &Path,
+    cache: Option<&Path>,
+    log: Option<&Path>,
+) -> Result<PathBuf> {
+    let recipe = tree.join(BUSYBOX_RECIPE);
+    let recipes = recipe.parent().context("the busybox recipe path has no folder")?;
+    let mut applets: Vec<&str> = recinit::INSTALL_INIT_APPLETS
+        .iter()
+        .chain(recinit::LIVE_INIT_APPLETS)
+        .chain(recinit::TEST_HOOKS_APPLETS)
+        .copied()
+        .collect();
+    applets.sort_unstable();
+    applets.dedup();
+    let init_applets = work.join("busybox-init-applets.txt");
+    fs::create_dir_all(work).with_context(|| format!("creating {}", work.display()))?;
+    fs::write(
+        &init_applets,
+        format!(
+            "# The busybox applets recinit's inits run (INSTALL_INIT_APPLETS, LIVE_INIT_APPLETS, TEST_HOOKS_APPLETS).\n{}\n",
+            applets.join("\n")
+        ),
     )
-    .run()?
-    .file("busybox")
+    .with_context(|| format!("writing {}", init_applets.display()))?;
+    let mut invocation = Invocation::new(repo, "install", &recipe, work)
+        .recipes_path(recipes)
+        .input("config", &recipes.join("busybox/config"))
+        .input("applets", &recipes.join("busybox/applets.expected"))
+        .input("init_applets", &init_applets)
+        .input("musl_patches", &recipes.join("busybox/musl-patches"));
+    if let Some(cache) = cache {
+        invocation = invocation.env("RECIPE_CACHE_DIR", cache);
+    }
+    if let Some(log) = log {
+        invocation = invocation.log_file(log);
+    }
+    invocation.run()?.file("busybox")
 }
 
 /// Lists the run directory's files with their sizes.
@@ -372,4 +470,51 @@ fn print_summary(dir: &Path) -> Result<()> {
         );
     }
     Ok(())
+}
+
+/// The variable that lets a release go out with a loader `shipped-loaders`
+/// does not list.
+const UNLISTED_LOADER_ENV: &str = "LEVITATE_ALLOW_UNLISTED_LOADER";
+
+/// A release's systemd-boot must be in `tools/recboot/shipped-loaders` for
+/// its OS: recboot counts only listed loaders (and its own copies) as this
+/// OS's, so an unlisted one on an ESP would look like another system's after
+/// the next update. Refuses with the line to add; `LEVITATE_ALLOW_UNLISTED_LOADER=1`
+/// goes on with a warning.
+fn shipped_loader_listed(repo: &Path, os_id: &str, os_version: &str, loader: &Path) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let bytes = fs::read(loader).with_context(|| format!("reading {}", loader.display()))?;
+    let sum = format!("{:x}", Sha256::digest(&bytes));
+    let list_path = repo.join("tools/recboot/shipped-loaders");
+    let list = fs::read_to_string(&list_path).with_context(|| format!("reading {}", list_path.display()))?;
+    let listed = list.lines().map(str::trim).filter(|l| !l.starts_with('#')).any(|l| {
+        let mut words = l.split_whitespace();
+        words.next().is_some_and(|s| s.eq_ignore_ascii_case(&sum)) && words.next() == Some(os_id)
+    });
+    if listed {
+        return Ok(());
+    }
+    let version = String::from_utf8_lossy(&bytes)
+        .split("LoaderInfo: systemd-boot ")
+        .nth(1)
+        .and_then(|rest| rest.split(" ####").next())
+        .unwrap_or("unknown")
+        .to_string();
+    let file = loader.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let line = format!("{sum} {os_id} {os_version} {file} {version}");
+    if std::env::var(UNLISTED_LOADER_ENV).is_ok_and(|v| v == "1") {
+        crate::tprintln!(
+            "[release] warning: {} is not in {}; {UNLISTED_LOADER_ENV}=1 lets it through. Installed systems will treat it as another system's loader. Line: {line}",
+            loader.display(),
+            list_path.display()
+        );
+        return Ok(());
+    }
+    bail!(
+        "the release's systemd-boot ({}) is not in {}, so installed systems would treat it as another system's loader. \
+Append this line, commit it, and build again (the base carries recboot with the list):\n  {line}\n\
+{UNLISTED_LOADER_ENV}=1 builds the release anyway",
+        loader.display(),
+        list_path.display()
+    )
 }

@@ -19,6 +19,7 @@ const TOOLS: &[(&str, &str, &[&str])] = &[
         &["recstrap", "recchroot", "recfstab", "recsetup"],
     ),
     ("recab", "tools/recab", &["recab"]),
+    ("recboot", "tools/recboot", &["recboot"]),
     ("recguest", "tools/recguest", &["recguest"]),
     ("recupdate", "tools/recupdate", &["recupdate"]),
     // The guard is the one program Recipe's sudoers rule names; it ships in
@@ -85,9 +86,59 @@ pub fn prepare_tool_source_into(repo: &Path, package: &str, output: &Path) -> Re
 }
 
 fn prepare_tool_source_at(repo: &Path, package: &str, source: &Path) -> Result<()> {
-    let (_, relative, _) = tool(package)?;
-    prepare_crate_source_at(repo, Path::new(relative), &[], source)
+    let (_, relative, binaries) = tool(package)?;
+    let notice = NoticeSpec {
+        title: format!("{package} ({})", binaries.join(", ")),
+        static_musl: true,
+        preface: Vec::new(),
+    };
+    prepare_crate_source_at(repo, Path::new(relative), &[], source, &notice)
         .with_context(|| format!("preparing the offline source closure for {package}"))
+}
+
+/// What the third-party notice a prepared source carries (`notice/`, see
+/// [`crate::notices`]) says about its programs.
+pub(crate) struct NoticeSpec {
+    /// The programs, as the notice's title names them.
+    pub(crate) title: String,
+    /// A static musl program links musl: the notice lists it.
+    pub(crate) static_musl: bool,
+    /// Lines under the title.
+    pub(crate) preface: Vec<String>,
+}
+
+/// The crates.io crates the binaries of `package` (the crate of the prepared
+/// source at `source`) link, from its `Cargo.lock` and `vendor/` folder.
+fn closure_notice(repo: &Path, source: &Path, package: &str, title: &str) -> Result<crate::notices::Notice> {
+    let mut notice = crate::notices::Notice::new(title);
+    notice.add_workspace(repo, &source.join("Cargo.toml"), Some(&source.join("vendor")), &[package])?;
+    Ok(notice)
+}
+
+/// The image's `levitate-tools` notice: every workspace tool the live medium and
+/// the systems it installs carry ([`TOOLS`], recab included), each from its own
+/// prepared source closure, with Rust's standard library and musl. It is
+/// installed with the rootfs tools (in the levitate-recipe tree), so every base
+/// carries it, also for the tools that only the live medium has.
+pub fn tools_notice(repo: &Path) -> Result<crate::notices::Notice> {
+    tool_notice(repo, &tool_packages(), "LevitateOS tools")
+}
+
+/// The notice of the tool `packages`, titled `name` and the binaries.
+pub fn tool_notice(repo: &Path, packages: &[&str], name: &str) -> Result<crate::notices::Notice> {
+    let mut binaries = Vec::new();
+    for package in packages {
+        binaries.extend(tool(package)?.2.iter().copied());
+    }
+    let title = format!("{name} ({})", binaries.join(", "));
+    let mut notice = crate::notices::Notice::new(&title);
+    for package in packages {
+        let source = prepare_tool_source(repo, package)?;
+        notice.merge(closure_notice(repo, source.path(), package, &title)?);
+    }
+    notice.add_rust_std(repo)?;
+    notice.add_musl(repo)?;
+    Ok(notice)
 }
 
 /// [`prepare_tool_source`] for any workspace crate, named by its directory
@@ -101,17 +152,31 @@ fn prepare_tool_source_at(repo: &Path, package: &str, source: &Path) -> Result<(
 /// needs no network: `cargo build --locked --offline`. `extra` names further
 /// files of the crate itself (relative to its directory) that the recipe
 /// reads. The login screen (`crate::login_screen`), which is not a static
-/// tool, is prepared this way.
-pub(crate) fn prepare_crate_source(repo: &Path, relative: &Path, extra: &[String]) -> Result<tempfile::TempDir> {
+/// tool, is prepared this way. The source also carries `notice/`: the
+/// third-party notice of the crate's binaries ([`crate::notices`], as `notice`
+/// describes them) with the project's licence files, so the notice is part of
+/// the source closure and of every key that hashes it.
+pub(crate) fn prepare_crate_source(
+    repo: &Path,
+    relative: &Path,
+    extra: &[String],
+    notice: &NoticeSpec,
+) -> Result<tempfile::TempDir> {
     let source = tempfile::Builder::new()
         .prefix("recipe-crate-source-")
         .tempdir()?;
-    prepare_crate_source_at(repo, relative, extra, source.path())
+    prepare_crate_source_at(repo, relative, extra, source.path(), notice)
         .with_context(|| format!("preparing the offline source closure of {}", relative.display()))?;
     Ok(source)
 }
 
-fn prepare_crate_source_at(repo: &Path, relative: &Path, extra: &[String], source: &Path) -> Result<()> {
+fn prepare_crate_source_at(
+    repo: &Path,
+    relative: &Path,
+    extra: &[String],
+    source: &Path,
+    notice: &NoticeSpec,
+) -> Result<()> {
     let repo = repo.canonicalize()?;
     let relative = repo
         .join(relative)
@@ -197,6 +262,21 @@ fn prepare_crate_source_at(repo: &Path, relative: &Path, extra: &[String], sourc
     fs::create_dir_all(source.join(".cargo"))?;
     fs::write(source.join(".cargo/config.toml"),
         "[source.crates-io]\nreplace-with = \"vendored-sources\"\n[source.vendored-sources]\ndirectory = \"/inputs/source/vendor\"\n[net]\noffline = true\n")?;
+    let package = closure
+        .get(&relative)
+        .and_then(|manifest| manifest.get("package"))
+        .and_then(|package| package.get("name"))
+        .and_then(toml::Value::as_str)
+        .with_context(|| format!("'{}' has no package name", relative.join("Cargo.toml").display()))?;
+    let mut written = closure_notice(&repo, source, package, &notice.title)?;
+    for line in &notice.preface {
+        written.note(line);
+    }
+    written.add_rust_std(&repo)?;
+    if notice.static_musl {
+        written.add_musl(&repo)?;
+    }
+    crate::notices::write_dir(&repo, &source.join(crate::notices::NOTICE_DIR), &written)?;
     // The key hashes modes: the same on every machine, whatever its umask.
     crate::prebuilt::normalize_modes(source)?;
     Ok(())
@@ -849,12 +929,13 @@ pub(crate) fn compile_crate_with_origin(repo: &Path, package: &str) -> Result<(P
         .join("distro/builder/os-recipes")
         .join("tool-crate.rhai");
     // The local cache, then a download, then this compile (see `crate::prebuilt`).
+    let files: Vec<&str> = binaries.iter().copied().chain([crate::notices::NOTICE_FILE]).collect();
     let obtained = prebuilt::obtain(
         repo,
         Family::Tools,
         package,
         || tool_key(repo, package, source.path()),
-        binaries,
+        &files,
         || {
             prebuilt::source_commits(
                 repo,
@@ -868,7 +949,7 @@ pub(crate) fn compile_crate_with_origin(repo: &Path, package: &str) -> Result<(P
                 .discard_superseded()
                 .run()?;
             let bins = result.directory("bins")?;
-            Ok(binaries
+            Ok(files
                 .iter()
                 .map(|name| (name.to_string(), bins.join(name)))
                 .collect())
@@ -913,9 +994,13 @@ pub fn prebuilt_key(repo: &Path, package: &str) -> Result<crate::prebuilt::Key> 
     tool_key(repo, package, source.path())
 }
 
-/// The binaries `package` builds, the files of its prebuilt.
-pub fn tool_binaries(package: &str) -> Result<Vec<String>> {
-    Ok(tool(package)?.2.iter().map(|name| name.to_string()).collect())
+/// The files of `package`'s prebuilt: the binaries it builds and their
+/// third-party notice (`THIRD-PARTY-LICENSES.txt`, which tool-crate.rhai copies
+/// from the source closure's `notice/`).
+pub fn tool_prebuilt_files(package: &str) -> Result<Vec<String>> {
+    let mut files: Vec<String> = tool(package)?.2.iter().map(|name| name.to_string()).collect();
+    files.push(crate::notices::NOTICE_FILE.to_string());
+    Ok(files)
 }
 
 /// Where the repository keeps the release public keys (`*.pub`, `*.root.pub`)
@@ -946,9 +1031,10 @@ pub(crate) fn build_system_tool_tree(
     let recipe = repo
         .join("distro/builder/os-recipes")
         .join("install-tools.rhai");
-    let init_name = if package == "recupdate" {
+    // recupdate and recboot carry services, so their trees are made per init system.
+    let init_name = if package == "recupdate" || package == "recboot" {
         Some(
-            init.with_context(|| "recupdate's tree is made for one init system; name it")?
+            init.with_context(|| format!("{package}'s tree is made for one init system; name it"))?
                 .as_str(),
         )
     } else {
@@ -966,7 +1052,11 @@ pub(crate) fn build_system_tool_tree(
         .input("source", source.path())
         .input("program", &bins.join(binary));
     let keys = tempfile::Builder::new().prefix("release-keys-").tempdir()?;
-    if let Some(init) = init_name {
+    if let (Some(init), "recboot") = (init_name, package) {
+        invocation = invocation
+            .define("INIT", init)
+            .input("dist", &repo.join("tools/recboot/dist"));
+    } else if let Some(init) = init_name {
         let found = copy_release_keys(repo, keys.path())?;
         if found == 0 {
             crate::tprintln!(
@@ -985,7 +1075,13 @@ pub(crate) fn build_system_tool_tree(
     // recipe no ambient access to the host images.
     let reference_file = tempfile::NamedTempFile::new()?;
     let minimal_reference_file = tempfile::NamedTempFile::new()?;
+    let licences = tempfile::Builder::new().prefix("tool-licences-").tempdir()?;
     if package == "levitate-recipe" {
+        // The rootfs tools are in every base: the notice of every workspace tool
+        // (the live medium's ones too) and Ginux's goes with recipe's tree, under
+        // usr/share/licenses/.
+        write_licences(repo, licences.path())?;
+        invocation = invocation.input("licences", licences.path());
         let (reference, layout) = super::runtime_image(repo)?;
         fs::write(reference_file.path(), format!("{reference}\n"))?;
         let (minimal_reference, minimal_layout) = super::minimal_image(repo)?;
@@ -1006,7 +1102,25 @@ pub(crate) fn build_system_tool_tree(
     }
     let tree = invocation.discard_superseded().run()?.directory("rootfs")?;
     drop(keys);
+    drop(licences);
     Ok(tree)
+}
+
+/// The folder install-tools.rhai copies under `usr/share/licenses/` with recipe:
+/// `levitate-tools/` (the project's `LICENSE-MIT` and `LICENSE-APACHE` and
+/// [`tools_notice`]) and `ginux/` (Ginux's `LICENSE` and `NOTICE` and
+/// [`crate::notices::ginux`]).
+fn write_licences(repo: &Path, dir: &Path) -> Result<()> {
+    crate::notices::write_dir(repo, &dir.join("levitate-tools"), &tools_notice(repo)?)?;
+    let ginux = dir.join("ginux");
+    fs::create_dir_all(&ginux)?;
+    for file in ["LICENSE", "NOTICE"] {
+        fs::copy(repo.join("tools/ginux").join(file), ginux.join(file))
+            .with_context(|| format!("copying tools/ginux/{file} (is the submodule checked out?)"))?;
+    }
+    fs::write(ginux.join(crate::notices::NOTICE_FILE), crate::notices::ginux(repo)?.render())?;
+    crate::prebuilt::normalize_modes(dir)?;
+    Ok(())
 }
 
 /// Set to leave a revocation floor that no committed root key verifies out of the image.

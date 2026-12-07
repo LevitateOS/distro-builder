@@ -33,6 +33,29 @@ assignment() {
     mv -f "$tmp" "$file"
 }
 
+# Set `key = value` lines in reclogin's settings file, /etc/reclogin.conf
+# (arguments: key value [key value ...]). A key already there is replaced in
+# place (its first line; later lines of it are dropped), a missing one is
+# added at the end, every other line is kept. Written to a temporary file in
+# /etc and renamed over the old one.
+reclogin_set() {
+    file=/etc/reclogin.conf
+    tmp=$(mktemp "${file}.XXXXXX")
+    if [ -f "$file" ]; then cat "$file" > "$tmp"; fi
+    while [ $# -ge 2 ]; do
+        next=$(mktemp "${file}.XXXXXX")
+        awk -v key="$1" -v value="$2" '
+            $0 ~ "^[[:space:]]*" key "[[:space:]]*=" { if (!done++) print key " = " value; next }
+            { print }
+            END { if (!done) print key " = " value }
+        ' "$tmp" > "$next"
+        mv -f "$next" "$tmp"
+        shift 2
+    done
+    chmod 0644 "$tmp"
+    mv -f "$tmp" "$file"
+}
+
 case "${1:-}" in
     timezone)
         if [ -f "/usr/share/zoneinfo/$2" ]; then
@@ -76,26 +99,17 @@ case "${1:-}" in
         ;;
     autologin)
         # Log user $2 in to session $3 at boot without asking: reclogin, the
-        # login screen, reads it from its settings file (the other lines of an
-        # existing file are kept; a key already there is replaced in place, a
-        # missing one is added).
-        file=/etc/reclogin.conf
-        tmp=$(mktemp "${file}.XXXXXX")
-        if [ -f "$file" ]; then
-            awk -v user="$2" -v session="$3" '
-                /^[[:space:]]*autologin[[:space:]]*=/ { if (!u++) print "autologin = " user; next }
-                /^[[:space:]]*autologin_session[[:space:]]*=/ { if (!s++) print "autologin_session = " session; next }
-                { print }
-                END {
-                    if (!u) print "autologin = " user
-                    if (!s) print "autologin_session = " session
-                }
-            ' "$file" > "$tmp"
-        else
-            printf 'autologin = %s\nautologin_session = %s\n' "$2" "$3" > "$tmp"
-        fi
-        chmod 0644 "$tmp"
-        mv "$tmp" "$file"
+        # login screen, reads it from its settings file.
+        reclogin_set autologin "$2" autologin_session "$3"
+        ;;
+    guest)
+        # Whether the login screen offers a guest session without a password:
+        # `guest = on` or `guest = off` in reclogin's settings file (reclogin's
+        # own default, without the line, is off).
+        case "${2:-}" in
+            on|off) reclogin_set guest "$2" ;;
+            *) echo "usage: recipe-system-setup guest on|off" >&2; exit 2 ;;
+        esac
         ;;
     hostname)
         printf '%s\n' "$2" > /etc/hostname
@@ -179,5 +193,5 @@ case "${1:-}" in
             *) echo "unsupported init system: $init" >&2; exit 2 ;;
         esac
         ;;
-    *) echo "usage: recipe-system-setup timezone|locale|keymap|x11-keyboard|hostname|user|autologin|machine-id|host-keys|service ..." >&2; exit 2 ;;
+    *) echo "usage: recipe-system-setup timezone|locale|keymap|x11-keyboard|hostname|user|autologin|guest|machine-id|host-keys|service ..." >&2; exit 2 ;;
 esac

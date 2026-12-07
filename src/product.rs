@@ -11,7 +11,9 @@ pub use distro_contract::ProductId;
 pub struct ProductBuild {
     /// The overlay directory beside the product's rootfs.
     pub overlay_dir: &'static str,
-    /// The overlay sets up the live session (services, serial test shell).
+    /// The overlay sets up the live session (consoles, help, shutdown
+    /// cleanup). A live product other than `release` also gets the test
+    /// initramfs (serial test shell, sshd; `crate::release`).
     pub live_session: bool,
     /// The overlay also carries the install tools and the install screen,
     /// which runs on the variant's install consoles.
@@ -34,7 +36,9 @@ pub fn build(product: ProductId) -> ProductBuild {
             install_screen: true,
             ..LIVE
         },
-        ProductId::Release => ProductBuild {
+        // test-release is the release built from the same parts, with the
+        // test initramfs.
+        ProductId::Release | ProductId::TestRelease => ProductBuild {
             install_screen: true,
             ..LIVE
         },

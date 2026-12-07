@@ -18,7 +18,8 @@ const NEEDS = #{};
 import "installed-system.rhai" as installed;
 
 // What a built tree must have: every shared command on PATH, and what the
-// install tools need on the target (recpart's mkfs.fat, bootctl's EFI binary).
+// install tools need on the target (recpart's mkfs.fat, bootctl's EFI binary),
+// and the EFI stub the ISO's UKIs are built on.
 // The first one missing, or "".
 fn missing(root) {
     let needed = [];
@@ -35,6 +36,9 @@ fn missing(root) {
     }
     let efi = "usr/lib/systemd/boot/efi/systemd-bootx64.efi";
     if !is_file(join_path(root, efi)) { return efi; }
+    // The EFI stub the ISO's UKIs are built on (the release step passes it to ukify).
+    let stub = "usr/lib/systemd/boot/efi/linuxx64.efi.stub";
+    if !is_file(join_path(root, stub)) { return stub; }
     ""
 }
 

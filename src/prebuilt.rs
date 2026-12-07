@@ -380,8 +380,8 @@ enum Payload {
 impl Payload {
     fn of(family: Family, name: &str) -> Result<Self> {
         match family {
-            Family::Tools => Ok(Self::Files(crate::recipe::tools::tool_binaries(name)?)),
-            Family::Tui => Ok(Self::Files(vec!["program".into()])),
+            Family::Tools => Ok(Self::Files(crate::recipe::tools::tool_prebuilt_files(name)?)),
+            Family::Tui => Ok(Self::Files(crate::tui_binary::PREBUILT_FILES.iter().map(|f| f.to_string()).collect())),
             Family::DesktopApps | Family::DisplayServer | Family::LoginScreen => Ok(Self::Tree),
         }
     }
@@ -1015,13 +1015,17 @@ pub fn publish(repo: &Path, family: Family, name: &str, key: &Key) -> Result<()>
 
 /// Compresses the Recipe runtime images the installed Recipe ships, the compiler image and
 /// the minimal image, and uploads each to the release `recipe-runtime-<digest16>` of the
-/// prebuilt repository with `gh` ([`publish_runtime_image`]).
+/// prebuilt repository with `gh` ([`publish_runtime_image`]). Each release
+/// also gets `SOURCES.txt`: the source RPMs and the Rust source the images are
+/// made of, with their mirror URLs in the source store, from the newest
+/// collected `sources.json` (`source_mirror::runtime_sources_txt`).
 pub fn publish_runtime(repo: &Path) -> Result<()> {
     let slug = repository()?;
+    let sources = crate::source_mirror::runtime_sources_txt(repo)?;
     let (reference, layout) = crate::recipe::runtime_image(repo)?;
-    publish_runtime_image(&slug, &reference, &layout)?;
+    publish_runtime_image(&slug, &reference, &layout, &sources)?;
     let (reference, layout) = crate::recipe::minimal_image(repo)?;
-    publish_runtime_image(&slug, &reference, &layout)
+    publish_runtime_image(&slug, &reference, &layout, &sources)
 }
 
 /// The manifest digest (hex) of the uncompressed OCI layout tar `tar`: the one
@@ -1076,7 +1080,7 @@ fn layout_tar_manifest(tar: &Path) -> Result<String> {
 /// and is left alone (zstd output differs between versions, so it is not compared).
 /// `runtime.json` records the reference, digest and sizes. Plain `zstd -19` with the default
 /// window, so a default decoder reads it.
-fn publish_runtime_image(slug: &str, reference: &str, layout: &Path) -> Result<()> {
+fn publish_runtime_image(slug: &str, reference: &str, layout: &Path, sources: &str) -> Result<()> {
     let slug = slug.to_string();
     let digest = levitate_recipe::runtime::root_digest(reference)?.to_string();
     if !layout.is_file() {
@@ -1104,12 +1108,25 @@ fn publish_runtime_image(slug: &str, reference: &str, layout: &Path) -> Result<(
         Err(error) if format!("{error:#}").contains("release not found") => (false, Vec::new()),
         Err(error) => return Err(error.context(format!("looking up release {tag} in {slug}"))),
     };
+    let staging = tempfile::Builder::new().prefix("prebuilt-runtime-").tempdir()?;
+    // The source list is uploaded again on every publish: its mirror URLs
+    // change from planned to indexed as the source store fills.
+    let sources_txt = staging.path().join("SOURCES.txt");
+    fs::write(&sources_txt, sources)?;
+    let upload_sources = || -> Result<()> {
+        Cmd::new("gh")
+            .args(["release", "upload", &tag, "-R", &slug, "--clobber"])
+            .arg(&sources_txt)
+            .error_msg(format!("uploading SOURCES.txt to release {tag} in {slug}"))
+            .run()?;
+        crate::tprintln!("[prebuilt] uploaded SOURCES.txt to {slug} release {tag}");
+        Ok(())
+    };
     if existing.iter().any(|name| name == asset) {
         crate::tprintln!("[prebuilt] recipe runtime {short}: already published as {asset} in {slug} release {tag}");
-        return Ok(());
+        return upload_sources();
     }
 
-    let staging = tempfile::Builder::new().prefix("prebuilt-runtime-").tempdir()?;
     let zst = staging.path().join(asset);
     crate::tprintln!("[prebuilt] recipe runtime {short}: compressing {tar_bytes} bytes");
     Cmd::new("zstd")
@@ -1149,6 +1166,7 @@ fn publish_runtime_image(slug: &str, reference: &str, layout: &Path) -> Result<(
         upload.error_msg(format!("uploading {name} to release {tag} in {slug}")).run()?;
         crate::tprintln!("[prebuilt] uploaded {name} to {slug} release {tag}");
     }
+    upload_sources()?;
     crate::tprintln!("[prebuilt] recipe runtime {short}: published in {slug}");
     Ok(())
 }

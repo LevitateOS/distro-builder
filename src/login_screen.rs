@@ -15,7 +15,10 @@
 //! crate's compile sources and the `dist/` and `assets/` files the recipe lays out
 //! for this OS and init (nothing of the other OS or init), a one-member workspace that
 //! inherits the root's package fields and workspace dependencies, the root
-//! `Cargo.lock` pruned to the crate, and every crates.io dependency vendored. The
+//! `Cargo.lock` pruned to the crate, every crates.io dependency vendored, and
+//! `notice/` (the third-party notice of the two programs, `crate::notices`, with the
+//! project's licence files), which the recipe installs under
+//! `usr/share/licenses/reclogin/`, so the notice is in the tree and its key. The
 //! recipe (`os-recipes/reclogin.rhai`) compiles it with `cargo build --locked
 //! --offline` and declares no network, so a compile reads nothing that is not in
 //! the key.
@@ -46,12 +49,25 @@ pub(crate) fn build_cache(variant: &Variant) -> Result<()> {
 pub(crate) fn prepare_source(repo: &Path, variant: &Variant) -> Result<tempfile::TempDir> {
     let os_id = &variant.contract.identity.os_id;
     let init = variant.contract.profile.init.as_str();
-    crate::recipe::tools::prepare_crate_source(repo, Path::new(CRATE_DIR), &installed_sources(os_id, init))
+    // reclogin links the OS's own C library dynamically (that library's licence
+    // comes with the OS), but Rust's standard library statically.
+    let notice = crate::recipe::tools::NoticeSpec {
+        title: "reclogin (reclogind, reclogin-greeter)".into(),
+        static_musl: false,
+        preface: vec![
+            format!(
+                "reclogind and reclogin-greeter are compiled with {}'s own Rust toolchain and link its C library dynamically;",
+                variant.contract.identity.os_name
+            ),
+            "the Rust standard library they link is listed below as the project's pinned Rust gives it.".into(),
+        ],
+    };
+    crate::recipe::tools::prepare_crate_source(repo, Path::new(CRATE_DIR), &installed_sources(os_id, init), &notice)
 }
 
 /// The crate files (relative to `tools/reclogin`) `os-recipes/reclogin.rhai`'s
 /// `installed_files()` copies into the tree for `os_id` and `init`: exactly the
-/// third column of its non-program rows. Keep the two lists the same: a file this
+/// third column of its rows that are neither a program nor a notice file. Keep the two lists the same: a file this
 /// list misses fails the compile ("tools/reclogin has no ..."), a file it keeps
 /// that the recipe no longer reads only rebuilds the part.
 fn installed_sources(os_id: &str, init: &str) -> Vec<String> {
@@ -65,7 +81,7 @@ fn installed_sources(os_id: &str, init: &str) -> Vec<String> {
         format!("dist/pam/reclogin-guest.{os_id}"),
         "dist/guest/50-reclogin-guest.limits.conf".into(),
         "dist/guest/50-reclogin-guest.sshd.conf".into(),
-        "dist/guest/50-reclogin-guest.rules".into(),
+        "dist/guest/00-reclogin-guest.rules".into(),
         "dist/guest/reclogin-guest-notice".into(),
         "dist/guest/guest-home/.config/autostart/reclogin-guest-notice.desktop".into(),
     ]

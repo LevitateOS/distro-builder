@@ -32,19 +32,21 @@ const fn tool(package: &'static str, binary: Option<&'static str>, layer: ToolLa
     }
 }
 
-/// The install tools, on the live medium only. recab is one of them: an A/B
-/// install's boot step (`recsetup --boot ab`) puts it and its `recab-started`
-/// service into the target, and a mutable install never gets it. Then recipe,
-/// the package manager of every system, recguest and recupdate (the release
-/// checker, with its daily notice and the release public keys) in the rootfs;
-/// and the install screen's split pane.
+/// The install tools, on the live medium only. Then recab, recipe (the
+/// package manager of every system), recguest and recupdate (the release
+/// checker, with its daily notice, its after-update check and the release
+/// public keys) in the rootfs, so every system's base carries them and every
+/// update replaces them. recab is in the base of both install modes; only an
+/// A/B install's boot step (`recsetup --boot ab`) writes and enables its
+/// `recab-started` service, and on a mutable system every A/B command
+/// refuses. Last, the install screen's split pane.
 pub(crate) const LIVE_TOOLS: &[LiveTool] = &[
     tool("recpart", None, ToolLayer::Overlay),
     tool("recstrap", None, ToolLayer::Overlay),
     tool("recstrap", Some("recfstab"), ToolLayer::Overlay),
     tool("recstrap", Some("recchroot"), ToolLayer::Overlay),
     tool("recstrap", Some("recsetup"), ToolLayer::Overlay),
-    tool("recab", None, ToolLayer::Overlay),
+    tool("recab", None, ToolLayer::Rootfs),
     tool("recguest", None, ToolLayer::Rootfs),
     tool("levitate-recipe", None, ToolLayer::Rootfs),
     tool("recupdate", None, ToolLayer::Rootfs),

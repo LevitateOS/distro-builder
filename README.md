@@ -319,22 +319,27 @@ The contribution queue owns current results and final delivery dependencies.
 `src/pipeline/live_tools.rs` (`LIVE_TOOLS`) says which tool goes where:
 
 - On the live medium only (the product's overlay): `recpart`, `recstrap`,
-  `recfstab`, `recchroot`, `recsetup`, `recab` and `install-split`. `recab`
-  is never in the system image. `recsetup`'s A/B boot step puts it, its
-  `recab-started` service and, from the release medium, the recab app files
-  (`AB_DESKTOP_APP_FILES`, carried under `/usr/lib/recsetup/ab-only`) into the
-  target. A mutable install gets none of them.
-- On the live medium, for a mutable install only: the Updater app
-  (`MUTABLE_DESKTOP_APP_FILES`, carried under `/usr/lib/recsetup/mutable-only`),
-  which `recsetup`'s mutable boot step copies into the target. An A/B install
-  never gets it.
-- In the system image: `recipe`, `recguest` and `recupdate`. Every system
+  `recfstab`, `recchroot`, `recsetup` and `install-split`.
+- On the live medium, for one install mode only: the recab app
+  (`AB_DESKTOP_APP_FILES`, carried under `/usr/lib/recsetup/ab-only`) and the
+  Updater app (`MUTABLE_DESKTOP_APP_FILES`, carried under
+  `/usr/lib/recsetup/mutable-only`), which `recsetup`'s boot step of that mode
+  copies into the target. Of them only the launcher and the icon are not in
+  every base, so each kind of system shows only its own app.
+- In the system image, on both install modes: `recab`, the programs and
+  polkit policies of the recab app and the Updater (`BASE_DESKTOP_APP_FILES`,
+  `src/base_apps.rs`), `recipe`, `recguest` and `recupdate`. So every update
+  replaces them. Only an A/B install's boot step writes and enables
+  `recab-started`; on a mutable system every A/B command of recab refuses. Every system
   starts `recguest` only when the machine has its virtio port. `recupdate`'s
   tree is made per init system (`install-tools.rhai`, `INIT`): on systemd its
   `recupdate-notice.service` and `.timer` (enabled), on OpenRC
   `/etc/periodic/daily/recupdate-notice` (BusyBox's `crond`, enabled by
-  `installed-system.rhai`, runs it), on both the autostart entry
-  `/etc/xdg/autostart/recupdate-notify.desktop`, and the release public keys
+  `installed-system.rhai`, runs it), the after-update check that runs once
+  per release at boot (`recupdate-after-update.service`, enabled by a link
+  under `/usr/lib/systemd/system/multi-user.target.wants/`, or
+  `/etc/init.d/recupdate-after-update` in the `default` runlevel), on both the
+  autostart entry `/etc/xdg/autostart/recupdate-notify.desktop`, and the release public keys
   (`distro/keys/release/*.pub`) at `/usr/share/levitate/release-keys/`. A
   build without a key says so in one line; such an image refuses every
   release. These are on the live system too (it runs the system image).

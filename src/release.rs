@@ -7,6 +7,7 @@
 //! systemd-boot. For the `release` product it then writes the update release
 //! next to the ISO (`crate::update_release::write`).
 
+pub use crate::update_release::{begin as begin_release_source, select_allow_dirty};
 use anyhow::{bail, ensure, Context, Result};
 use distro_contract::{ProductId, Variant};
 use distro_profile::InitSystem;

@@ -382,6 +382,37 @@ fn guest_agent(root, init) {
     enable(root, init, "recguest");
 }
 
+// The user's own CAs (LevitateOS, the systemd system). Its trust store,
+// /etc/pki/ca-trust/extracted, is generated from the release's bundle and the
+// anchors, and an A/B boot starts again from the store the root ships: the
+// installed initramfs removes the store from the stored settings, so a later
+// release's bundle (a distrusted CA removed, a new one added) always takes
+// effect. The anchors in /etc/pki/ca-trust/source/anchors are a setting and
+// stay. This unit runs update-ca-trust early at every boot when that folder is
+// not empty, so the store holds the user's CAs on top of the release's bundle
+// before any service (the network, anything that makes a TLS connection)
+// starts. The installed initramfs also removes the store's hash links in
+// /etc/pki/tls/certs from the stored settings. When /etc is read-only (the
+// settings are locked at this boot) the unit does not run: update-ca-trust
+// could not write, and the root's own store is used. AcornOS keeps local CAs in /usr/local/share/ca-certificates, which
+// is part of the root, so OpenRC needs no unit.
+fn ca_anchors(root, init) {
+    check_init(init);
+    if init != "systemd" { return; }
+    if !is_file(join_path(root, "usr/bin/update-ca-trust")) {
+        throw "the installed system lacks /usr/bin/update-ca-trust, which adds the user's CA anchors at boot";
+    }
+    let unit = "[Unit]\nDescription=Add the local CA anchors to the trust store\n";
+    unit += "ConditionDirectoryNotEmpty=/etc/pki/ca-trust/source/anchors\nConditionPathIsReadWrite=/etc\n";
+    unit += "DefaultDependencies=no\nAfter=local-fs.target\n";
+    unit += "Before=sysinit.target network-pre.target network-online.target shutdown.target\nConflicts=shutdown.target\n\n";
+    unit += "[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/usr/bin/update-ca-trust extract\n\n";
+    unit += "[Install]\nWantedBy=sysinit.target\n";
+    put(root, "usr/lib/systemd/system/ca-trust-anchors.service", unit, 0o644);
+    link(root, "etc/systemd/system/sysinit.target.wants/ca-trust-anchors.service",
+        "/usr/lib/systemd/system/ca-trust-anchors.service");
+}
+
 // The variant's mark (the builder's `logo_*` inputs) as the icon
 // distributor-logo-<os id> (os-release LOGO) of the fallback icon theme, in
 // the tone of the mode the system starts in (REC_APPEARANCE: the ink mark on
@@ -445,6 +476,7 @@ fn apply(root, init) {
     admin_rule(root);
     no_hibernation(root, init);
     guest_agent(root, init);
+    ca_anchors(root, init);
     branding(root);
     if init == "openrc" {
         // D-Bus cannot initialize an existing empty machine-id, and /var/log

@@ -12,5 +12,5 @@ const NEEDS = #{
     runtime: "minimal",
 };
 import "sources/acorn-apk-apps-build-lock.rhai" as lock;
-const PACKAGE = #{ name: "alpine-apps-build-preseed", description: "Locked Alpine v3.24 APK set for compiling the desktop apps" };
+const PACKAGE = #{ name: "alpine-apps-build-preseed", description: "Locked Alpine APK set for compiling the desktop apps" };
 fn rows() { lock::packages() }

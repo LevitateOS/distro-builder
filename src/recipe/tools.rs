@@ -918,9 +918,12 @@ pub fn tool_binaries(package: &str) -> Result<Vec<String>> {
     Ok(tool(package)?.2.iter().map(|name| name.to_string()).collect())
 }
 
-/// Where the repository keeps the release public keys (`*.pub`) every image
-/// carries at `/usr/share/levitate/release-keys/` (with recupdate's tree).
+/// Where the repository keeps the release public keys (`*.pub`, `*.root.pub`)
+/// and the revocation floor (`revoked.json` + `.sig`) every image carries at
+/// `/usr/share/levitate/release-keys/` (with recupdate's tree).
 pub(crate) const RELEASE_KEYS_DIR: &str = "distro/keys/release";
+/// The root-signed list of withdrawn release keys beside the keys (the revocation floor).
+const REVOCATION_FILE: &str = "revoked.json";
 
 /// Compile `package`'s `binary` (its default when `None`) through its recipe,
 /// as a static musl program on every distro, and return the published package tree,
@@ -968,7 +971,7 @@ pub(crate) fn build_system_tool_tree(
         if found == 0 {
             crate::tprintln!(
                 "[release-keys] no key in {RELEASE_KEYS_DIR}/*.pub: this image will refuse every release \
-                 (make one with `cargo xtask release keygen`)"
+                 (make one with `levitate-release-key keygen`, docs/release-keys.md)"
             );
         }
         invocation = invocation
@@ -1006,6 +1009,47 @@ pub(crate) fn build_system_tool_tree(
     Ok(tree)
 }
 
+/// Set to leave a revocation floor that no committed root key verifies out of the image.
+const OMIT_FLOOR_ENV: &str = "LEVITATE_OMIT_REVOCATION_FLOOR";
+
+/// Whether one line of `sig_text` verifies `bytes` with a `*.root.pub` of `dir`, the rule
+/// recupdate applies to the floor (tools/recupdate/src/trust.rs `verify_list`).
+fn floor_signed_by_root(dir: &Path, bytes: &[u8], sig_text: &str) -> Result<()> {
+    use base64::Engine;
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let mut roots = Vec::new();
+    for entry in fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
+        let path = entry?.path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".root.pub")) else {
+            continue;
+        };
+        let raw = b64
+            .decode(fs::read_to_string(&path)?.trim())
+            .ok()
+            .and_then(|r| <[u8; 32]>::try_from(r).ok())
+            .and_then(|r| ed25519_dalek::VerifyingKey::from_bytes(&r).ok())
+            .with_context(|| format!("{} is not an Ed25519 public key", path.display()))?;
+        roots.push((name.to_owned(), raw));
+    }
+    if roots.is_empty() {
+        bail!("no root key (*.root.pub) is committed, and only a root key may sign the list");
+    }
+    let lines: Vec<ed25519_dalek::Signature> = sig_text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .filter_map(|l| b64.decode(l).ok().and_then(|r| <[u8; 64]>::try_from(r).ok()))
+        .map(|r| ed25519_dalek::Signature::from_bytes(&r))
+        .collect();
+    if roots.iter().any(|(_, key)| lines.iter().any(|sig| key.verify_strict(bytes, sig).is_ok())) {
+        return Ok(());
+    }
+    bail!(
+        "its signature matches none of the committed root keys ({})",
+        roots.iter().map(|(n, _)| format!("{n}.root")).collect::<Vec<_>>().join(", ")
+    )
+}
+
 /// Copies every `*.pub` of [`RELEASE_KEYS_DIR`] into `into` (nothing else of
 /// that folder: its README stays out of the image) and returns how many.
 fn copy_release_keys(repo: &Path, into: &Path) -> Result<usize> {
@@ -1029,10 +1073,53 @@ fn copy_release_keys(repo: &Path, into: &Path) -> Result<usize> {
         let text = fs::read_to_string(dir.join(&name)).with_context(|| format!("reading {RELEASE_KEYS_DIR}/{name}"))?;
         let key = text.trim();
         if key.len() != 44 || !key.ends_with('=') || text.trim_end_matches('\n').contains('\n') {
-            bail!("{RELEASE_KEYS_DIR}/{name} is not one base64 Ed25519 public key line (cargo xtask release keygen prints it)");
+            bail!("{RELEASE_KEYS_DIR}/{name} is not one base64 Ed25519 public key line (levitate-release-key keygen prints it)");
         }
         fs::write(into.join(&name), format!("{key}\n"))?;
         found += 1;
+    }
+    // The revocation floor: the root-signed list of withdrawn keys, which recupdate unites
+    // with the lists it fetches. Both files or neither.
+    let list = dir.join(REVOCATION_FILE);
+    let sig = dir.join(format!("{REVOCATION_FILE}.sig"));
+    match (list.is_file(), sig.is_file()) {
+        (true, true) => {
+            let bytes = fs::read(&list).with_context(|| format!("reading {RELEASE_KEYS_DIR}/{REVOCATION_FILE}"))?;
+            let value: serde_json::Value = serde_json::from_slice(&bytes)
+                .with_context(|| format!("{RELEASE_KEYS_DIR}/{REVOCATION_FILE} is not JSON"))?;
+            if value["schema"] != 1 || !value["serial"].is_u64() || !value["revoked"].is_array() {
+                bail!("{RELEASE_KEYS_DIR}/{REVOCATION_FILE} is not a schema 1 list of withdrawn keys (schema, serial, revoked)");
+            }
+            let sig_text = fs::read_to_string(&sig)
+                .with_context(|| format!("reading {RELEASE_KEYS_DIR}/{REVOCATION_FILE}.sig"))?;
+            // recupdate refuses every command when the floor it ships with does not verify with
+            // one of its root keys, so a bad floor never goes into an image.
+            if let Err(why) = floor_signed_by_root(&dir, &bytes, &sig_text) {
+                if std::env::var_os(OMIT_FLOOR_ENV).is_some_and(|v| !v.is_empty() && v != "0") {
+                    crate::tprintln!(
+                        "[release-keys] warning: left the revocation floor out of this image because of \
+                         {OMIT_FLOOR_ENV}: {why}"
+                    );
+                    return Ok(found);
+                }
+                bail!(
+                    "{RELEASE_KEYS_DIR}/{REVOCATION_FILE} does not count as a revocation floor: {why}. Installed \
+                     systems would refuse every update command with it. Commit the root public key that signed it \
+                     as <name>.root.pub, or publish a list signed by a committed root key with `cargo xtask release \
+                     revoke --publish`; to build without the floor, set {OMIT_FLOOR_ENV}=1"
+                );
+            }
+            fs::write(into.join(REVOCATION_FILE), &bytes)?;
+            fs::write(into.join(format!("{REVOCATION_FILE}.sig")), sig_text.as_bytes())
+                .with_context(|| format!("copying {RELEASE_KEYS_DIR}/{REVOCATION_FILE}.sig"))?;
+        }
+        (false, false) => {}
+        (true, false) => bail!(
+            "{RELEASE_KEYS_DIR}/{REVOCATION_FILE} has no {REVOCATION_FILE}.sig; publish it with `cargo xtask release revoke --publish`, which copies both"
+        ),
+        (false, true) => bail!(
+            "{RELEASE_KEYS_DIR}/{REVOCATION_FILE}.sig has no {REVOCATION_FILE}; remove the signature or restore the list"
+        ),
     }
     Ok(found)
 }

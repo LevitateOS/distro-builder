@@ -10,6 +10,10 @@ use distro_contract::runs;
 /// parts and writes the ISO. No other product's release is built.
 pub(crate) fn build_one(repo_root: &Path, distro_id: &str, product: ProductId) -> Result<()> {
     let bundle = distro_contract::load(repo_root, distro_id)?;
+    // A release names its source: a changed tree is refused before hours of building.
+    if product == ProductId::Release {
+        distro_builder::release::begin_release_source(&bundle.repo_root)?;
+    }
 
     let kernel_output_dir = runs::kernel_dir(&bundle.repo_root, distro_id);
     let mut run = runs::Run::start_release(&bundle.repo_root, distro_id, product)?;

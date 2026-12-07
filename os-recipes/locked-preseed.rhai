@@ -18,12 +18,14 @@ fn stored(row) {
     if is_file(file) { file } else { "" }
 }
 
-// Mirrors drop superseded builds, so a failed download usually means the lock
-// is out of date. (A separate function keeps the nesting under Rhai's
-// expression-depth limit, which is lower in a debug build.)
+// download() already falls over to the LevitateOS mirror when upstream dropped
+// the file, so a 404 or a mismatch here means neither upstream nor the mirror
+// has it; other failures (no network) say nothing about the mirror.
+// (A separate function keeps the nesting under Rhai's expression-depth limit,
+// which is lower in a debug build.)
 fn fetch(row, file) {
     try { download(row[2], file, row[3]); }
-    catch (err) { throw "downloading " + row[1] + " failed (" + err + "); the lock may need refreshing"; }
+    catch (err) { throw "downloading " + row[1] + " failed (" + err + "); if that error is a 404 or a mismatch, neither upstream nor the mirror has it: run `cargo xtask mirror check` to see which pinned files the mirror lacks, then `cargo xtask mirror sync`, or relock"; }
 }
 
 // Take a row's file from the store when it holds it, otherwise download it.

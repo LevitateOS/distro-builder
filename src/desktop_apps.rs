@@ -20,10 +20,12 @@
 //! 4. That tree is published as the prebuilt `desktop-apps-<key>`
 //!    (`prebuilt publish desktop-apps`), which the `rec-apps` group recipe pins:
 //!    Recipe and Recdirstat reach a system through Recipe, never through an
-//!    image. The recab app ([`AB_DESKTOP_APP_FILES`]), which only an A/B system
-//!    gets, and the Updater ([`MUTABLE_DESKTOP_APP_FILES`]), which only a mutable
-//!    system gets, are the exceptions: the release medium carries them in
-//!    recsetup's A/B-only and mutable-only trees ([`install_tools::AB_ONLY_TREE`],
+//!    image. The recab app ([`AB_DESKTOP_APP_FILES`]) and the Updater
+//!    ([`MUTABLE_DESKTOP_APP_FILES`]) are the exceptions: their programs and
+//!    polkit policies are in every system's base ([`BASE_DESKTOP_APP_FILES`],
+//!    `crate::base_apps`), and only their launchers and icons depend on the kind
+//!    of installation: the release medium carries those in recsetup's A/B-only
+//!    and mutable-only trees ([`install_tools::AB_ONLY_TREE`],
 //!    [`install_tools::MUTABLE_ONLY_TREE`]), and the boot step of that kind
 //!    copies its tree into the target.
 //!
@@ -35,7 +37,9 @@
 
 use anyhow::{bail, Context, Result};
 use distro_contract::profile::Flavour;
-use distro_contract::{Variant, AB_DESKTOP_APP_FILES, MUTABLE_DESKTOP_APP_FILES};
+use distro_contract::{
+    mode_only_app_files, Variant, AB_DESKTOP_APP_FILES, BASE_DESKTOP_APP_FILES, MUTABLE_DESKTOP_APP_FILES,
+};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -43,11 +47,13 @@ use crate::pipeline::source::{apps_build_preseed_recipe, apps_build_root_recipe,
 use crate::process::Cmd;
 use crate::recipe::{rootfs_source, Invocation};
 
-/// Puts the apps that only one kind of installation gets into the live
-/// `overlay`, with the metadata the compiled tree records for them: the recab
-/// app's files ([`AB_DESKTOP_APP_FILES`]) below recsetup's A/B-only tree and
-/// the Updater's ([`MUTABLE_DESKTOP_APP_FILES`]) below its mutable-only tree,
-/// which recsetup's boot step of that kind copies into the target.
+/// Puts the launchers and icons that only one kind of installation gets into the
+/// live `overlay`, with the metadata the compiled tree records for them: the
+/// recab app's ([`AB_DESKTOP_APP_FILES`] less [`BASE_DESKTOP_APP_FILES`]) below
+/// recsetup's A/B-only tree and the Updater's ([`MUTABLE_DESKTOP_APP_FILES`]
+/// less the base files) below its mutable-only tree, which recsetup's boot step
+/// of that kind copies into the target. The programs and policies are in the
+/// base already.
 pub(crate) fn install_mode_only(variant: &Variant, overlay: &Path) -> Result<()> {
     let tree = obtain_tree(variant)?;
     check_mode_files(&tree)?;
@@ -58,13 +64,13 @@ pub(crate) fn install_mode_only(variant: &Variant, overlay: &Path) -> Result<()>
         (install_tools::MUTABLE_ONLY_TREE, MUTABLE_DESKTOP_APP_FILES),
     ] {
         let prefix = only.trim_start_matches('/');
-        for file in files {
+        for file in mode_only_app_files(files) {
             let dest = overlay.join(prefix).join(file);
             fs::create_dir_all(dest.parent().context("an app file has a parent")?)?;
             fs::copy(tree.join(file), &dest).with_context(|| format!("copying /{file} into the live medium"))?;
             let entry = incoming
                 .entries
-                .get(*file)
+                .get(file)
                 .cloned()
                 .with_context(|| format!("the desktop apps' tree records no metadata for /{file}"))?;
             manifest.entries.insert(format!("{prefix}/{file}"), entry);
@@ -75,9 +81,15 @@ pub(crate) fn install_mode_only(variant: &Variant, overlay: &Path) -> Result<()>
 
 /// Refuses a desktop apps' tree whose recab app files are not exactly
 /// [`AB_DESKTOP_APP_FILES`] or whose Updater files are not exactly
-/// [`MUTABLE_DESKTOP_APP_FILES`]: a recab file a list misses would reach a
-/// mutable system, an Updater file an A/B system.
+/// [`MUTABLE_DESKTOP_APP_FILES`] (a launcher or icon a list misses would reach
+/// the other kind of system), or that lacks a file of [`BASE_DESKTOP_APP_FILES`],
+/// which every base carries.
 fn check_mode_files(tree: &Path) -> Result<()> {
+    for file in BASE_DESKTOP_APP_FILES {
+        if !tree.join(file).is_file() {
+            bail!("the desktop apps' tree lacks /{file}, which every system's base carries (BASE_DESKTOP_APP_FILES)");
+        }
+    }
     for (app, word, files, list, only) in [
         ("the recab app", "recab", AB_DESKTOP_APP_FILES, "AB_DESKTOP_APP_FILES", "an A/B"),
         ("the Updater app", "updater", MUTABLE_DESKTOP_APP_FILES, "MUTABLE_DESKTOP_APP_FILES", "a mutable"),
@@ -265,7 +277,9 @@ fn build_root(variant: &Variant) -> Result<(String, PathBuf)> {
 /// them: every `CMakeLists.txt`, and of the files git knows of (tracked, or new and not
 /// ignored) everything under `kit/` and `icons/` (sources and installed icons) and under
 /// each app's `src/` and `data/` (an app is a folder with a `CMakeLists.txt`; `data/`
-/// holds the installed menu entries and polkit actions), Markdown files excepted. The
+/// holds the installed menu entries and polkit actions), Markdown files excepted, and the
+/// three root files the top-level `CMakeLists.txt` installs into
+/// `share/licenses/desktop-apps/`: `LICENSE-MIT`, `LICENSE-APACHE` and `NOTICE`. The
 /// stand-ins (`fixtures/`) and READMEs only a checkout uses stay out. The story sources
 /// (`*/src/shots.cpp`, `kit/helpstory.*`) are in although `-DLEVITATE_STORIES=OFF`
 /// leaves them uncompiled: which files an option drops is CMake's to say.
@@ -306,6 +320,7 @@ pub(crate) fn source_files(repo: &Path) -> Result<Vec<PathBuf>> {
             }
             let parts: Vec<_> = path.components().map(|c| c.as_os_str()).collect();
             match parts.as_slice() {
+                [name] => matches!(name.to_str(), Some("LICENSE-MIT" | "LICENSE-APACHE" | "NOTICE")),
                 [top, _, ..] if *top == "kit" || *top == "icons" => true,
                 [app, folder, _, ..] => (*folder == "src" || *folder == "data") && apps.contains(Path::new(app)),
                 _ => false,

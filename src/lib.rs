@@ -18,6 +18,7 @@ pub(crate) mod update_release;
 pub(crate) mod source_offer;
 pub(crate) mod tui_binary;
 pub(crate) mod default_set;
+pub(crate) mod base_apps;
 pub(crate) mod desktop_apps;
 pub(crate) mod display_server;
 pub(crate) mod login_screen;

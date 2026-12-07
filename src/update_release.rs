@@ -41,8 +41,16 @@
 //! - `release.json`: the unsigned manifest (schema 1) with the archives'
 //!   `url`, `sha256` and `size` left empty, and in `parts` one
 //!   `{name, category, url, sha256, size}` per category (`name` is the file's
-//!   name without `.tar.zst`); `cargo xtask release publish` fills them, signs
-//!   it and publishes.
+//!   name without `.tar.zst`), and the `source` block ([`source_facts`]: the
+//!   superproject commit, every submodule's commit and whether anything was
+//!   changed); `cargo xtask release publish` fills them, signs it and
+//!   publishes.
+//!
+//! A release is built from committed source: [`begin`] reads the source facts
+//! when the release build starts and refuses a changed tree unless
+//! `--allow-dirty` was given ([`select_allow_dirty`]), and [`write`] reads
+//! them again and refuses when they differ (another session changed the tree
+//! during the build).
 
 use anyhow::{bail, ensure, Context, Result};
 use distro_contract::Variant;
@@ -61,6 +69,121 @@ const BOOT_ARCHIVE: &str = "boot.tar.zst";
 const RECIPES_ARCHIVE: &str = "recipes.tar.zst";
 /// One mtime for every member of the small archives, as `write_tar` uses.
 const MTIME: u64 = 0;
+
+static ALLOW_DIRTY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static START: std::sync::OnceLock<Source> = std::sync::OnceLock::new();
+
+/// Lets this release build go on from a changed tree (`--allow-dirty`); the manifest then
+/// records `"dirty": true`.
+pub fn select_allow_dirty() {
+    ALLOW_DIRTY.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+fn allow_dirty() -> bool {
+    ALLOW_DIRTY.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// The source a release is built from, as the manifest's `source` block records it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Source {
+    pub commit: String,
+    pub dirty: bool,
+    /// Submodule path to its checked-out commit.
+    pub submodules: std::collections::BTreeMap<String, String>,
+    /// What makes the tree dirty, for messages.
+    pub changes: Vec<String>,
+}
+
+impl Source {
+    fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "commit": self.commit,
+            "dirty": self.dirty,
+            "submodules": self.submodules,
+        })
+    }
+}
+
+fn git(dir: &Path, args: &[&str]) -> Result<String> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .context("running git")?;
+    ensure!(
+        output.status.success(),
+        "git {} in {} failed: {}",
+        args.join(" "),
+        dir.display(),
+        String::from_utf8_lossy(&output.stderr).trim()
+    );
+    Ok(String::from_utf8_lossy(&output.stdout).trim_end().to_string())
+}
+
+/// The superproject's `HEAD`, every submodule's commit (`git submodule status --recursive`)
+/// and whether the tree is dirty: uncommitted changes to tracked files in the superproject or
+/// any submodule, or a submodule checked out at another commit than the one recorded.
+pub fn source_facts(repo: &Path) -> Result<Source> {
+    let commit = git(repo, &["rev-parse", "HEAD"])?;
+    let mut changes = Vec::new();
+    let status = git(repo, &["status", "--porcelain", "--untracked-files=no", "--ignore-submodules=all"])?;
+    if !status.trim().is_empty() {
+        changes.push(format!(
+            "uncommitted changes in the superproject: {}",
+            status.lines().map(|l| l.get(3..).unwrap_or(l)).collect::<Vec<_>>().join(", ")
+        ));
+    }
+    let mut submodules = std::collections::BTreeMap::new();
+    for line in git(repo, &["submodule", "status", "--recursive"])?.lines() {
+        let Some(flag) = line.chars().next() else { continue };
+        let mut words = line[flag.len_utf8()..].split_whitespace();
+        let (Some(sha), Some(path)) = (words.next(), words.next()) else { continue };
+        submodules.insert(path.to_string(), sha.to_string());
+        match flag {
+            '+' => changes.push(format!("{path} is checked out at {sha}, not the commit the superproject records")),
+            'U' => changes.push(format!("{path} has merge conflicts")),
+            '-' => continue, // not checked out: none of its files are used
+            _ => {}
+        }
+        let sub = git(&repo.join(path), &["status", "--porcelain", "--untracked-files=no"])?;
+        if !sub.trim().is_empty() {
+            changes.push(format!("uncommitted changes in {path}"));
+        }
+    }
+    Ok(Source {
+        commit,
+        dirty: !changes.is_empty(),
+        submodules,
+        changes,
+    })
+}
+
+fn dirty_refusal(source: &Source) -> anyhow::Error {
+    anyhow::anyhow!(
+        "the release would be built from a changed tree ({}); a release names its source by commit, \
+         so commit (and push) first and build from a clean worktree, which nobody else changes \
+         during the build. To build anyway, pass --allow-dirty: the manifest then says \"dirty\": true",
+        source.changes.join("; ")
+    )
+}
+
+/// Read the source facts as the release build starts: a dirty tree is refused here, before
+/// hours of building, unless `--allow-dirty`. [`write`] compares them with the facts at the end.
+pub fn begin(repo: &Path) -> Result<()> {
+    let source = source_facts(repo).context("reading the source facts of the release")?;
+    if source.dirty {
+        if !allow_dirty() {
+            return Err(dirty_refusal(&source));
+        }
+        crate::tprintln!(
+            "[release] building from a changed tree because of --allow-dirty ({}); the manifest says \"dirty\": true",
+            source.changes.join("; ")
+        );
+    }
+    let _ = START.set(source);
+    Ok(())
+}
 
 fn recipes_dir(variant: &Variant) -> PathBuf {
     variant.repo_root.join("recipes")
@@ -319,6 +442,31 @@ pub(crate) fn write(variant: &Variant, rootfs: &Path, kernel: &Path, initramfs: 
 
     crate::source_offer::write(variant, dir).context("writing the source list")?;
 
+    let source = source_facts(&variant.repo_root).context("reading the source facts of the release")?;
+    if let Some(start) = START.get() {
+        if *start != source {
+            let mut what = Vec::new();
+            if start.commit != source.commit {
+                what.push(format!("the superproject moved from {} to {}", start.commit, source.commit));
+            }
+            for (path, sha) in &source.submodules {
+                if start.submodules.get(path) != Some(sha) {
+                    what.push(format!("{path} is now at {sha}"));
+                }
+            }
+            if start.changes != source.changes {
+                what.push(format!("changes now: {}", if source.changes.is_empty() { "none".into() } else { source.changes.join("; ") }));
+            }
+            bail!(
+                "the source changed during the build ({}); build again from a tree nobody else is changing",
+                what.join("; ")
+            );
+        }
+    }
+    if source.dirty && !allow_dirty() {
+        return Err(dirty_refusal(&source));
+    }
+
     let empty = || serde_json::json!({ "url": "", "sha256": "", "size": 0 });
     // The image's own record, so the manifest names the same release (and
     // date) as the base it carries, also when the system part was reused.
@@ -333,6 +481,7 @@ pub(crate) fn write(variant: &Variant, rootfs: &Path, kernel: &Path, initramfs: 
         "recipes".into(),
         serde_json::json!({ "url": "", "sha256": "", "size": 0, "revision": recipes_revision(variant)? }),
     );
+    object.insert("source".into(), source.to_json());
     let mut text = serde_json::to_string_pretty(&manifest)?;
     text.push('\n');
     distro_contract::runs::write_atomic(&dir.join(MANIFEST), text.as_bytes())?;
@@ -390,33 +539,8 @@ pub(crate) fn compress_into(path: &Path, write: impl FnOnce(&mut dyn Write) -> R
     fs::rename(&partial, path).with_context(|| format!("moving {} into place", path.display()))
 }
 
-/// The `recipes` submodule's commit. Its working tree is what the release's
-/// group recipes are taken from, so uncommitted changes there are named.
+/// The `recipes` submodule's commit, which the release's group recipes are
+/// taken from (whether it has uncommitted changes is in `source`).
 fn recipes_revision(variant: &Variant) -> Result<String> {
-    let dir = recipes_dir(variant);
-    let run = |args: &[&str]| -> Result<String> {
-        let output = Command::new("git")
-            .arg("-C")
-            .arg(&dir)
-            .args(args)
-            .output()
-            .context("running git")?;
-        ensure!(
-            output.status.success(),
-            "git {} in {} failed: {}",
-            args.join(" "),
-            dir.display(),
-            String::from_utf8_lossy(&output.stderr).trim()
-        );
-        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
-    };
-    let revision = run(&["rev-parse", "HEAD"])?;
-    let dirty = run(&["status", "--porcelain", "--untracked-files=no", "--", "."])?;
-    if !dirty.is_empty() {
-        crate::tprintln!(
-            "[release] warning: recipes/ has uncommitted changes; the release's group recipes hold them, \
-             so recipes.revision {revision} does not describe them exactly (commit recipes/ before a public release)"
-        );
-    }
-    Ok(revision)
+    git(&recipes_dir(variant), &["rev-parse", "HEAD"])
 }

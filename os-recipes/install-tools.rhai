@@ -17,7 +17,10 @@ const RECIPE_API = 1;
 // `dist` input (tools/recupdate/dist) for the init system the INIT define names:
 // on systemd the daily notice's service and timer, the timer enabled; on OpenRC
 // the notice as the periodic job /etc/periodic/daily/recupdate-notice (BusyBox's
-// crond runs it); on both the per-user autostart entry. Its `keys` input holds
+// crond runs it); on both the per-user autostart entry, and the after-update check
+// that runs once per release at boot (on systemd its service, enabled by a link
+// under /usr/lib/systemd/system so the base carries it; on OpenRC its script in
+// the default runlevel). Its `keys` input holds
 // the release public keys (`*.pub`, possibly none), installed at
 // /usr/share/levitate/release-keys/; without one the system refuses every
 // release (docs/release-engineering.md, sections 2 and 10).
@@ -168,7 +171,8 @@ fn recipe_runtime(out) {
     }
 }
 
-// recupdate's service files for the INIT define and the release keys, as [source, path, mode].
+// recupdate's service files for the INIT define, the release keys and the revocation floor
+// (revoked.json and its .sig, when the repository has one), as [source, path, mode].
 fn recupdate_files() {
     if INPUTS.dist == () { throw "recupdate packaging requires the dist input (tools/recupdate/dist)"; }
     let dist = INPUTS.dist;
@@ -177,15 +181,19 @@ fn recupdate_files() {
     if init == "systemd" {
         files.push([join_path(dist, "recupdate-notice.service"), "usr/lib/systemd/system/recupdate-notice.service", 0o644]);
         files.push([join_path(dist, "recupdate-notice.timer"), "usr/lib/systemd/system/recupdate-notice.timer", 0o644]);
+        files.push([join_path(dist, "recupdate-after-update.service"), "usr/lib/systemd/system/recupdate-after-update.service", 0o644]);
     } else if init == "openrc" {
         files.push([join_path(dist, "recupdate-notice.periodic"), "etc/periodic/daily/recupdate-notice", 0o755]);
+        files.push([join_path(dist, "recupdate-after-update.openrc"), "etc/init.d/recupdate-after-update", 0o755]);
     } else {
         throw "recupdate packaging requires INIT (systemd or openrc), not '" + init + "'";
     }
     if INPUTS.keys != () {
         for key in glob_list(join_path(INPUTS.keys, "*")) {
             let name = basename(key);
-            if !name.ends_with(".pub") { throw "the keys input holds " + name + ", not a .pub key"; }
+            if !name.ends_with(".pub") && name != "revoked.json" && name != "revoked.json.sig" {
+                throw "the keys input holds " + name + ", not a .pub key or the revocation list (revoked.json and its .sig)";
+            }
             files.push([key, "usr/share/levitate/release-keys/" + name, 0o644]);
         }
     }
@@ -211,6 +219,14 @@ fn install_recupdate(root) {
         let wants = join_path(root, "etc/systemd/system/timers.target.wants/recupdate-notice.timer");
         mkdir(dirname(wants));
         ln_force("/usr/lib/systemd/system/recupdate-notice.timer", wants);
+        // Enabled from /usr/lib, a base path: every update carries the link.
+        let after = join_path(root, "usr/lib/systemd/system/multi-user.target.wants/recupdate-after-update.service");
+        mkdir(dirname(after));
+        ln_force("/usr/lib/systemd/system/recupdate-after-update.service", after);
+    } else if DEFINES.INIT == "openrc" {
+        let link = join_path(root, "etc/runlevels/default/recupdate-after-update");
+        mkdir(dirname(link));
+        ln_force("/etc/init.d/recupdate-after-update", link);
     }
 }
 

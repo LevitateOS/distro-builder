@@ -23,6 +23,9 @@ pub enum Command {
         /// Compile our own tools and the TUI binary instead of reusing or
         /// downloading prebuilts (`prebuilt`); exact builds do so anyway.
         no_prebuilt: bool,
+        /// The `release` product only: build from a tree with uncommitted
+        /// changes; its manifest records `"dirty": true`.
+        allow_dirty: bool,
     },
     /// Print the key of a prebuilt (`prebuilt::Key`): `family` is `tools`,
     /// `tui`, `desktop-apps`, `display-server` or `login-screen`, `name` a tool
@@ -99,7 +102,7 @@ pub fn usage() -> String {
     format!(
         "Usage: distro-builder --repo-root <dir> <command>\n\n\
          Commands:\n  \
-         release build <product> <distro> [--exact] [--no-prebuilt]  build a release ISO from its cached parts ({releases}); --exact: reuse only what byte-identical Recipe and Ginux built, and use no prebuilt; --no-prebuilt: compile our tools and the TUI binary instead of reusing or downloading them\n  \
+         release build <product> <distro> [--exact] [--no-prebuilt] [--allow-dirty]  build a release ISO from its cached parts ({releases}); --exact: reuse only what byte-identical Recipe and Ginux built, and use no prebuilt; --no-prebuilt: compile our tools and the TUI binary instead of reusing or downloading them; --allow-dirty: build the release product from a tree with uncommitted changes (its manifest records \"dirty\": true)\n  \
          product prepare <product> <distro> <dir>           prepare a product's rootfs and overlay ({products})\n  \
          transform build product-erofs <prepared_dir>       write a prepared product's EROFS images\n  \
          artifact prepare-tool-source <package> <dir>       write a tool's offline source tree\n  \
@@ -128,6 +131,7 @@ impl Command {
                 distro,
                 exact,
                 no_prebuilt,
+                allow_dirty,
             } => {
                 push(&[&"release", &"build", &product.name(), distro]);
                 if *exact {
@@ -135,6 +139,9 @@ impl Command {
                 }
                 if *no_prebuilt {
                     push(&[&"--no-prebuilt"]);
+                }
+                if *allow_dirty {
+                    push(&[&"--allow-dirty"]);
                 }
             }
             Self::PrebuiltList => push(&[&"prebuilt", &"list"]),
@@ -236,7 +243,7 @@ pub fn parse(args: &[String]) -> Result<(PathBuf, Command), Usage> {
     let words: Vec<&str> = rest.iter().map(String::as_str).collect();
     let command = match words.as_slice() {
         ["release", "build", name, id, flags @ ..]
-            if flags.iter().all(|flag| ["--exact", "--no-prebuilt"].contains(flag)) =>
+            if flags.iter().all(|flag| ["--exact", "--no-prebuilt", "--allow-dirty"].contains(flag)) =>
         {
             let product = product(name)?;
             if !product.is_iso() {
@@ -250,6 +257,7 @@ pub fn parse(args: &[String]) -> Result<(PathBuf, Command), Usage> {
                 distro: distro(id)?,
                 exact: flags.contains(&"--exact"),
                 no_prebuilt: flags.contains(&"--no-prebuilt"),
+                allow_dirty: flags.contains(&"--allow-dirty"),
             }
         }
         ["prebuilt", "list"] => Command::PrebuiltList,

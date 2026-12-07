@@ -85,8 +85,12 @@ fn run(repo: &Path, command: Command) -> Result<()> {
             distro,
             exact,
             no_prebuilt,
+            allow_dirty,
         } => {
             process::check_host_tools(HostNeed::Build)?;
+            if allow_dirty {
+                distro_builder::release::select_allow_dirty();
+            }
             if no_prebuilt {
                 distro_builder::prebuilt::select_no_prebuilt();
             }

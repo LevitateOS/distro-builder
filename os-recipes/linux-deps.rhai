@@ -8,7 +8,7 @@ const RECIPE_API = 1;
 // each verified against its locked SHA-256; dnf is not used, so nothing here
 // needs a writable rpmdb in the immutable domain image. The rows come from a
 // lock module, so they are downloaded in build, not declared as SOURCES.
-const NEEDS = #{ outputs: #{ tools: "directory" }, network: ["download.rockylinux.org:443"], memory_mib: 4096, storage_max_objects: 65536 };
+const NEEDS = #{ outputs: #{ tools: "directory" }, network: ["dl.rockylinux.org:443"], memory_mib: 4096, storage_max_objects: 65536 };
 const PACKAGE = #{ name: "linux-deps", description: "Linux kernel build dependencies" };
 import "sources/kernel-deps-lock.rhai" as lock;
 
@@ -22,7 +22,7 @@ fn build(src, out) {
     for row in rows {
         let file = join_path(rpms, basename(row[2]));
         try { download(row[2], file, row[3]); }
-        catch (err) { throw "downloading " + row[1] + " failed (" + err + "); the lock may need refreshing (cargo xtask base kernel-deps)"; }
+        catch (err) { throw "downloading " + row[1] + " failed (" + err + "); if that error is a 404 or a mismatch, neither upstream nor the mirror has it: run `cargo xtask mirror check` to see which pinned files the mirror lacks, then `cargo xtask mirror sync`, or relock (cargo xtask base kernel-deps)"; }
         done += 1;
         progress(done, total, "files");
     }

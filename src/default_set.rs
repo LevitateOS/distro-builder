@@ -403,7 +403,7 @@ pub(crate) fn add_live_network(variant: &Variant, rootfs: &Path, overlay: &Path)
         target::save(overlay, &manifest)?;
     }
 
-    if let Some(after) = accounts {
+    if let Some(after) = accounts.files {
         let base = target::load(rootfs)?;
         let files = tempfile::tempdir_in(&work)?;
         let texts = [&after.passwd, &after.group, &after.shadow, &after.gshadow];

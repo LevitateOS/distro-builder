@@ -1,10 +1,12 @@
 const RECIPE_API = 1;
 // Compiles the desktop apps (tools/gui/: recipe-gui, recab-gui, disk-gui,
 // updater-gui) and publishes the tree they install: the programs in usr/bin,
-// stripped, the four apps' menu entries and icons, and the polkit actions of
-// recipe, recab and updater. The story code (--shots) is left out
+// stripped, the four apps' menu entries and icons, the polkit actions of
+// recipe, recab and updater, and the apps' licence and Qt notice in
+// usr/share/licenses/desktop-apps. The story code (--shots) is left out
 // (-DLEVITATE_STORIES=OFF).
-//   --input source=<the files of tools/gui/ the builder selects>
+//   --input source=<the files of tools/gui/ the builder selects, the root
+//   LICENSE-MIT, LICENSE-APACHE and NOTICE included>
 // This recipe does not run in Recipe's usual root. The builder runs it in the
 // variant's apps-build root (the `*-apps-build-root.rhai` recipe's tree, as a
 // root image), so `cmake` and the compiler it finds are the distro's own and
@@ -68,6 +70,7 @@ fn installed_files() {
     for name in ["recipe", "recab", "disk", "updater"] { files.push(["usr/share/applications/org.levitateos." + name + ".desktop", 0o644]); }
     for name in ["recipe", "recab", "disk", "updater"] { files.push(["usr/share/icons/hicolor/scalable/apps/org.levitateos." + name + ".svg", 0o644]); }
     for name in ["recipe", "recab", "updater"] { files.push(["usr/share/polkit-1/actions/org.levitateos." + name + ".policy", 0o644]); }
+    for name in ["LICENSE-MIT", "LICENSE-APACHE", "NOTICE"] { files.push(["usr/share/licenses/desktop-apps/" + name, 0o644]); }
     files
 }
 

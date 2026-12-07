@@ -177,7 +177,8 @@ pub(crate) fn build_overlay(variant: &Variant, product: ProductId, rootfs: &Path
 
 /// The installable base system in `rootfs`: the rootfs recipe's tree, marked
 /// as the live init's rootfs layer (recinit's payload-role protocol), with
-/// the rootfs tools and the release's group recipes
+/// the rootfs tools (recab among them), the recab app's and the Updater's
+/// programs and policies (`crate::base_apps`) and the release's group recipes
 /// (`crate::update_release::add_release_recipes`).
 pub(crate) fn prepare_system(variant: &Variant, rootfs: &Path) -> Result<()> {
     let source = materialize_rootfs_source(variant)?;
@@ -186,6 +187,8 @@ pub(crate) fn prepare_system(variant: &Variant, rootfs: &Path) -> Result<()> {
     fs::write(&role, format!("{}\n", recinit::live::ROLE_ROOTFS))
         .with_context(|| format!("writing {}", role.display()))?;
     add_tools(variant, rootfs, ToolLayer::Rootfs)?;
+    crate::base_apps::add_to_system(variant, rootfs)
+        .with_context(|| format!("adding the recab app's and the Updater's programs to the {} system", variant.id))?;
     crate::update_release::add_release_recipes(variant, rootfs)
         .with_context(|| format!("adding the release's group recipes to the {} system", variant.id))?;
     check_installable(rootfs, variant).with_context(|| {

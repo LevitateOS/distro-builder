@@ -68,9 +68,9 @@ done
 fn build(src, out) {
     let script = join_path(WORK, "evaluate.sh");
     write_file(script, EVALUATE);
-    exec_checked("sh", [script, INPUTS.apkbuilds, out.list]);
+    exec_checked("sh", [script, INPUTS.apkbuilds, out]);
 }
 
 fn verify(out) {
-    if !is_file(out.list) { throw "the source list was not written"; }
+    if !is_file(out) { throw "the source list was not written"; }
 }

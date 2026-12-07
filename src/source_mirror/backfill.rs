@@ -337,6 +337,7 @@ pub fn backfill_cmd(repo: &Path, distro: &str, serial: u64, list: &Path, base: &
         missing: ctx.missing.clone(),
         licences_complete: false,
         licence_gaps: vec![format!("the backfill mirrors source only; the licence files of serial {serial} are as it shipped them")],
+        exceptions: ctx.exceptions.clone(),
         entries,
     };
     std::fs::create_dir_all(output).with_context(|| format!("creating {}", output.display()))?;

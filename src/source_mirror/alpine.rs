@@ -9,8 +9,10 @@
 //! `source=` and `sha512sums=` come from evaluating the APKBUILD in Recipe's
 //! minimal runtime with no network (`os-recipes/aports-source-list.rhai`).
 //! Each distfile is downloaded from its URL, else from Alpine's distfiles
-//! mirror, and checked against the APKBUILD's SHA-512; one added to the store
-//! by hand is found by that SHA-512. The tar is deterministic
+//! mirror, and checked against the APKBUILD's SHA-512; a file whose published
+//! tarball was regenerated (the same tree, other bytes) is accepted only
+//! through the dated exception [`DISTFILE_EXCEPTIONS`] names. One added to
+//! the store by hand is found by that SHA-512. The tar is deterministic
 //! (`super::tarball`), so a bundle's SHA-256 is stable.
 
 use anyhow::{Context, Result};
@@ -177,12 +179,65 @@ fn record_distfile(repo: &Path, sha512: &str, sha256: &str, file: &str) -> Resul
     Ok(())
 }
 
+/// A distfile whose published bytes differ from the APKBUILD's `sha512sums=`
+/// while its unpacked tree is the one the pinned commit names. An entry matches
+/// only its exact file and its exact pair of SHA-512s: the pinned one and the
+/// one the mirror serves now.
+pub(super) struct DistfileException {
+    pub file: &'static str,
+    /// The hash the APKBUILD pins.
+    pub expected: &'static str,
+    /// The hash the mirror serves now.
+    pub actual: &'static str,
+    /// The date the two trees were compared, `YYYY-MM-DD`.
+    pub date: &'static str,
+    pub reason: &'static str,
+}
+
+/// The exceptions, each verified by unpacking both files and comparing them.
+pub(super) const DISTFILE_EXCEPTIONS: &[DistfileException] = &[DistfileException {
+    file: "libyuv-0.0.1985.tar.gz",
+    expected: "962cfa582f55dc02d93848c5f596fbf832940fd4c237176f6dd5425c1f17c5569c6d3bca1dca1a27f2419a7e260fe65982fc99270c1f7a45972a381493a8ed44",
+    actual: "904d18a883219310f09c562af25dd9f9bec21de17cfb440ce5424721ca870e218958a479d405dbc3bf9bd4b62d6814c60ebd439b816beaa5d549a89bef3b0a7b",
+    date: "2026-12-08",
+    reason: "Google regenerated the snapshot tarball; the unpacked tree is byte-identical to the pinned commit and 904d is Alpine distfiles' copy.",
+}];
+
+impl DistfileException {
+    fn source(&self) -> super::SourceException {
+        super::SourceException {
+            date: self.date.to_string(),
+            file: self.file.to_string(),
+            expected_sha512: self.expected.to_string(),
+            actual_sha512: self.actual.to_string(),
+            reason: self.reason.to_string(),
+        }
+    }
+}
+
+/// Records in `sources.json` that `exception` was used.
+fn note_exception(ctx: &mut Ctx, exception: &DistfileException) {
+    let note = exception.source();
+    if !ctx.exceptions.contains(&note) {
+        ctx.exceptions.push(note);
+    }
+}
+
 /// A distfile in the store: by the record, upstream, from Alpine's mirror, or
 /// added by hand (found by its SHA-512). `Err` names every place tried.
 fn distfile(ctx: &mut Ctx, known: &BTreeMap<String, String>, origin: &Origin, file: &str, url: &str, sha512: &str) -> std::result::Result<String, String> {
     let text = |e: anyhow::Error| format!("{e:#}");
+    let exception = DISTFILE_EXCEPTIONS.iter().find(|e| e.file == file && e.expected == sha512);
     if let Some(sha256) = known.get(sha512).filter(|sha| ctx.store.has(sha, None)) {
         return Ok(sha256.clone());
+    }
+    // The dated exception's copy is the pinned file's contents, so its store
+    // entry needs no download.
+    if let Some(exception) = exception {
+        if let Some(sha256) = known.get(exception.actual).filter(|sha| ctx.store.has(sha, None)) {
+            note_exception(ctx, exception);
+            return Ok(sha256.clone());
+        }
     }
     let mirror = format!("{DISTFILES}/v{}/{file}", origin.release);
     let mut reasons = Vec::new();
@@ -193,13 +248,30 @@ fn distfile(ctx: &mut Ctx, known: &BTreeMap<String, String>, origin: &Origin, fi
             continue;
         }
         let sum = fetch::sha512_file(temp.path()).map_err(text)?;
-        if sum != sha512 {
-            reasons.push(format!("{place} serves another file (SHA-512 {sum})"));
-            continue;
-        }
+        let exception = if sum == sha512 {
+            None
+        } else {
+            match DISTFILE_EXCEPTIONS.iter().find(|e| e.file == file && e.expected == sha512 && e.actual == sum) {
+                Some(exception) => Some(exception),
+                None => {
+                    reasons.push(format!("{place} serves another file (SHA-512 {sum})"));
+                    continue;
+                }
+            }
+        };
         let (sha256, _) = ctx.store.add(temp).map_err(text)?;
-        record_distfile(ctx.repo, sha512, &sha256, file).map_err(text)?;
+        record_distfile(ctx.repo, &sum, &sha256, file).map_err(text)?;
+        if let Some(exception) = exception {
+            note_exception(ctx, exception);
+        }
         return Ok(sha256);
+    }
+    if let Some(exception) = exception {
+        if let Some(sha256) = ctx.by_sha512(exception.actual).map_err(text)? {
+            record_distfile(ctx.repo, exception.actual, &sha256, file).map_err(text)?;
+            note_exception(ctx, exception);
+            return Ok(sha256);
+        }
     }
     match ctx.by_sha512(sha512).map_err(text)? {
         Some(sha256) => {

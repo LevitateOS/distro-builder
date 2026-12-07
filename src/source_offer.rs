@@ -252,6 +252,12 @@ pub(crate) fn render(title: &str, intro: &str, collection: &Collection, backend:
              published.\n",
         );
     }
+    for exception in &collection.exceptions {
+        text.push_str(&format!(
+            "# Source exception ({}): {}: the pin says SHA-512 {}, the published file is {}; {}\n",
+            exception.date, exception.file, exception.expected_sha512, exception.actual_sha512, exception.reason
+        ));
+    }
     for line in &collection.missing {
         text.push_str(&format!("Not collected: {line}\n"));
     }

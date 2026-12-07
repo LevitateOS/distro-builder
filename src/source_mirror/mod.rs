@@ -107,6 +107,21 @@ pub(crate) struct Entry {
     pub packages: Vec<String>,
 }
 
+/// A dated exception to a source's pinned hash: the published file was
+/// regenerated, so its bytes are not the pinned ones while its unpacked
+/// contents are. See [`alpine::DISTFILE_EXCEPTIONS`].
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub(crate) struct SourceException {
+    /// The date the exception was verified, `YYYY-MM-DD`.
+    pub date: String,
+    pub file: String,
+    /// The hash the pin (the APKBUILD's `sha512sums=`) names.
+    pub expected_sha512: String,
+    /// The hash the mirror serves now.
+    pub actual_sha512: String,
+    pub reason: String,
+}
+
 /// `sources.json`, schema 1.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub(crate) struct Collection {
@@ -121,6 +136,10 @@ pub(crate) struct Collection {
     pub missing: Vec<String>,
     pub licences_complete: bool,
     pub licence_gaps: Vec<String>,
+    /// Dated source exceptions this collection used, each an exact
+    /// file/expected/actual hash match.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exceptions: Vec<SourceException>,
     pub entries: Vec<Entry>,
 }
 
@@ -389,6 +408,8 @@ struct Ctx<'a> {
     /// Plan only: nothing is downloaded but small metadata.
     plan: bool,
     missing: Vec<String>,
+    /// The dated source exceptions this run used ([`SourceException`]).
+    exceptions: Vec<SourceException>,
     /// The SHA-512 of store files, read once when a distfile is looked up by it.
     sha512: Option<BTreeMap<String, String>>,
 }
@@ -403,6 +424,7 @@ impl<'a> Ctx<'a> {
             index: refresh_index(repo)?,
             plan,
             missing: Vec::new(),
+            exceptions: Vec::new(),
             sha512: None,
         })
     }
@@ -788,6 +810,7 @@ fn empty_collection(variant: &Variant) -> Result<Collection> {
         missing: Vec::new(),
         licences_complete: false,
         licence_gaps: Vec::new(),
+        exceptions: Vec::new(),
         entries: Vec::new(),
     })
 }
@@ -807,6 +830,7 @@ pub fn collect(variant: &Variant) -> Result<()> {
     let mut collection = empty_collection(variant)?;
     collection.complete = ctx.missing.is_empty();
     collection.missing = ctx.missing.clone();
+    collection.exceptions = std::mem::take(&mut ctx.exceptions);
     collection.entries = entries;
     collection.refresh_licences(repo);
     let path = collection_path(repo, &variant.id);

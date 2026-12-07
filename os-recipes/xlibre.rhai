@@ -24,7 +24,7 @@ const NEEDS = #{
     storage_max_objects: 262144,
     timeout_secs: 10800,
 };
-const PACKAGE = #{ name: "xlibre", description: "The XLibre X server and its libinput driver for AcornOS" };
+const PACKAGE = #{ name: "xlibre", version: "25.1.11", description: "The XLibre X server and its libinput driver for AcornOS" };
 const SOURCES = #{
     xserver: #{
         git: "https://github.com/X11Libre/xserver",

@@ -40,9 +40,9 @@ fn build(src, out) {
         "-qa", "--qf", "%{NAME}\t%{SOURCERPM}\t%{LICENSE}\n",
     ]);
     if trim(list) == "" { throw "the RPM database lists no package"; }
-    write_file(out.list, list);
+    write_file(out, list);
 }
 
 fn verify(out) {
-    if !is_file(out.list) { throw "the source RPM list was not written"; }
+    if !is_file(out) { throw "the source RPM list was not written"; }
 }

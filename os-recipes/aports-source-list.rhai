@@ -26,12 +26,12 @@ const NEEDS = #{
 const PACKAGE = #{ name: "aports-source-list", version: "1", description: "The source= and sha512sums= of Alpine APKBUILDs" };
 
 // The evaluator. $1: the folder of folders, $2: the list to write.
-const EVALUATE = `set -f
-out="$2"
+const EVALUATE = `out="$2"
 : > "$out"
 for dir in "$1"/*/; do
     folder=$(basename "$dir")
     (
+        set -f
         cd "$dir" || { printf '%s\terror\tthe folder cannot be entered\n' "$folder" >> "$out"; exit 0; }
         if [ ! -f APKBUILD ]; then
             printf '%s\terror\tthe folder has no APKBUILD\n' "$folder" >> "$out"

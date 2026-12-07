@@ -23,7 +23,8 @@ use crate::recipe::Invocation;
 /// The system's `/etc/os-release`: its identity and distro profile, from the
 /// contract. The system recipe writes it (`installed-system.rhai`). `LOGO`
 /// names the icon the base installs the variant's mark as
-/// (`distributor-logo-<os_id>`); `HOME_URL` is there when the OS has a website.
+/// (`distributor-logo-<os_id>`); `HOME_URL`, `BUG_REPORT_URL` and `SUPPORT_URL`
+/// are there when the OS sets them.
 pub(crate) fn os_release(contract: &ConformanceContract) -> String {
     let identity = &contract.identity;
     let quoted = |value: &str| {
@@ -36,11 +37,15 @@ pub(crate) fn os_release(contract: &ConformanceContract) -> String {
         }
         text + "\""
     };
-    let home_url = identity
-        .home_url
-        .as_deref()
-        .map(|url| format!("HOME_URL={}\n", quoted(url)))
-        .unwrap_or_default();
+    let url = |name: &str, value: &Option<String>| {
+        value.as_deref().map(|url| format!("{name}={}\n", quoted(url))).unwrap_or_default()
+    };
+    let urls = [
+        url("HOME_URL", &identity.home_url),
+        url("BUG_REPORT_URL", &identity.bug_report_url),
+        url("SUPPORT_URL", &identity.support_url),
+    ]
+    .concat();
     format!(
         "NAME={}\nID={}\nVERSION_ID={}\nVERSION={}\nPRETTY_NAME={}\nLOGO=distributor-logo-{}\n{}{}",
         quoted(&identity.os_name),
@@ -49,7 +54,7 @@ pub(crate) fn os_release(contract: &ConformanceContract) -> String {
         quoted(&identity.os_version),
         quoted(&identity.os_name),
         identity.os_id,
-        home_url,
+        urls,
         contract.profile.os_release_lines(),
     )
 }

@@ -40,7 +40,14 @@ fn build(src, out) {
         // exactly what a build-tools tree wants. The RPM itself was
         // SHA-256 verified on download, and the tools are checked below,
         // so this one exit status is checked by its results.
-        shell_in(out, "cpio -idmu --quiet --no-preserve-owner './usr/*' < '" + cpio_file + "'; true");
+        //
+        // The workload is unprivileged (access.uid), while RPM payloads
+        // carry the distribution's directory modes: `filesystem` makes
+        // usr/bin and usr/lib 0555 and root's ACLs are not restored. cpio
+        // then cannot create the next package's files in them. The tree is
+        // this recipe's own build output, so give the workload back write
+        // permission after each package; the executable bits are kept.
+        shell_in(out, "cpio -idmu --quiet --no-preserve-owner './usr/*' < '" + cpio_file + "'; chmod -R u+w .; true");
         shell("rm -f '" + cpio_file + "'");
     }
 

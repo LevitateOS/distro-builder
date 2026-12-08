@@ -28,7 +28,15 @@ fn built(program) {
     let folder = program.split("-")[0];
     join_path(work(), folder + "/" + program)
 }
-fn tools_env() { #{ HOME: WORK, LC_ALL: "C" } }
+// The build tools' temporary files go below the run's output root (/out), not
+// in /work/tmp, which the instance backs with memory: Alpine's binutils `as`
+// cannot read the compiler's temporary assembly file back from there ("can't
+// read from ...: Function not implemented"), while Fedora's can. /out is the
+// host-backed output root and is in the contract's write set. Only compiler
+// and assembler temporaries come here; the build tree stays in /work (work())
+// and the finished programs are installed into `out`.
+const OUT_TMP = "/out/tmp";
+fn tools_env() { #{ HOME: WORK, LC_ALL: "C", TMPDIR: OUT_TMP } }
 
 // Configure; when CMake cannot find its build tools, say what this root's
 // PATH and tools look like and print CMake's configure log before failing,
@@ -140,6 +148,7 @@ fn build(src, out) {
     }
     let dir = work();
     if is_dir(dir) { rm(dir); }
+    mkdir(OUT_TMP);
     progress(0, 0, "configuring (cmake)");
     cmake_configure(dir);
     progress(0, PROGRAMS.len(), "compiling the apps (cmake --build)");

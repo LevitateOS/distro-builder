@@ -40,7 +40,7 @@ fn cmake_configure(dir) {
         exec_checked("cmake", ["-S", INPUTS.source, "-B", dir, "-G", "Unix Makefiles",
             "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_INSTALL_PREFIX=/usr", "-DLEVITATE_STORIES=OFF",
             "-DCMAKE_MAKE_PROGRAM=/usr/bin/make", "-DCMAKE_C_COMPILER=/usr/bin/gcc",
-            "-DCMAKE_CXX_COMPILER=/usr/bin/g++]"],
+            "-DCMAKE_CXX_COMPILER=/usr/bin/g++"],
             #{ env: tools_env() });
     } catch (err) {
         report_tools();

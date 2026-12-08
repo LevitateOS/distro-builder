@@ -58,7 +58,7 @@ fn build(src, out) {
     // it ends.
     let total = rows.len();
     progress(0, total, "packages (one apk add)");
-    exec_checked(apk, args, #{uid: 1000, gid: 1000});
+    exec_checked(apk, args);
     progress(total, total, "packages (one apk add)");
     progress(0, 0, "capturing the installed packages");
     target_capture_apks(root, [INPUTS.apks, cache]);

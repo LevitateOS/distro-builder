@@ -97,13 +97,11 @@ fn audit_rules(root) {
 // trust source from absolute paths, which in the build domain are the
 // image's, not the tree's; the one documented redirect is a user module
 // config (XDG_CONFIG_HOME/pkcs11/modules/p11-kit-trust.module replaces the
-// system module of that name, with `paths=` for the source), and p11-kit
-// ignores user configuration for uid 0, which is what the domain's workload
-// is. The domain has no unshare, chroot or setpriv, but setuid works, so a
-// two-line python (the image's) drops to an ordinary uid and execs the
-// loader. SOURCE_DATE_EPOCH pins the one non-deterministic part of the
-// output (the creation dates in the Java keystore).
-fn ca_trust_shim() { "import os,sys; os.setgid(65534); os.setuid(65534); os.execv(sys.argv[1], sys.argv[1:])" }
+// system module of that name, with `paths=` for the source). p11-kit ignores
+// user configuration for uid 0, so `trust` runs as the recipe's own
+// unprivileged uid, which is what honors the user config and can write the
+// scratch directory. SOURCE_DATE_EPOCH pins the one non-deterministic part of
+// the output (the creation dates in the Java keystore).
 
 fn ca_trust(root) {
     let source = "usr/share/pki/ca-trust-source";
@@ -150,11 +148,11 @@ fn ca_trust(root) {
     let loader = join_path(root, "usr/lib64/ld-linux-x86-64.so.2");
     chmod(loader, 0o755);
     for entry in calls {
-        let args = [ca_trust_shim(), loader, "--library-path", join_path(root, "usr/lib64"),
-                    join_path(root, "usr/bin/trust"), "extract"];
+        let name = entry[entry.len() - 1];
+        let args = ["--library-path", join_path(root, "usr/lib64"), join_path(root, "usr/bin/trust"), "extract"];
         for i in 0..entry.len() - 1 { args.push(entry[i]); }
-        args.push(join_path(out, entry[entry.len() - 1]));
-        exec_checked("python3", ["-c"] + args,
+        args.push(join_path(out, name));
+        exec_checked(loader, args,
             #{ env: #{ XDG_CONFIG_HOME: join_path(work, "config"), HOME: work, SOURCE_DATE_EPOCH: "1" } });
     }
     // What the script does with the results: the files into extracted/, the

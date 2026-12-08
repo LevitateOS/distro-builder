@@ -197,10 +197,10 @@ pub(super) struct DistfileException {
 /// The exceptions, each verified by unpacking both files and comparing them.
 pub(super) const DISTFILE_EXCEPTIONS: &[DistfileException] = &[DistfileException {
     file: "libyuv-0.0.1985.tar.gz",
-    expected: "962cfa582f55dc02d93848c5f596fbf832940fd4c237176f6dd5425c1f17c5569c6d3bca1dca1a27f2419a7e260fe65982fc99270c1f7a45972a381493a8ed44",
+    expected: "58bb0720ca0351cae72cf960807b26b2035272c7671a377b47fe37313fdc591144b84538b6ce42c92baefa2c1aad669090fcf76196db633e1d1b2c667418908d",
     actual: "904d18a883219310f09c562af25dd9f9bec21de17cfb440ce5424721ca870e218958a479d405dbc3bf9bd4b62d6814c60ebd439b816beaa5d549a89bef3b0a7b",
     date: "2026-12-08",
-    reason: "Google regenerated the snapshot tarball; the unpacked tree is byte-identical to the pinned commit and 904d is Alpine distfiles' copy.",
+    reason: "aports 93fff41b (Alpine's libyuv-0.0.1985-r0) pins 0ec9f68d and SHA-512 58bb0720..8908d, while Alpine distfiles publishes the same tree as 904d18a8..3b0a7b; Google regenerates the googlesource snapshot tarball with new timestamps on every fetch, so the compressed bytes never match the pin. Unpacked, 904d and the +archive of pinned commit 0ec9f68d are byte-identical: 201 files each, diff -r clean.",
 }];
 
 impl DistfileException {

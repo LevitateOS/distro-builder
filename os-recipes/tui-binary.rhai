@@ -242,11 +242,23 @@ fn build(src, out) {
     if !is_dir(join_path(work, "node_modules")) { throw "Bun did not install the frozen TUI graph"; }
     write_notice(work, out.notice);
 
-    // Compile the selected TUI layer.
+    // Compile the selected TUI layer. `--compile` preads the compiler's own
+    // executable and the runtime it appends in large chunks, and the immutable
+    // inputs refuse those reads (EPERM) after the first small ones. Run the
+    // compiler from a copy and point --compile-executable-path at a copy of
+    // the same bytes in the writable work tree.
     generate_docs_index(compiler, work);
+    let toolchain = join_path(WORK, "toolchain");
+    mkdir(toolchain);
+    let compile_compiler = join_path(toolchain, "compiler");
+    let compile_runtime = join_path(toolchain, "runtime");
+    copy_file(compiler, compile_compiler);
+    copy_file(runtime, compile_runtime);
+    chmod(compile_compiler, 0o755);
+    chmod(compile_runtime, 0o755);
     let built = join_path(WORK, "program");
-    exec_checked(compiler, ["build", "entry.ts", "--compile", "--minify", "--target=" + target,
-        "--compile-executable-path", runtime, "--outfile", built], #{ cwd: work, env: #{ PWD: work } });
+    exec_checked(compile_compiler, ["build", "entry.ts", "--compile", "--minify", "--target=" + target,
+        "--compile-executable-path", compile_runtime, "--outfile", built], #{ cwd: work, env: #{ PWD: work } });
     if !is_file(built) { throw "Bun wrote no TUI program"; }
     mv(built, out.program);
     chmod(out.program, 0o755);

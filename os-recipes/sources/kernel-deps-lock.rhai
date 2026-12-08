@@ -5,7 +5,7 @@
 // key (`RPM-GPG-KEY-Rocky-10` beside this file, pinned by SHA-256 in Recipe's
 // `tools/recipe/bootstrap/product-ci.json`). Do not edit: rerun the command.
 
-fn locked_on() { "2026-11-14" }
+fn locked_on() { "2026-12-08" }
 
 // [name, NEVRA, URL, SHA256]
 fn packages() {
@@ -17,6 +17,7 @@ fn packages() {
         ["binutils", "binutils-2.41-63.el10.x86_64", "https://dl.rockylinux.org/vault/rocky/10.2/BaseOS/x86_64/os/Packages/b/binutils-2.41-63.el10.x86_64.rpm", "5a9bdb2ce9cfb33c93bc7cebd6993f7d69332a2ed49012ac94dc2f1d99f3a927"],
         ["binutils-gold", "binutils-gold-2.41-63.el10.x86_64", "https://dl.rockylinux.org/vault/rocky/10.2/BaseOS/x86_64/os/Packages/b/binutils-gold-2.41-63.el10.x86_64.rpm", "471e105d75907c03cbffbf5137ee48401286d1872e1c24dfaca807632f010461"],
         ["bison", "bison-3.8.2-9.el10.x86_64", "https://dl.rockylinux.org/vault/rocky/10.2/AppStream/x86_64/os/Packages/b/bison-3.8.2-9.el10.x86_64.rpm", "248d74d8b681b832a23fb7f451cb5ad1414d070c6cb1f251451521e2ee01c9e6"],
+        ["bzip2", "bzip2-1.0.8-25.el10.x86_64", "https://dl.rockylinux.org/vault/rocky/10.2/BaseOS/x86_64/os/Packages/b/bzip2-1.0.8-25.el10.x86_64.rpm", "afa2f24ec9d38bee5640b640b226958fff136af093d6ea24b09eaf413c363e16"],
         ["bzip2-libs", "bzip2-libs-1.0.8-25.el10.x86_64", "https://dl.rockylinux.org/vault/rocky/10.2/BaseOS/x86_64/os/Packages/b/bzip2-libs-1.0.8-25.el10.x86_64.rpm", "b8dfb5a864863fbdf3453a444654b13a0832bc903221480adecb7e65f46c01f7"],
         ["ca-certificates", "ca-certificates-2026.2.92_v9.0.319-100.3.el10_2.noarch", "https://dl.rockylinux.org/vault/rocky/10.2/BaseOS/x86_64/os/Packages/c/ca-certificates-2026.2.92_v9.0.319-100.3.el10_2.noarch.rpm", "92645747b01d378de8db932103b444c80e16afb39852b628e345a4d9515b4ce6"],
         ["cmake-filesystem", "cmake-filesystem-3.31.8-1.el10.x86_64", "https://dl.rockylinux.org/vault/rocky/10.2/AppStream/x86_64/os/Packages/c/cmake-filesystem-3.31.8-1.el10.x86_64.rpm", "3f80becc46df2aad49e42a3d6ba4fcdfde26c73ea07a620df9c7b299694f8920"],

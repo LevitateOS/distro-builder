@@ -30,6 +30,9 @@ const NEEDS = #{
     outputs: #{ busybox: "file" },
     network: ["busybox.net:443", "musl.libc.org:443"],
     memory_mib: 4096,
+    // The archive taken out of the run is /work (both sources and the
+    // dependency's ~19k-entry tools tree) plus /out.
+    storage_max_objects: 65536,
 };
 const PACKAGE = #{ name: "busybox-static", version: "1.37.0", description: "Static busybox for the initramfs" };
 const SOURCES = #{

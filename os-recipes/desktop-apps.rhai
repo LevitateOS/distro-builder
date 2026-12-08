@@ -31,7 +31,8 @@ fn built(program) {
 fn tools_env() { #{ HOME: WORK, LC_ALL: "C" } }
 
 // Configure; when CMake cannot find its build tools, say what this root's
-// PATH and tools look like before failing, since CMake only reports "not set".
+// PATH and tools look like and print CMake's configure log before failing,
+// since CMake only reports "not set".
 // The compiler and make are named outright: they are the ones the apps-build
 // root's `missing()` requires (/usr/bin), and naming them keeps CMake from
 // searching, which it does not do reliably in the Alpine root.
@@ -44,6 +45,28 @@ fn cmake_configure(dir) {
             #{ env: tools_env() });
     } catch (err) {
         report_tools();
+        // CMake's own compiler test writes why gcc/g++ were rejected here; the
+        // exec error only says the test's module file was not written.
+        for name in ["CMakeConfigureLog.yaml", "CMakeError.log", "CMakeOutput.log"] {
+            let log_path = join_path(join_path(dir, "CMakeFiles"), name);
+            if is_file(log_path) {
+                try {
+                    let lines = read_file(log_path).split("\n");
+                    let first = 0;
+                    if lines.len() > 80 { first = lines.len() - 80; }
+                    let tail = "";
+                    let i = first;
+                    while i < lines.len() {
+                        tail += lines[i] + "\n";
+                        i += 1;
+                    }
+                    log("cmake configure log " + log_path + " (last " +
+                        (lines.len() - first).to_string() + " lines):\n" + tail);
+                } catch (read_err) {
+                    log("could not read cmake configure log " + log_path + ": " + read_err);
+                }
+            }
+        }
         throw err;
     }
 }

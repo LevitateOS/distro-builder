@@ -246,9 +246,15 @@ fn build(src, out) {
     // executable and the runtime it appends in large chunks, and the immutable
     // inputs refuse those reads (EPERM) after the first small ones. Run the
     // compiler from a copy and point --compile-executable-path at a copy of
-    // the same bytes in the writable work tree.
+    // the same bytes. The copies live on the output root, not in the work
+    // tree: work is the instance's memory-backed storage, whose large preads
+    // Ginux still refuses (EPERM), while the output root is the run's
+    // host-backed tree, where this recipe already writes out.program and
+    // out.notice. They are removed once the program is in place, so only the
+    // declared outputs remain.
     generate_docs_index(compiler, work);
-    let toolchain = join_path(WORK, "toolchain");
+    let out_root = dirname(out.program);
+    let toolchain = join_path(out_root, ".toolchain");
     mkdir(toolchain);
     let compile_compiler = join_path(toolchain, "compiler");
     let compile_runtime = join_path(toolchain, "runtime");
@@ -262,4 +268,5 @@ fn build(src, out) {
     if !is_file(built) { throw "Bun wrote no TUI program"; }
     mv(built, out.program);
     chmod(out.program, 0o755);
+    rm(toolchain);
 }

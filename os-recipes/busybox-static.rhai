@@ -186,7 +186,7 @@ fn _build_musl(source, prefix) {
         if !is_dir(from) {
             throw "the linux-deps tools have no " + from + ": the kernel-headers RPM of sources/kernel-deps-lock.rhai must provide it (relock with cargo xtask base kernel-deps)";
         }
-        shell("cp -R '" + from + "' '" + join_path(prefix, "include") + "/'");
+        shell("cp -R --no-preserve=mode '" + from + "' '" + join_path(prefix, "include") + "/'");
     }
     let wrapper = join_path(prefix, "bin/musl-gcc");
     if !is_file(wrapper) { throw "musl's install made no " + wrapper; }

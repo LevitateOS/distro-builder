@@ -32,10 +32,15 @@ fn tools_env() { #{ HOME: WORK, LC_ALL: "C" } }
 
 // Configure; when CMake cannot find its build tools, say what this root's
 // PATH and tools look like before failing, since CMake only reports "not set".
+// The compiler and make are named outright: they are the ones the apps-build
+// root's `missing()` requires (/usr/bin), and naming them keeps CMake from
+// searching, which it does not do reliably in the Alpine root.
 fn cmake_configure(dir) {
     try {
         exec_checked("cmake", ["-S", INPUTS.source, "-B", dir, "-G", "Unix Makefiles",
-            "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_INSTALL_PREFIX=/usr", "-DLEVITATE_STORIES=OFF"],
+            "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_INSTALL_PREFIX=/usr", "-DLEVITATE_STORIES=OFF",
+            "-DCMAKE_MAKE_PROGRAM=/usr/bin/make", "-DCMAKE_C_COMPILER=/usr/bin/gcc",
+            "-DCMAKE_CXX_COMPILER=/usr/bin/g++]"],
             #{ env: tools_env() });
     } catch (err) {
         report_tools();

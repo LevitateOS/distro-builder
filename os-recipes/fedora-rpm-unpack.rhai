@@ -10,9 +10,12 @@ const RECIPE_API = 1;
 //
 // The builder runs several of these at once, each on a share of the missing
 // packages, so the object limit is sized for one share, not for a system.
+// The work space is 4 GiB because six shards run at once on this host; each
+// shard's actual tree is far below 16 GiB, and 4 GiB keeps the peak within the
+// disk.
 // Changing this file changes every package's store key, so the store unpacks
 // everything again.
-const NEEDS = #{ inputs: #{ packages: "directory" }, outputs: #{ trees: "directory" }, memory_mib: 4096, storage_max_objects: 131072, timeout_secs: 7200, runtime: "minimal" };
+const NEEDS = #{ inputs: #{ packages: "directory" }, outputs: #{ trees: "directory" }, memory_mib: 4096, storage_max_objects: 131072, work_max_bytes: 4294967296, timeout_secs: 7200, runtime: "minimal" };
 const PACKAGE = #{ name: "fedora-rpm-unpack", description: "Locked RPMs, each unpacked into a tree of its own" };
 
 // The package files, as [digest, file], each checked against its name.

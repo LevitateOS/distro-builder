@@ -165,7 +165,11 @@ fn ca_trust(root) {
         if !exists(join_path(out, name)) { throw "trust extract made no " + name; }
         if is_dir(join_path(out, name)) {
             if is_dir(dest) { rm(dest); }
-            shell("cp -R '" + join_path(out, name) + "' '" + dest + "'");
+            // Extract the contents rather than `cp -R`, whose directory-mode
+            // step (chmod after making the copy) fails as an unprivileged uid
+            // on the tree. tar preserves the symlinks of pem/directory-hash.
+            let from = join_path(out, name);
+            shell("mkdir -p '" + dest + "' && tar -C '" + from + "' -cf - . | tar -C '" + dest + "' -xf - --no-same-permissions --no-same-owner --mode='u+rwX,go+rX,ug-s'");
         } else {
             if exists(dest) { rm(dest); }
             copy_file(join_path(out, name), dest);

@@ -164,14 +164,23 @@ fn ca_trust(root) {
         let dest = join_path(extracted, name);
         if !exists(join_path(out, name)) { throw "trust extract made no " + name; }
         if is_dir(join_path(out, name)) {
-            if is_dir(dest) { rm(dest); }
+            // The package already carries this directory, and its target
+            // metadata (not the staging inode) may give it a mode the recipe
+            // uid cannot write. Keep the entry and clear it in place instead
+            // of unlinking it; tar then extracts over it.
+            if exists(dest) && (shell_status("[ -L '" + dest + "' ]") == 0 || !is_dir(dest)) { rm(dest); }
+            mkdir(dest);
+            chmod(dest, 0o755);
+            shell("find '" + dest + "' -mindepth 1 -delete");
             // Extract the contents rather than `cp -R`, whose directory-mode
             // step (chmod after making the copy) fails as an unprivileged uid
             // on the tree. tar preserves the symlinks of pem/directory-hash.
             let from = join_path(out, name);
-            shell("mkdir -p '" + dest + "' && tar -C '" + from + "' -cf - . | tar -C '" + dest + "' -xf - --no-same-permissions --no-same-owner --mode='u+rwX,go+rX,ug-s'");
+            shell("tar -C '" + from + "' -cf - . | tar -C '" + dest + "' -xf - --no-same-permissions --no-same-owner --mode='u+rwX,go+rX,ug-s'");
         } else {
-            if exists(dest) { rm(dest); }
+            // A regular file is overwritten in place by `copy_file`; only a
+            // link or a directory needs its name replaced.
+            if exists(dest) && (shell_status("[ -L '" + dest + "' ]") == 0 || is_dir(dest)) { rm(dest); }
             copy_file(join_path(out, name), dest);
         }
     }
@@ -180,6 +189,10 @@ fn ca_trust(root) {
     shell("find '" + certs + "' -maxdepth 1 -type l -regextype posix-extended -regex '.*/[0-9a-f]{8}\\.[0-9]+' -delete");
     shell("cd '" + hashes + "' && for l in $(find . -maxdepth 1 -type l -regextype posix-extended -regex '.*/[0-9a-f]{8}\\.[0-9]+' | sort); do " +
           "ln -s \"/etc/pki/ca-trust/extracted/pem/directory-hash/$(readlink \"$l\")\" '" + certs + "'/$(basename \"$l\"); done");
+    // `trust` writes pem/directory-hash with mode 0555, the RPM's target
+    // mode; recursive removal cannot unlink inside such a directory. Give
+    // the scratch tree's directories owner write first (following no link).
+    shell("find '" + work + "' -type d -exec chmod u+rwx {} +");
     rm(work);
     let bundle = join_path(extracted, "pem/tls-ca-bundle.pem");
     if shell_status("grep -q 'BEGIN CERTIFICATE' '" + bundle + "'") != 0 {

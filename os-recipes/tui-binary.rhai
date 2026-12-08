@@ -119,6 +119,29 @@ fn standard_text(dir, id) {
     ()
 }
 
+// The directory of the package named `name` at exactly `version` anywhere in
+// `work`'s installed tree (() when the install holds no such package). The
+// path in notice/npm-packages.tsv is Bun's store path
+// (`node_modules/.bun/<id>/node_modules/<name>`), which is not where every
+// install puts the lock version: the hoisted linker creates no `.bun` store,
+// and Bun suffixes a peer-resolved store directory (`ink@6.8.0+<hash>`) in a
+// way bun.lock's id does not. So search the tree for the lock's own name and
+// version instead.
+fn npm_package_dir(work, name, version) {
+    let pattern = join_path(work, "node_modules/**/" + name + "/package.json");
+    let found = ();
+    for path in glob_list(pattern) {
+        let manifest = parse_json(read_file(path));
+        if manifest["name"] != name || manifest["version"] != version { continue; }
+        // The package's own directory, not a nested copy of the same package
+        // under one of its dependents: prefer the one named after it.
+        let dir = dirname(path);
+        if basename(dir) == basename(name) { return dir; }
+        if found == () { found = dir; }
+    }
+    found
+}
+
 // THIRD-PARTY-LICENSES.txt, written to `notice` (see the header).
 fn write_notice(work, notice) {
     let dir = join_path(work, "notice");
@@ -132,17 +155,30 @@ fn write_notice(work, notice) {
         if line == "" || line.starts_with("#") { continue; }
         let field = line.split("\t");
         if field.len() != 4 { throw "notice/npm-packages.tsv has a line that is not path, name, version, need: " + line; }
-        let root = join_path(work, field[0]);
-        let manifest_file = join_path(root, "package.json");
-        if !is_file(manifest_file) {
+        let hint = join_path(work, field[0]);
+        let hint_manifest = ();
+        if is_file(join_path(hint, "package.json")) {
+            hint_manifest = parse_json(read_file(join_path(hint, "package.json")));
+        }
+        // field[0] is only a hint: where the builder expects Bun's store path
+        // to be. Use it when it holds exactly the lock's name and version;
+        // otherwise the install laid the package out elsewhere (the hoisted
+        // tree, or a peer-suffixed store directory), so search for it.
+        let root = hint;
+        let manifest = hint_manifest;
+        if manifest == () || manifest["name"] != field[1] || manifest["version"] != field[2] {
+            root = npm_package_dir(work, field[1], field[2]);
+            manifest = ();
+            if root != () { manifest = parse_json(read_file(join_path(root, "package.json"))); }
+        }
+        if root == () {
             // Another platform's package, or one only an optional dependency asks for.
             if field[3] == "optional" { continue; }
+            if hint_manifest != () {
+                throw field[0] + " holds " + hint_manifest["name"] + " " + hint_manifest["version"] + ", not " + field[1] + " " + field[2] + " as bun.lock says";
+            }
             throw "bun install laid out no " + field[1] + " " + field[2] + " at " + field[0] +
                 ", which bun.lock resolves for the apps; the builder's list (distro/builder/src/tui_binary.rs, npm_packages) and Bun disagree";
-        }
-        let manifest = parse_json(read_file(manifest_file));
-        if manifest["name"] != field[1] || manifest["version"] != field[2] {
-            throw field[0] + " holds " + manifest["name"] + " " + manifest["version"] + ", not " + field[1] + " " + field[2] + " as bun.lock says";
         }
         let files = [];
         for path in glob_list(join_path(root, "*")) {

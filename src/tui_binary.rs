@@ -372,7 +372,7 @@ const RUNTIME_DEPENDENCIES: [&str; 3] = ["dependencies", "peerDependencies", "op
 /// Writes the source snapshot's `notice/` (see the module docs): `head.txt`, the
 /// notice up to its npm entries; `npm-packages.tsv`, one line per npm package the
 /// apps can import at run time (`<install path>\t<name>\t<version>\t<required|optional>`,
-/// the path as `bun install --linker=hoisted` lays it out); `LICENSES/`, the
+/// the path as Bun's install store lays it out, not an npm hoist path); `LICENSES/`, the
 /// standard texts for a package that ships no licence file; and the project's
 /// licence files.
 fn write_notice_inputs(repo_root: &Path, source: &Path, members: &[String], apps: &[&TuiApp]) -> Result<()> {
@@ -468,6 +468,10 @@ fn read_bun_lock(path: &Path) -> Result<serde_json::Value> {
 
 /// One npm package of the program.
 struct NpmPackage {
+    /// The package's directory in Bun's install store, `node_modules/.bun/<store>/node_modules/<name>`:
+    /// Bun's exact path for the lock version, not the npm hoist path (`node_modules/<name>`), which
+    /// can hold a different version of the same name. `<store>` is the lock id with a scoped name's
+    /// `/` written `+`; Bun's peer-resolution suffix (`+<hash>`) is not in `bun.lock`.
     path: String,
     name: String,
     version: String,
@@ -498,10 +502,6 @@ fn npm_packages(lock: &serde_json::Value, runtime: &BTreeSet<String>) -> Result<
     use serde_json::Value;
     let workspaces = lock["workspaces"].as_object().context("bun.lock has no workspaces")?;
     let packages = lock["packages"].as_object().context("bun.lock has no packages")?;
-    let member_of_name: BTreeMap<&str, &str> = workspaces
-        .iter()
-        .filter_map(|(path, ws)| Some((ws["name"].as_str()?, path.as_str())))
-        .collect();
     let resolve = |scope: &[String], dep: &str| -> Option<String> {
         (0..=scope.len()).rev().map(|n| {
             let mut key = scope[..n].join("/");
@@ -560,12 +560,12 @@ fn npm_packages(lock: &serde_json::Value, runtime: &BTreeSet<String>) -> Result<
             continue;
         }
         let at = id.rfind('@').filter(|at| *at > 0).with_context(|| format!("bun.lock entry {key} has the id '{id}', not name@version"))?;
-        let segments = key_segments(&key);
-        let path = match member_of_name.get(segments[0].as_str()) {
-            Some(member) if segments.len() > 1 => format!("{member}/node_modules/{}", segments[1..].join("/node_modules/")),
-            _ => format!("node_modules/{}", segments.join("/node_modules/")),
-        };
-        list.push(NpmPackage { path, name: id[..at].to_string(), version: id[at + 1..].to_string(), required });
+        let (name, version) = (&id[..at], &id[at + 1..]);
+        // Bun's store spells a scoped name with `+`: `@scope/name@version` ->
+        // `@scope+name@version`. An id that carries a peer-resolution suffix keeps it.
+        let store = id.replace('/', "+");
+        let path = format!("node_modules/.bun/{store}/node_modules/{name}");
+        list.push(NpmPackage { path, name: name.to_string(), version: version.to_string(), required });
     }
     list.sort_by(|a, b| (&a.name, &a.version, &a.path).cmp(&(&b.name, &b.version, &b.path)));
     Ok(list)

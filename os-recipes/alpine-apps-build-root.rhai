@@ -76,10 +76,13 @@ fn build(src, out) {
         "--force-non-repository", "--no-network", "--cache-dir", cache, "add"];
     for entry in apks { args.push(entry[0]); }
     let total = apks.len();
-    // APK 3 installs as a non-root user in usermode. One apk run installs
-    // them all: Recipe sees none done until it ends.
+    // APK 3 installs as a non-root user in usermode. The worker already runs
+    // as the configured non-root access uid, so apk inherits it; an explicit
+    // uid would make the output files owned by a different host uid than the
+    // instance root, and the export could not read the tree it built. One apk
+    // run installs them all: Recipe sees none done until it ends.
     progress(0, total, "packages (one apk add)");
-    exec_checked(apk, args, #{uid: 1000, gid: 1000});
+    exec_checked(apk, args);
     progress(total, total, "packages (one apk add)");
     // BusyBox's install script links its commands; no script ran, and the
     // build runs its commands through /bin/sh.

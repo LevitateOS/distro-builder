@@ -80,6 +80,35 @@ fn report_tools() {
         "/usr/bin/make --version 2>&1 | head -1";
     try { log("tools in this root:\n" + exec_output("sh", ["-c", probe], #{ env: tools_env() })); }
     catch (err) { log("could not inspect this root's tools: " + err); }
+    // Compile and link a trivial program with the very compilers CMake was
+    // given, without CMake, so a failure prints gcc's own error instead of
+    // CMake's "CMAKE_C_COMPILER not set" and the missing CMakeCCompiler.cmake.
+    let probe_dir = join_path(work(), "probe");
+    let compile = "set +e\n" +
+        "d=\"$1\"\n" +
+        "mkdir -p \"$d\" 2>/dev/null\n" +
+        "printf 'int main(void) { return 0; }\\n' > \"$d/probe.c\"\n" +
+        "printf 'int main() { return 0; }\\n' > \"$d/probe.cc\"\n" +
+        "echo \"direct compiler probe in $d (without cmake)\"\n" +
+        "probe() {\n" +
+        "  echo \"--- $1 $2 -o $3\"\n" +
+        "  out=$(\"$1\" \"$2\" -o \"$3\" 2>&1)\n" +
+        "  code=$?\n" +
+        "  echo \"$out\" | tail -20\n" +
+        "  echo \"$1 exit: $code\"\n" +
+        "  if [ \"$code\" -ne 0 ]; then\n" +
+        "    echo \"--- $1 -v $2 -o $3 (retry, why it failed)\"\n" +
+        "    out=$(\"$1\" -v \"$2\" -o \"$3\" 2>&1)\n" +
+        "    echo \"$out\" | tail -40\n" +
+        "  fi\n" +
+        "}\n" +
+        "probe /usr/bin/gcc \"$d/probe.c\" \"$d/probe-c\"\n" +
+        "probe /usr/bin/g++ \"$d/probe.cc\" \"$d/probe-cxx\"\n" +
+        "echo \"probe dir contents:\"\n" +
+        "ls -l \"$d\" 2>&1\n" +
+        "exit 0";
+    try { log(exec_output("sh", ["-c", compile, "probe", probe_dir], #{ env: tools_env() })); }
+    catch (err) { log("could not run the direct compiler probe: " + err); }
     // CMake's own account of where it looked for the build program, and why
     // each candidate was refused.
     let trace = "cmake -S \"$1\" -B \"$2\" -G 'Unix Makefiles' --debug-find-var=CMAKE_MAKE_PROGRAM 2>&1 | " +

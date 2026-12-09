@@ -134,6 +134,16 @@ pub fn source_facts(repo: &Path) -> Result<Source> {
             status.lines().map(|l| l.get(3..).unwrap_or(l)).collect::<Vec<_>>().join(", ")
         ));
     }
+    // Untracked files under distro/keys/ bypass the `--untracked-files=no` check above, yet
+    // the builder and publish read their keys from there: an untracked `.pub` would enter the
+    // next base's trust set and publish with `"dirty": false`. They are dirty by definition.
+    let untracked_keys = git(repo, &["ls-files", "--others", "--exclude-standard", "--", "distro/keys"])?;
+    if !untracked_keys.trim().is_empty() {
+        changes.push(format!(
+            "untracked files under distro/keys/: {}",
+            untracked_keys.lines().collect::<Vec<_>>().join(", ")
+        ));
+    }
     let mut submodules = std::collections::BTreeMap::new();
     for line in git(repo, &["submodule", "status", "--recursive"])?.lines() {
         let Some(flag) = line.chars().next() else { continue };

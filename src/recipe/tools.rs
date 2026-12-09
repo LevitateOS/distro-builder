@@ -1126,24 +1126,23 @@ fn write_licences(repo: &Path, dir: &Path) -> Result<()> {
 /// Set to leave a revocation floor that no committed root key verifies out of the image.
 const OMIT_FLOOR_ENV: &str = "LEVITATE_OMIT_REVOCATION_FLOOR";
 
-/// Whether one line of `sig_text` verifies `bytes` with a `*.root.pub` of `dir`, the rule
-/// recupdate applies to the floor (tools/recupdate/src/trust.rs `verify_list`).
-fn floor_signed_by_root(dir: &Path, bytes: &[u8], sig_text: &str) -> Result<()> {
+/// Whether one line of `sig_text` verifies `bytes` with a tracked `*.root.pub` of `dir`,
+/// the rule recupdate applies to the floor (tools/recupdate/src/trust.rs `verify_list`).
+/// Only tracked root keys count, matching the keys the image carries.
+fn floor_signed_by_root(dir: &Path, tracked: &[String], bytes: &[u8], sig_text: &str) -> Result<()> {
     use base64::Engine;
     let b64 = base64::engine::general_purpose::STANDARD;
     let mut roots = Vec::new();
-    for entry in fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
-        let path = entry?.path();
-        let Some(name) = path.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".root.pub")) else {
-            continue;
-        };
+    for name in tracked.iter().filter(|n| n.ends_with(".root.pub")) {
+        let path = dir.join(name);
+        let key_name = name.strip_suffix(".pub").unwrap_or(name);
         let raw = b64
             .decode(fs::read_to_string(&path)?.trim())
             .ok()
             .and_then(|r| <[u8; 32]>::try_from(r).ok())
             .and_then(|r| ed25519_dalek::VerifyingKey::from_bytes(&r).ok())
             .with_context(|| format!("{} is not an Ed25519 public key", path.display()))?;
-        roots.push((name.to_owned(), raw));
+        roots.push((key_name.to_owned(), raw));
     }
     if roots.is_empty() {
         bail!("no root key (*.root.pub) is committed, and only a root key may sign the list");
@@ -1160,55 +1159,86 @@ fn floor_signed_by_root(dir: &Path, bytes: &[u8], sig_text: &str) -> Result<()> 
     }
     bail!(
         "its signature matches none of the committed root keys ({})",
-        roots.iter().map(|(n, _)| format!("{n}.root")).collect::<Vec<_>>().join(", ")
+        roots.iter().map(|(n, _)| format!("{n}.pub")).collect::<Vec<_>>().join(", ")
     )
 }
 
-/// Copies every `*.pub` of [`RELEASE_KEYS_DIR`] into `into` (nothing else of
+/// The tracked files directly in [`RELEASE_KEYS_DIR`]: `git ls-files` only, so an
+/// untracked file left in the folder can never enter an image's trust set (an untracked
+/// `.pub` would otherwise become a trust root of the next base).
+fn tracked_key_files(repo: &Path) -> Result<Vec<String>> {
+    let output = std::process::Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(["ls-files", "-z", "--cached", "--", RELEASE_KEYS_DIR])
+        .output()
+        .context("running git ls-files for the release keys")?;
+    anyhow::ensure!(
+        output.status.success(),
+        "git ls-files for {RELEASE_KEYS_DIR} failed: {}",
+        String::from_utf8_lossy(&output.stderr).trim()
+    );
+    let prefix = format!("{RELEASE_KEYS_DIR}/");
+    let mut names: Vec<String> = output
+        .stdout
+        .split(|b| *b == 0)
+        .filter_map(|entry| {
+            let path = std::str::from_utf8(entry).ok().filter(|p| !p.is_empty())?;
+            let name = path.strip_prefix(&prefix)?;
+            // Only the folder's own files (no subfolder).
+            if name.contains('/') {
+                return None;
+            }
+            Some(name.to_owned())
+        })
+        .collect();
+    names.sort();
+    Ok(names)
+}
+
+/// Copies every tracked `*.pub` of [`RELEASE_KEYS_DIR`] into `into` (nothing else of
 /// that folder: its README stays out of the image) and returns how many.
 fn copy_release_keys(repo: &Path, into: &Path) -> Result<usize> {
     let dir = repo.join(RELEASE_KEYS_DIR);
-    let mut found = 0;
-    let entries = match fs::read_dir(&dir) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(0),
-        Err(error) => return Err(error).with_context(|| format!("reading {}", dir.display())),
-    };
-    let mut names = Vec::new();
-    for entry in entries {
-        let entry = entry?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.ends_with(".pub") && entry.file_type()?.is_file() {
-            names.push(name);
-        }
+    if !dir.is_dir() {
+        return Ok(0);
     }
+    let tracked = tracked_key_files(repo)
+        .with_context(|| format!("listing the tracked files in {RELEASE_KEYS_DIR}"))?;
+    let mut found = 0;
+    let mut names: Vec<&String> = tracked.iter().filter(|n| n.ends_with(".pub")).collect();
     names.sort();
     for name in names {
-        let text = fs::read_to_string(dir.join(&name)).with_context(|| format!("reading {RELEASE_KEYS_DIR}/{name}"))?;
+        let path = dir.join(name);
+        anyhow::ensure!(fs::symlink_metadata(&path).with_context(|| format!("reading {RELEASE_KEYS_DIR}/{name}"))?.is_file(), "{RELEASE_KEYS_DIR}/{name} is not a regular file");
+        let text = fs::read_to_string(&path).with_context(|| format!("reading {RELEASE_KEYS_DIR}/{name}"))?;
         let key = text.trim();
         if key.len() != 44 || !key.ends_with('=') || text.trim_end_matches('\n').contains('\n') {
             bail!("{RELEASE_KEYS_DIR}/{name} is not one base64 Ed25519 public key line (levitate-release-key keygen prints it)");
         }
-        fs::write(into.join(&name), format!("{key}\n"))?;
+        fs::write(into.join(name), format!("{key}\n"))?;
         found += 1;
     }
     // The revocation floor: the root-signed list of withdrawn keys, which recupdate unites
-    // with the lists it fetches. Both files or neither.
+    // with the lists it fetches. Both files or neither, and only when both are tracked:
+    // an untracked floor on disk is never shipped (the release build refuses untracked
+    // files under distro/keys/).
     let list = dir.join(REVOCATION_FILE);
     let sig = dir.join(format!("{REVOCATION_FILE}.sig"));
-    match (list.is_file(), sig.is_file()) {
+    let has = |name: &str| tracked.iter().any(|tracked| tracked == name);
+    match (has(REVOCATION_FILE), has(&format!("{REVOCATION_FILE}.sig"))) {
         (true, true) => {
             let bytes = fs::read(&list).with_context(|| format!("reading {RELEASE_KEYS_DIR}/{REVOCATION_FILE}"))?;
             let value: serde_json::Value = serde_json::from_slice(&bytes)
                 .with_context(|| format!("{RELEASE_KEYS_DIR}/{REVOCATION_FILE} is not JSON"))?;
-            if value["schema"] != 1 || !value["serial"].is_u64() || !value["revoked"].is_array() {
-                bail!("{RELEASE_KEYS_DIR}/{REVOCATION_FILE} is not a schema 1 list of withdrawn keys (schema, serial, revoked)");
+            if value["kind"] != "revoked" || value["schema"] != 1 || !value["serial"].is_u64() || !value["revoked"].is_array() {
+                bail!("{RELEASE_KEYS_DIR}/{REVOCATION_FILE} is not a schema 1 list of withdrawn keys (kind \"revoked\", schema, serial, revoked)");
             }
             let sig_text = fs::read_to_string(&sig)
                 .with_context(|| format!("reading {RELEASE_KEYS_DIR}/{REVOCATION_FILE}.sig"))?;
             // recupdate refuses every command when the floor it ships with does not verify with
             // one of its root keys, so a bad floor never goes into an image.
-            if let Err(why) = floor_signed_by_root(&dir, &bytes, &sig_text) {
+            if let Err(why) = floor_signed_by_root(&dir, &tracked, &bytes, &sig_text) {
                 if std::env::var_os(OMIT_FLOOR_ENV).is_some_and(|v| !v.is_empty() && v != "0") {
                     crate::tprintln!(
                         "[release-keys] warning: left the revocation floor out of this image because of \

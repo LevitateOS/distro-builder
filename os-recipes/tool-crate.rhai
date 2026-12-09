@@ -18,6 +18,7 @@ const NEEDS = #{
     // Same budget as install-tools.rhai, which compiled one binary the same way.
     memory_mib: 8192,
     storage_max_bytes: 6442450944,
+    timeout_secs: 7200,
 };
 const PACKAGE = #{ name: "tool-crate" };
 const RUST_TARGET = "x86_64-unknown-linux-musl";

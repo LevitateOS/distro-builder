@@ -26,6 +26,7 @@ pub(crate) mod base_apps;
 pub(crate) mod desktop_apps;
 pub(crate) mod display_server;
 pub(crate) mod login_screen;
+pub(crate) mod microcode;
 pub mod prebuilt;
 pub mod process;
 pub mod timeline;

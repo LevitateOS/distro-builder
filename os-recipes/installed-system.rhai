@@ -48,7 +48,7 @@ fn check_init(init) {
 fn openrc_runlevel(service) {
     let levels = #{
         devfs: "sysinit", dmesg: "sysinit", udev: "sysinit", "udev-trigger": "sysinit",
-        "udev-settle": "sysinit",
+        "udev-settle": "sysinit", "dm-change": "sysinit",
         modules: "boot", sysctl: "boot", hostname: "boot", bootmisc: "boot", loopback: "boot", syslog: "boot",
         hwclock: "boot", seedrng: "boot", loadkeys: "boot",
         "mount-ro": "shutdown", killprocs: "shutdown", savecache: "shutdown"
@@ -478,6 +478,27 @@ fn branding(root) {
         "{\"KPlugin\": {\"Id\": \"" + pretty_name() + "\", \"Name\": \"" + pretty_name() + "\"}}\n", 0o644);
 }
 
+// The boot services own the hardware's early devices. A device-mapper device
+// the installed initramfs opened (an encrypted root, /var or other root)
+// has no udev database entry yet: the coldplug `add` went to `dm_disable`
+// (10-dm.rules), so no DM_NAME, no /dev/mapper link refresh and no by-uuid
+// links, and systemd never activates the device unit that var.mount and
+// run-recab-other.mount wait for. One synthetic `change` event per dm device
+// after the coldplug fixes the database; fstab names /dev/mapper paths, so
+// mounts work either way. On a plain disk there is no dm device and both run
+// nothing.
+fn dm_change(root, init) {
+    check_init(init);
+    if init == "systemd" {
+        let dropin = "[Service]\nExecStartPost=-udevadm trigger --action=change --subsystem-match=block --sysname-match=dm-*\nExecStartPost=-udevadm settle\n";
+        put(root, "usr/lib/systemd/system/systemd-udev-trigger.service.d/50-dm-change.conf", dropin, 0o644);
+        return;
+    }
+    let service = "#!/sbin/openrc-run\ndescription=\"Tell udev about device-mapper devices opened before it ran\"\n\ndepend() {\n    need udev\n    after udev-trigger\n    before localmount\n}\n\nstart() {\n    udevadm trigger --action=change --subsystem-match=block --sysname-match='dm-*'\n    udevadm settle\n}\n";
+    put(root, "etc/init.d/dm-change", service, 0o755);
+    enable(root, init, "dm-change");
+}
+
 // Apply the installed-system policy to the tree at `root`, whose init is `init`.
 fn apply(root, init) {
     check_init(init);
@@ -514,6 +535,7 @@ fn apply(root, init) {
     ca_anchors(root, init);
     zram_swap(root, init);
     trim_timer(root, init);
+    dm_change(root, init);
     branding(root);
     if init == "openrc" {
         // D-Bus cannot initialize an existing empty machine-id, and /var/log

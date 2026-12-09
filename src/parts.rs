@@ -440,7 +440,6 @@ fn system_inputs(variant: &Variant, kernel: &Path) -> Result<Inputs> {
             ),
         },
     );
-    );
     // The kernel the system's modules come from.
     let release = crate::release::kernel_release(kernel)?;
     inputs.insert(

@@ -35,6 +35,6 @@ flate2 = { workspace = true }
 xz2 = "0.1"
 bzip2 = "0.5"
 zstd = "0.13"
-zip = "2.2"
+zip = "9"
 which = "5.0"
 tempfile = "3"

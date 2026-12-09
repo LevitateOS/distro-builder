@@ -417,6 +417,35 @@ fn ca_anchors(root, init) {
         "/usr/lib/systemd/system/ca-trust-anchors.service");
 }
 
+// Compressed RAM swap (systemd only): zram-generator makes a zstd zram
+// device from this configuration, sized at the smaller of RAM and 8 GiB and
+// used before any disk swap (priority 100). The generator runs at every
+// boot, so the file alone enables it; nothing links a unit. Hibernation
+// stays off, so swap is only memory pressure relief, never resume.
+fn zram_swap(root, init) {
+    check_init(init);
+    if init != "systemd" { return; }
+    if !is_file(join_path(root, "usr/lib/systemd/system-generators/zram-generator")) {
+        throw "the installed system lacks zram-generator, which provides the zram swap device";
+    }
+    put(root, "usr/lib/systemd/zram-generator.conf",
+        "[zram0]\nzram-size = min(ram, 8192)\ncompression-algorithm = zstd\nswap-priority = 100\n",
+        0o644);
+}
+
+// Weekly TRIM of every mounted filesystem that supports it (systemd only):
+// util-linux's own timer, enabled the way recupdate-notice's timer is.
+fn trim_timer(root, init) {
+    check_init(init);
+    if init != "systemd" { return; }
+    if !is_file(join_path(root, "usr/lib/systemd/system/fstrim.timer")) {
+        throw "the installed system lacks fstrim.timer, which trims mounted filesystems weekly";
+    }
+    let wants = join_path(root, "etc/systemd/system/timers.target.wants/fstrim.timer");
+    mkdir(dirname(wants));
+    ln_force("/usr/lib/systemd/system/fstrim.timer", wants);
+}
+
 // The variant's mark (the builder's `logo_*` inputs) as the icon
 // distributor-logo-<os id> (os-release LOGO) of the fallback icon theme, in
 // the tone of the mode the system starts in (REC_APPEARANCE: the ink mark on
@@ -483,6 +512,8 @@ fn apply(root, init) {
     no_hibernation(root, init);
     guest_agent(root, init);
     ca_anchors(root, init);
+    zram_swap(root, init);
+    trim_timer(root, init);
     branding(root);
     if init == "openrc" {
         // D-Bus cannot initialize an existing empty machine-id, and /var/log

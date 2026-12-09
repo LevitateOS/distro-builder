@@ -68,7 +68,8 @@ const ATTEMPTS: usize = 3;
 const DEFAULT_IMAGE_LAYOUT: &str = ".artifacts/ginux-env/prepared-image-build-tools/image.oci.tar";
 /// Where the builder finds the minimal runtime image when `RECIPE_MINIMAL_IMAGE_LAYOUT`
 /// is unset (`recipe::minimal_image`).
-const DEFAULT_MINIMAL_IMAGE_LAYOUT: &str = ".artifacts/ginux-env/prepared-image-minimal/image.oci.tar";
+const DEFAULT_MINIMAL_IMAGE_LAYOUT: &str =
+    ".artifacts/ginux-env/prepared-image-minimal/image.oci.tar";
 
 /// A part's named inputs, each a digest or an exact value.
 pub(crate) type Inputs = BTreeMap<String, String>;
@@ -136,7 +137,8 @@ impl Part {
                 );
             }
             if let Some(parent) = destination.parent() {
-                fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
+                fs::create_dir_all(parent)
+                    .with_context(|| format!("creating {}", parent.display()))?;
             }
             match fs::hard_link(&source, &destination) {
                 Ok(()) => {}
@@ -195,6 +197,16 @@ pub(crate) fn system(variant: &Variant, kernel: &Path) -> Result<Part> {
             let what = step("adding the kernel modules to the rootfs");
             crate::release::add_modules(&rootfs, &modules, release).context(what)?;
 
+            // The early CPU microcode comes out of the tree here, before the
+            // receipt is recorded: the archive travels in the initramfs, and
+            // the published tree keeps no raw blobs.
+            let what = step("assembling the early CPU microcode");
+            let microcode = crate::microcode::take(variant, &rootfs).context(what)?;
+            if let Some(bytes) = &microcode {
+                std::fs::write(dir.join(crate::microcode::OUTPUT), bytes)
+                    .with_context(|| format!("writing {}", crate::microcode::OUTPUT))?;
+            }
+
             let what = step("writing the rootfs image");
             levitate_recipe::target::finalize(&rootfs)
                 .context("finalizing intended release metadata")
@@ -220,10 +232,16 @@ pub(crate) fn system(variant: &Variant, kernel: &Path) -> Result<Part> {
                     modules_dir: modules.clone(),
                     output: initramfs_installed.clone(),
                     gzip_level: recinit::DEFAULT_GZIP_LEVEL,
+                    microcode: microcode.clone(),
                 },
                 false,
             )
             .context(what)?;
+
+            if microcode.is_some() {
+                let what = step("checking the early CPU microcode");
+                crate::microcode::require_installed(&initramfs_installed).context(what)?;
+            }
 
             let what = step("publishing the installed-system release manifest");
             sources::record(dir, &inputs["system-sources"])?;
@@ -264,8 +282,11 @@ pub(crate) fn overlay(variant: &Variant, product: ProductId, system: &Part) -> R
                 .with_context(|| format!("preparing the {product} overlay of {}", variant.id))?;
             crate::tprintln!("{label} writing the overlay image");
             seq.step("writing the overlay image");
-            crate::build_overlayfs_default(&overlay, &dir.join(&variant.contract.artifacts.overlay))
-                .with_context(|| format!("writing the {product} overlay image of {}", variant.id))?;
+            crate::build_overlayfs_default(
+                &overlay,
+                &dir.join(&variant.contract.artifacts.overlay),
+            )
+            .with_context(|| format!("writing the {product} overlay image of {}", variant.id))?;
             seq.finish();
             Ok(())
         },
@@ -279,8 +300,14 @@ pub(crate) fn check_kernel(system: &Part, kernel: &Path) -> Result<()> {
     let release = crate::release::kernel_release(kernel)?;
     let found = [
         ("kernel-release", release.clone()),
-        ("kernel-image", file_sha256(&kernel.join(KERNEL_IMAGE_PATH))?.0),
-        ("kernel-modules", tree_digest(&kernel.join(KERNEL_MODULES_DIR).join(&release))?),
+        (
+            "kernel-image",
+            file_sha256(&kernel.join(KERNEL_IMAGE_PATH))?.0,
+        ),
+        (
+            "kernel-modules",
+            tree_digest(&kernel.join(KERNEL_MODULES_DIR).join(&release))?,
+        ),
     ];
     for (name, value) in found {
         ensure!(
@@ -303,15 +330,18 @@ fn system_inputs(variant: &Variant, kernel: &Path) -> Result<Inputs> {
     // tools and the Ginux tools.
     inputs.insert(
         "system-sources".into(),
-        sources::system_sources_digest(repo, &variant.id).context("fingerprinting the system's sources")?,
+        sources::system_sources_digest(repo, &variant.id)
+            .context("fingerprinting the system's sources")?,
     );
     // The crates the builder itself is compiled from (recinit, reciso,
     // levitate-recipe, the contract...): they write the image, the installed
     // initramfs and the release set.
-    let builder_crates = crate::recipe::tools::crate_closure_dirs(repo, Path::new("distro/builder"))?;
+    let builder_crates =
+        crate::recipe::tools::crate_closure_dirs(repo, Path::new("distro/builder"))?;
     inputs.insert(
         "builder-sources".into(),
-        sources::roots_digest(repo, &builder_crates).context("fingerprinting the builder's crates")?,
+        sources::roots_digest(repo, &builder_crates)
+            .context("fingerprinting the builder's crates")?,
     );
     // The Recipe and Ginux every recipe step runs under: by their declared
     // behaviour versions, as Recipe names them in its saved-state identities;
@@ -320,11 +350,20 @@ fn system_inputs(variant: &Variant, kernel: &Path) -> Result<Inputs> {
     // sources) and of the five Ginux tools, so a release comes only from these exact
     // tools. Recipe's sources are in "system-sources" and "builder-sources"
     // either way: the system ships Recipe.
-    inputs.insert("recipe-behaviour".into(), levitate_recipe::identity::declared());
+    inputs.insert(
+        "recipe-behaviour".into(),
+        levitate_recipe::identity::declared(),
+    );
     if crate::recipe::exact_identity() {
         inputs.insert("recipe-identity".into(), "exact".into());
-        inputs.insert("recipe-cli".into(), file_sha256(crate::recipe::binary(repo)?)?.0);
-        inputs.insert("ginux-tools".into(), crate::recipe::ginux::tools(repo)?.digest()?);
+        inputs.insert(
+            "recipe-cli".into(),
+            file_sha256(crate::recipe::binary(repo)?)?.0,
+        );
+        inputs.insert(
+            "ginux-tools".into(),
+            crate::recipe::ginux::tools(repo)?.digest()?,
+        );
     } else {
         inputs.insert("recipe-identity".into(), "declared".into());
     }
@@ -347,10 +386,16 @@ fn system_inputs(variant: &Variant, kernel: &Path) -> Result<Inputs> {
     let minimal_layout = std::env::var_os("RECIPE_MINIMAL_IMAGE_LAYOUT")
         .map(PathBuf::from)
         .unwrap_or_else(|| repo.join(DEFAULT_MINIMAL_IMAGE_LAYOUT));
-    inputs.insert("ginux-minimal-image-layout".into(), layout_digest(&minimal_layout)?);
+    inputs.insert(
+        "ginux-minimal-image-layout".into(),
+        layout_digest(&minimal_layout)?,
+    );
     // The kernel the system's modules come from.
     let release = crate::release::kernel_release(kernel)?;
-    inputs.insert("kernel-image".into(), file_sha256(&kernel.join(KERNEL_IMAGE_PATH))?.0);
+    inputs.insert(
+        "kernel-image".into(),
+        file_sha256(&kernel.join(KERNEL_IMAGE_PATH))?.0,
+    );
     inputs.insert(
         "kernel-modules".into(),
         tree_digest(&kernel.join(KERNEL_MODULES_DIR).join(&release))?,
@@ -378,11 +423,17 @@ fn overlay_inputs(variant: &Variant, product: ProductId, system: &Part) -> Resul
     // the same key builds the overlay again too.
     inputs.insert(
         "system-part-outputs".into(),
-        hex(&Sha256::digest(serde_json::to_vec(&(&system.record.outputs, &system.record.finished_at_utc))?)),
+        hex(&Sha256::digest(serde_json::to_vec(&(
+            &system.record.outputs,
+            &system.record.finished_at_utc,
+        ))?)),
     );
     inputs.insert("product".into(), product.name().into());
     let mut crates = BTreeSet::new();
-    for tool in LIVE_TOOLS.iter().filter(|tool| tool.layer == ToolLayer::Overlay) {
+    for tool in LIVE_TOOLS
+        .iter()
+        .filter(|tool| tool.layer == ToolLayer::Overlay)
+    {
         crates.extend(crate::recipe::tools::tool_crate_dirs(repo, tool.package)?);
     }
     inputs.insert(
@@ -390,7 +441,10 @@ fn overlay_inputs(variant: &Variant, product: ProductId, system: &Part) -> Resul
         sources::roots_digest(repo, &crates).context("fingerprinting the overlay tools' crates")?,
     );
     // The executable this process runs, even if its file was replaced since.
-    inputs.insert("builder-executable".into(), file_sha256(Path::new("/proc/self/exe"))?.0);
+    inputs.insert(
+        "builder-executable".into(),
+        file_sha256(Path::new("/proc/self/exe"))?.0,
+    );
     Ok(inputs)
 }
 
@@ -409,7 +463,8 @@ fn ensure_part(
     let ensure = crate::timeline::Step::begin("part", &format!("part {kind}"));
     let trees: Vec<String> = trees.iter().map(|tree| tree.to_string()).collect();
     for _ in 0..ATTEMPTS {
-        let wanted = inputs().with_context(|| format!("computing the inputs of the {kind} part"))?;
+        let wanted =
+            inputs().with_context(|| format!("computing the inputs of the {kind} part"))?;
         let key = key(kind, &variant.id, &wanted);
         let short = &key[..16];
         ensure.key(short);
@@ -447,7 +502,9 @@ fn ensure_part(
             }
             Ok(None) => {}
             Err(why) => {
-                crate::tprintln!("{label} the part under {short} is unusable ({why:#}); removing it");
+                crate::tprintln!(
+                    "{label} the part under {short} is unusable ({why:#}); removing it"
+                );
                 fs::remove_dir_all(&dir).with_context(|| format!("removing {}", dir.display()))?;
             }
         }
@@ -462,7 +519,10 @@ fn ensure_part(
             Ok(found) => found,
             Err(error) => {
                 let _ = fs::remove_dir_all(&pending);
-                return Err(error.context(format!("building the {kind} part {short} of {}", variant.id)));
+                return Err(error.context(format!(
+                    "building the {kind} part {short} of {}",
+                    variant.id
+                )));
             }
         };
         if found != wanted {
@@ -478,7 +538,8 @@ fn ensure_part(
                 "{label} its inputs changed while it was built ({}); discarding it and building again",
                 changed.join(", ")
             );
-            fs::remove_dir_all(&pending).with_context(|| format!("removing {}", pending.display()))?;
+            fs::remove_dir_all(&pending)
+                .with_context(|| format!("removing {}", pending.display()))?;
             continue;
         }
         let record = finish(&pending, kind, &variant.id, &key, wanted, &trees)
@@ -486,8 +547,13 @@ fn ensure_part(
                 let _ = fs::remove_dir_all(&pending);
             })
             .with_context(|| format!("recording the {kind} part {short}"))?;
-        fs::rename(&pending, &dir)
-            .with_context(|| format!("moving {} into place at {}", pending.display(), dir.display()))?;
+        fs::rename(&pending, &dir).with_context(|| {
+            format!(
+                "moving {} into place at {}",
+                pending.display(),
+                dir.display()
+            )
+        })?;
         fs::File::open(&parent)
             .and_then(|parent| parent.sync_all())
             .with_context(|| format!("syncing {}", parent.display()))?;
@@ -526,7 +592,10 @@ pub fn prune(repo_root: &Path, distro_id: &str, keep: &[PathBuf]) -> Result<()> 
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error).with_context(|| format!("resolving {}", parts.display())),
     };
-    let keep: BTreeSet<PathBuf> = keep.iter().filter_map(|dir| fs::canonicalize(dir).ok()).collect();
+    let keep: BTreeSet<PathBuf> = keep
+        .iter()
+        .filter_map(|dir| fs::canonicalize(dir).ok())
+        .collect();
     let label = format!("[parts:{distro_id}]");
 
     // Every key of every kind with its part and unfinished builds, locked.
@@ -549,9 +618,16 @@ pub fn prune(repo_root: &Path, distro_id: &str, keep: &[PathBuf]) -> Result<()> 
             continue;
         }
         let kind_dir = fs::canonicalize(kind.path())?;
-        ensure!(kind_dir.parent() == Some(root.as_path()), "{} is not inside {}", kind_dir.display(), root.display());
+        ensure!(
+            kind_dir.parent() == Some(root.as_path()),
+            "{} is not inside {}",
+            kind_dir.display(),
+            root.display()
+        );
         let mut keys: BTreeMap<String, (Option<PathBuf>, Vec<PathBuf>)> = BTreeMap::new();
-        for entry in fs::read_dir(&kind_dir).with_context(|| format!("listing {}", kind_dir.display()))? {
+        for entry in
+            fs::read_dir(&kind_dir).with_context(|| format!("listing {}", kind_dir.display()))?
+        {
             let entry = entry?;
             let Some(name) = entry.file_name().to_str().map(str::to_string) else {
                 continue;
@@ -567,7 +643,10 @@ pub fn prune(repo_root: &Path, distro_id: &str, keep: &[PathBuf]) -> Result<()> 
                 .map(|(key, _pid)| key)
                 .filter(|key| is_key(key))
             {
-                keys.entry(key.to_string()).or_default().1.push(entry.path());
+                keys.entry(key.to_string())
+                    .or_default()
+                    .1
+                    .push(entry.path());
             }
         }
         for (key, (part, unfinished)) in keys {
@@ -579,7 +658,9 @@ pub fn prune(repo_root: &Path, distro_id: &str, keep: &[PathBuf]) -> Result<()> 
                 .truncate(false)
                 .write(true)
                 .open(kind_dir.join(format!(".{key}.lock")))
-                .with_context(|| format!("opening the lock of the {kind_name} part {}", &key[..16]))?;
+                .with_context(|| {
+                    format!("opening the lock of the {kind_name} part {}", &key[..16])
+                })?;
             if !try_lock_exclusive(&lock)? {
                 in_use += 1;
                 continue;
@@ -599,7 +680,10 @@ pub fn prune(repo_root: &Path, distro_id: &str, keep: &[PathBuf]) -> Result<()> 
     }
 
     // What the runs link, read while no builder can link a locked part.
-    let referenced = run_references(&runs::distro_output_dir(repo_root, distro_id), &[&parts, &root])?;
+    let referenced = run_references(
+        &runs::distro_output_dir(repo_root, distro_id),
+        &[&parts, &root],
+    )?;
 
     let (mut removed, mut freed, mut kept) = (0usize, 0u64, keep.len() + in_use);
     for item in &locked {
@@ -607,14 +691,22 @@ pub fn prune(repo_root: &Path, distro_id: &str, keep: &[PathBuf]) -> Result<()> 
         for dir in &item.unfinished {
             // Under the key's exclusive lock no build of it runs (`ensure_part`).
             match remove_inside(dir, &item.kind_dir) {
-                Ok(()) => crate::tprintln!("{label} removed the unfinished build {}", dir.display()),
-                Err(error) => crate::tprintln!("{label} warning: could not remove {}: {error:#}", dir.display()),
+                Ok(()) => {
+                    crate::tprintln!("{label} removed the unfinished build {}", dir.display())
+                }
+                Err(error) => crate::tprintln!(
+                    "{label} warning: could not remove {}: {error:#}",
+                    dir.display()
+                ),
             }
         }
         let Some(dir) = &item.part else {
             continue;
         };
-        if referenced.parts.contains(&(item.kind.clone(), item.key.clone())) {
+        if referenced
+            .parts
+            .contains(&(item.kind.clone(), item.key.clone()))
+        {
             kept += 1;
             continue;
         }
@@ -642,17 +734,27 @@ pub fn prune(repo_root: &Path, distro_id: &str, keep: &[PathBuf]) -> Result<()> 
             Ok(Some(bytes)) => {
                 removed += 1;
                 freed += bytes;
-                crate::tprintln!("{label} removed the {} part {short} ({})", item.kind, gib(bytes));
+                crate::tprintln!(
+                    "{label} removed the {} part {short} ({})",
+                    item.kind,
+                    gib(bytes)
+                );
             }
             Ok(None) => kept += 1,
             Err(error) => {
                 kept += 1;
-                crate::tprintln!("{label} warning: could not remove the {} part {short}: {error:#}", item.kind);
+                crate::tprintln!(
+                    "{label} warning: could not remove the {} part {short}: {error:#}",
+                    item.kind
+                );
             }
         }
     }
     if removed > 0 {
-        crate::tprintln!("{label} removed {removed} part(s) no run links ({}); kept {kept}", gib(freed));
+        crate::tprintln!(
+            "{label} removed {removed} part(s) no run links ({}); kept {kept}",
+            gib(freed)
+        );
     }
     Ok(())
 }
@@ -680,7 +782,13 @@ fn run_references(out: &Path, parts: &[&Path]) -> Result<References> {
     for entry in walkdir::WalkDir::new(out).follow_links(false) {
         let entry = match entry {
             Ok(entry) => entry,
-            Err(error) if error.io_error().is_some_and(|io| io.kind() == std::io::ErrorKind::NotFound) => continue,
+            Err(error)
+                if error
+                    .io_error()
+                    .is_some_and(|io| io.kind() == std::io::ErrorKind::NotFound) =>
+            {
+                continue
+            }
             Err(error) => return Err(error).with_context(|| format!("reading {}", out.display())),
         };
         let file_type = entry.file_type();
@@ -710,8 +818,14 @@ fn run_references(out: &Path, parts: &[&Path]) -> Result<References> {
                     found.inodes.insert((meta.dev(), meta.ino()));
                 }
                 Ok(_) => {}
-                Err(error) if error.io_error().is_some_and(|io| io.kind() == std::io::ErrorKind::NotFound) => {}
-                Err(error) => return Err(error).with_context(|| format!("reading {}", entry.path().display())),
+                Err(error)
+                    if error
+                        .io_error()
+                        .is_some_and(|io| io.kind() == std::io::ErrorKind::NotFound) => {}
+                Err(error) => {
+                    return Err(error)
+                        .with_context(|| format!("reading {}", entry.path().display()))
+                }
             }
         }
     }
@@ -735,7 +849,10 @@ fn lexical(path: &Path) -> PathBuf {
 
 /// Whether `name` is a part key: 64 lowercase hex digits.
 fn is_key(name: &str) -> bool {
-    name.len() == 64 && name.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    name.len() == 64
+        && name
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// Removes the directory `dir`, which must be a real directory (not a link)
@@ -743,7 +860,11 @@ fn is_key(name: &str) -> bool {
 /// link inside it.
 fn remove_inside(dir: &Path, kind_dir: &Path) -> Result<()> {
     let meta = fs::symlink_metadata(dir).with_context(|| format!("reading {}", dir.display()))?;
-    ensure!(meta.file_type().is_dir(), "{} is not a directory", dir.display());
+    ensure!(
+        meta.file_type().is_dir(),
+        "{} is not a directory",
+        dir.display()
+    );
     let real = fs::canonicalize(dir).with_context(|| format!("resolving {}", dir.display()))?;
     ensure!(
         real.parent() == Some(kind_dir) && real.file_name() == dir.file_name(),
@@ -779,7 +900,11 @@ fn gib(bytes: u64) -> String {
 /// `[part:<kind>:<distro>]`, with `:exact` in exact mode
 /// (`crate::recipe::exact_identity`).
 fn label(kind: &str, distro_id: &str) -> String {
-    let mode = if crate::recipe::exact_identity() { ":exact" } else { "" };
+    let mode = if crate::recipe::exact_identity() {
+        ":exact"
+    } else {
+        ""
+    };
     format!("[part:{kind}:{distro_id}{mode}]")
 }
 
@@ -831,8 +956,16 @@ fn check(
         "{} records another part",
         path.display()
     );
-    ensure!(record.inputs == *inputs, "{} records other inputs", path.display());
-    ensure!(record.trees == trees, "{} records other trees", path.display());
+    ensure!(
+        record.inputs == *inputs,
+        "{} records other inputs",
+        path.display()
+    );
+    ensure!(
+        record.trees == trees,
+        "{} records other trees",
+        path.display()
+    );
     for tree in trees {
         let tree = dir.join(checked_relative(tree)?);
         ensure!(
@@ -845,7 +978,8 @@ fn check(
     let mut hashed = HashMap::new();
     for output in &record.outputs {
         let file = dir.join(checked_relative(&output.path)?);
-        let meta = fs::symlink_metadata(&file).with_context(|| format!("reading {}", file.display()))?;
+        let meta =
+            fs::symlink_metadata(&file).with_context(|| format!("reading {}", file.display()))?;
         ensure!(
             meta.is_file() && meta.len() == output.bytes,
             "{} is not the {}-byte file it was",
@@ -935,7 +1069,8 @@ fn finish(
     let dir = fs::File::open(pending)?;
     // SAFETY: syncfs only reads the descriptor of the open directory.
     if unsafe { libc::syncfs(dir.as_raw_fd()) } != 0 {
-        return Err(std::io::Error::last_os_error()).with_context(|| format!("syncing {}", pending.display()));
+        return Err(std::io::Error::last_os_error())
+            .with_context(|| format!("syncing {}", pending.display()));
     }
     Ok(record)
 }
@@ -946,7 +1081,11 @@ fn remove_stale_builds(parent: &Path, key: &str) -> Result<()> {
     let prefix = format!(".tmp-{key}-");
     for entry in fs::read_dir(parent).with_context(|| format!("listing {}", parent.display()))? {
         let entry = entry?;
-        if entry.file_name().to_str().is_some_and(|name| name.starts_with(&prefix)) {
+        if entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| name.starts_with(&prefix))
+        {
             crate::tprintln!("  removing the unfinished build {}", entry.path().display());
             fs::remove_dir_all(entry.path())
                 .with_context(|| format!("removing {}", entry.path().display()))?;
@@ -972,7 +1111,10 @@ fn flock(file: &fs::File, operation: libc::c_int, kind: &str) -> Result<()> {
 fn checked_relative(path: &str) -> Result<&Path> {
     let relative = Path::new(path);
     ensure!(
-        !path.is_empty() && relative.components().all(|part| matches!(part, Component::Normal(_))),
+        !path.is_empty()
+            && relative
+                .components()
+                .all(|part| matches!(part, Component::Normal(_))),
         "{path:?} is not a plain path inside the part"
     );
     Ok(relative)
@@ -997,7 +1139,9 @@ pub(crate) fn file_sha256(path: &Path) -> Result<(String, u64)> {
     let mut buffer = vec![0u8; 1 << 20];
     let mut bytes = 0u64;
     loop {
-        let n = file.read(&mut buffer).with_context(|| format!("reading {}", path.display()))?;
+        let n = file
+            .read(&mut buffer)
+            .with_context(|| format!("reading {}", path.display()))?;
         if n == 0 {
             break;
         }
@@ -1012,7 +1156,11 @@ pub(crate) fn file_sha256(path: &Path) -> Result<(String, u64)> {
 fn tree_digest(root: &Path) -> Result<String> {
     ensure!(root.is_dir(), "{} is not a directory", root.display());
     let mut hasher = Sha256::new();
-    for entry in walkdir::WalkDir::new(root).follow_links(false).min_depth(1).sort_by_file_name() {
+    for entry in walkdir::WalkDir::new(root)
+        .follow_links(false)
+        .min_depth(1)
+        .sort_by_file_name()
+    {
         let entry = entry?;
         let relative = entry.path().strip_prefix(root)?;
         let name = relative.as_os_str().as_encoded_bytes();
@@ -1030,7 +1178,10 @@ fn tree_digest(root: &Path) -> Result<String> {
             hasher.update(b"f");
             hasher.update(file_sha256(entry.path())?.0.as_bytes());
         } else {
-            bail!("{} is not a file, directory or link", entry.path().display());
+            bail!(
+                "{} is not a file, directory or link",
+                entry.path().display()
+            );
         }
         hasher.update([0]);
     }

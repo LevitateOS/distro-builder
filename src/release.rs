@@ -218,7 +218,11 @@ pub fn assemble(
                 fs::remove_dir_all(&tree)?;
             }
             fs::create_dir_all(&tree)?;
-            crate::pipeline::overlay::create_test_hooks(variant, &dir.join(build.overlay_dir), &tree)
+            crate::pipeline::overlay::create_test_hooks(
+                variant,
+                &dir.join(build.overlay_dir),
+                &tree,
+            )
         })()
         .context(what)?;
         Some(tree)
@@ -228,6 +232,18 @@ pub fn assemble(
 
     let what = step("building the live initramfs");
     let initramfs_live = dir.join(&names.initramfs_live);
+    // The system part carries the early-microcode archive beside its tree
+    // (the published tree no longer holds the blobs); variants without one
+    // build an image without microcode, as before.
+    let microcode_path = dir.join(crate::microcode::OUTPUT);
+    let microcode = if microcode_path.is_file() {
+        Some(
+            std::fs::read(&microcode_path)
+                .with_context(|| format!("reading {}", microcode_path.display()))?,
+        )
+    } else {
+        None
+    };
     recinit::build_tiny_initramfs(
         &recinit::TinyConfig {
             modules_dir: modules.clone(),
@@ -241,16 +257,22 @@ pub fn assemble(
             ),
             gzip_level: recinit::DEFAULT_GZIP_LEVEL,
             test_hooks,
+            microcode,
         },
         false,
     )
     .context(what)?;
+    if microcode_path.is_file() {
+        let what = step("checking the early CPU microcode");
+        crate::microcode::require_built(&initramfs_live).context(what)?;
+    }
     crate::parts::check_kernel(&system, kernel)?;
 
     // The release set is the system part's; verify it as linked here, with
     // the tree it was built from, and take the ISO's members from it.
     let what = step("verifying the installed-system release set");
-    let release_set = crate::release_manifest::verify(variant, &rootfs, dir).context(what.clone())?;
+    let release_set =
+        crate::release_manifest::verify(variant, &rootfs, dir).context(what.clone())?;
     {
         let manifest = release_set.manifest();
         ensure!(
@@ -306,12 +328,20 @@ pub fn assemble(
     config.systemd_boot = rootfs.join(SYSTEMD_BOOT_EFI);
     config.uki_stub = rootfs.join(UKI_STUB_EFI);
     if product == ProductId::Release {
-        shipped_loader_listed(&variant.repo_root, &identity.os_id, &identity.os_version, &config.systemd_boot)
-            .context(what.clone())?;
+        shipped_loader_listed(
+            &variant.repo_root,
+            &identity.os_id,
+            &identity.os_version,
+            &config.systemd_boot,
+        )
+        .context(what.clone())?;
     }
-    let iso = reciso::create_iso(&config, &|message| crate::tprintln!("  {message}")).context(what)?;
+    let iso =
+        reciso::create_iso(&config, &|message| crate::tprintln!("  {message}")).context(what)?;
     if product == ProductId::Release {
-        let size = fs::metadata(&iso).with_context(|| format!("reading {}", iso.display()))?.len();
+        let size = fs::metadata(&iso)
+            .with_context(|| format!("reading {}", iso.display()))?
+            .len();
         ensure!(
             size <= MAX_ISO_BYTES,
             "{} is {:.2} GiB, over the 2 GiB a release asset may have; the package cache belongs in the release's \
@@ -334,8 +364,14 @@ pub fn assemble(
     // unsigned release.json beside the ISO, for `cargo xtask release publish`.
     if product == ProductId::Release {
         let what = step("writing the update release beside the ISO");
-        crate::update_release::write(variant, &rootfs, &release_set.kernel(), &release_set.initramfs(), dir)
-            .context(what)?;
+        crate::update_release::write(
+            variant,
+            &rootfs,
+            &release_set.kernel(),
+            &release_set.initramfs(),
+            dir,
+        )
+        .context(what)?;
     }
     seq.finish();
 
@@ -384,10 +420,7 @@ pub(crate) fn add_modules(rootfs: &Path, modules: &Path, release: &str) -> Resul
             }
         }
         fs::create_dir_all(legacy.parent().context("module directory has no parent")?)?;
-        std::os::unix::fs::symlink(
-            Path::new("../../usr/lib/modules").join(release),
-            &legacy,
-        )?;
+        std::os::unix::fs::symlink(Path::new("../../usr/lib/modules").join(release), &legacy)?;
     }
     Ok(())
 }
@@ -416,7 +449,9 @@ pub fn busybox_build(
     log: Option<&Path>,
 ) -> Result<PathBuf> {
     let recipe = tree.join(BUSYBOX_RECIPE);
-    let recipes = recipe.parent().context("the busybox recipe path has no folder")?;
+    let recipes = recipe
+        .parent()
+        .context("the busybox recipe path has no folder")?;
     let mut applets: Vec<&str> = recinit::INSTALL_INIT_APPLETS
         .iter()
         .chain(recinit::LIVE_INIT_APPLETS)
@@ -489,11 +524,17 @@ fn shipped_loader_listed(repo: &Path, os_id: &str, os_version: &str, loader: &Pa
     let bytes = fs::read(loader).with_context(|| format!("reading {}", loader.display()))?;
     let sum = format!("{:x}", Sha256::digest(&bytes));
     let list_path = repo.join("tools/recboot/shipped-loaders");
-    let list = fs::read_to_string(&list_path).with_context(|| format!("reading {}", list_path.display()))?;
-    let listed = list.lines().map(str::trim).filter(|l| !l.starts_with('#')).any(|l| {
-        let mut words = l.split_whitespace();
-        words.next().is_some_and(|s| s.eq_ignore_ascii_case(&sum)) && words.next() == Some(os_id)
-    });
+    let list = fs::read_to_string(&list_path)
+        .with_context(|| format!("reading {}", list_path.display()))?;
+    let listed = list
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.starts_with('#'))
+        .any(|l| {
+            let mut words = l.split_whitespace();
+            words.next().is_some_and(|s| s.eq_ignore_ascii_case(&sum))
+                && words.next() == Some(os_id)
+        });
     if listed {
         return Ok(());
     }
@@ -503,7 +544,10 @@ fn shipped_loader_listed(repo: &Path, os_id: &str, os_version: &str, loader: &Pa
         .and_then(|rest| rest.split(" ####").next())
         .unwrap_or("unknown")
         .to_string();
-    let file = loader.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let file = loader
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let line = format!("{sum} {os_id} {os_version} {file} {version}");
     if std::env::var(UNLISTED_LOADER_ENV).is_ok_and(|v| v == "1") {
         crate::tprintln!(

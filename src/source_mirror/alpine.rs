@@ -21,7 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use super::tarball::{self, Body, Member};
-use super::{fetch, group, Ctx, Got, How, Want};
+use super::{fetch, group, sanitize_asset, Ctx, Got, How, Want};
 use crate::source_offer::{apk_info, lock_packages, lock_release, stored, APORTS, UNKNOWN};
 
 const APORTS_GIT: &str = "https://gitlab.alpinelinux.org/alpine/aports.git";
@@ -67,7 +67,7 @@ pub(super) fn want(release: &str, origin: Origin) -> Want {
         version: origin.version.clone(),
         licences: BTreeSet::new(),
         upstream: vec![origin.tree_url()],
-        asset: format!("alpine{release}--{}-{}-{}.src.tar", origin.origin, origin.version, &origin.commit[..origin.commit.len().min(12)]),
+        asset: sanitize_asset(&format!("alpine{release}--{}-{}-{}.src.tar", origin.origin, origin.version, &origin.commit[..origin.commit.len().min(12)])),
         packages: BTreeSet::new(),
         signature: None,
         how: How::Alpine(origin),

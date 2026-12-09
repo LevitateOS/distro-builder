@@ -16,7 +16,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::rc::Rc;
 
-use super::{fetch, group, Ctx, Got, How, Want};
+use super::{fetch, group, sanitize_asset, Ctx, Got, How, Want};
 use crate::source_offer::{koji_srpm, lock_packages, lock_release, rpm_header, split_srpm, stored, KOJI};
 
 /// One candidate URL of a source RPM.
@@ -200,7 +200,7 @@ impl Fedora {
             version: format!("{version}-{release}"),
             licences: BTreeSet::new(),
             upstream: vec![unsigned],
-            asset: format!("fedora{}--{file}", self.release),
+            asset: sanitize_asset(&format!("fedora{}--{file}", self.release)),
             packages: BTreeSet::new(),
             signature: None,
             how: How::Srpm(Srpm { file: file.to_string(), candidates, keyring: self.keyring.clone(), allow_unsigned: true }),
@@ -255,7 +255,7 @@ pub(super) fn wants(ctx: &mut Ctx, variant: &Variant) -> Result<Vec<Want>> {
 pub(super) fn add_binary(_ctx: &mut Ctx, variant: &Variant, wants: &mut Vec<Want>, name: &str, url: &str, path: &Path) -> Result<()> {
     let (srpm, licence) = source_of(Some(path), url);
     let file = srpm.with_context(|| format!("{} names no source RPM", path.display()))?;
-    let asset_end = format!("--{file}");
+    let asset_end = format!("--{}", sanitize_asset(&file));
     if let Some(want) = wants.iter_mut().find(|w| w.world == "fedora" && w.asset.ends_with(&asset_end)) {
         want.licences.extend(licence);
         want.packages.insert(name.to_string());

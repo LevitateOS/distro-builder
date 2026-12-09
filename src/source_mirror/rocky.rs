@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use super::fedora::{Candidate, Keyring, Srpm};
-use super::{fetch, group, Collection, Ctx, How, Want};
+use super::{fetch, group, sanitize_asset, Collection, Ctx, How, Want};
 use crate::source_offer::{rpm_header, rpm_tags, split_srpm};
 
 const BOOTSTRAP: &str = "tools/recipe/bootstrap";
@@ -265,7 +265,7 @@ pub(super) fn wants_of(tree: &Path, runtime: Runtime) -> Result<Vec<Want>> {
             version: format!("{version}-{release}"),
             licences: package.licences,
             upstream,
-            asset: format!("{label}--{file}"),
+            asset: sanitize_asset(&format!("{label}--{file}")),
             packages: package.packages,
             signature: None,
             how: How::Srpm(Srpm { file, candidates, keyring: keyring.clone(), allow_unsigned: false }),
@@ -279,7 +279,7 @@ pub(super) fn wants_of(tree: &Path, runtime: Runtime) -> Result<Vec<Want>> {
             version: rust.version.clone(),
             licences: BTreeSet::from(["MIT OR Apache-2.0".to_string()]),
             upstream: vec![rust.url.clone()],
-            asset: format!("rust--rustc-{}-src.tar.xz", rust.version),
+            asset: sanitize_asset(&format!("rust--rustc-{}-src.tar.xz", rust.version)),
             packages: rust.components,
             signature: None,
             how: How::Pinned { url: rust.url, sha256: rust.sha256 },
@@ -328,8 +328,8 @@ pub(crate) fn runtime_sources_txt(repo: &Path) -> Result<String> {
     let pinned = from_manifests(&ctx, repo, false)?;
     let listed: BTreeSet<String> = collection.entries.iter().map(|e| e.asset.clone()).collect();
     let label = format!("rocky{}", pinned.version);
-    let mut lacking: Vec<String> = pinned.srpms.keys().map(|file| format!("{label}--{file}")).filter(|a| !listed.contains(a)).collect();
-    lacking.extend(pinned.rust.iter().map(|r| format!("rust--rustc-{}-src.tar.xz", r.version)).filter(|a| !listed.contains(a)));
+    let mut lacking: Vec<String> = pinned.srpms.keys().map(|file| sanitize_asset(&format!("{label}--{file}"))).filter(|a| !listed.contains(a)).collect();
+    lacking.extend(pinned.rust.iter().map(|r| sanitize_asset(&format!("rust--rustc-{}-src.tar.xz", r.version))).filter(|a| !listed.contains(a)));
     ensure!(
         lacking.is_empty(),
         "the newest source collection ({}) predates the runtime image manifests: it lacks {}; collect again: \

@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use super::tarball::{self, Member};
-use super::{extension, fetch, group, Ctx, Got, How, Want};
+use super::{extension, fetch, group, sanitize_asset, Ctx, Got, How, Want};
 use crate::source_offer::{KERNEL_LICENSE, OWN};
 
 /// The kernel.org tarball the variant's kernel pin names.
@@ -29,7 +29,7 @@ pub(super) fn kernel(variant: &Variant) -> Result<Vec<Want>> {
         version: pin.version.clone(),
         licences: BTreeSet::from([KERNEL_LICENSE.to_string()]),
         upstream: vec![url.clone()],
-        asset: format!("kernel--linux-{}.{}", pin.version, extension(file)),
+        asset: sanitize_asset(&format!("kernel--linux-{}.{}", pin.version, extension(file))),
         packages: BTreeSet::from([format!("linux-{}", pin.release)]),
         signature: None,
         how: How::Pinned { url, sha256: pin.sha256 },
@@ -151,7 +151,7 @@ pub(super) fn recipe_sources(ctx: &mut Ctx, variant: &Variant) -> Result<Vec<Wan
                 version: entry_version,
                 licences,
                 upstream: vec![upstream],
-                asset,
+                asset: sanitize_asset(&asset),
                 packages: BTreeSet::from([if busybox { "initramfs busybox".to_string() } else { format!("recipe {recipe}") }]),
                 signature: None,
                 how,
@@ -505,7 +505,7 @@ pub(super) fn bun(ctx: &mut Ctx, repo: &Path) -> Result<Vec<Want>> {
         version,
         licences: BTreeSet::from([licence.to_string()]),
         upstream: vec![format!("git+{url}@{commit}")],
-        asset: format!("git--{name}-{}.tar", &commit[..12]),
+        asset: sanitize_asset(&format!("git--{name}-{}.tar", &commit[..12])),
         packages: packages.clone(),
         signature: None,
         how: How::Git { url: url.to_string(), commit: commit.to_string(), name: name.to_string() },
@@ -560,7 +560,7 @@ pub(super) fn bun(ctx: &mut Ctx, repo: &Path) -> Result<Vec<Want>> {
                     version: version.clone(),
                     licences: BTreeSet::new(),
                     upstream: vec![url.clone()],
-                    asset: format!("crate--{name}-{version}.crate"),
+                    asset: sanitize_asset(&format!("crate--{name}-{version}.crate")),
                     packages: packages.clone(),
                     signature: None,
                     how: How::Pinned { url, sha256: checksum },
@@ -585,7 +585,7 @@ pub(super) fn bun(ctx: &mut Ctx, repo: &Path) -> Result<Vec<Want>> {
                     version: version.clone(),
                     licences: BTreeSet::from(["Unicode-3.0".to_string()]),
                     upstream: vec![url.clone()],
-                    asset: format!("recipe--bun-icu4c-{version}.{}", extension(&file)),
+                    asset: sanitize_asset(&format!("recipe--bun-icu4c-{version}.{}", extension(&file))),
                     packages: packages.clone(),
                     signature: None,
                     how: How::Pinned { url, sha256 },
@@ -647,7 +647,7 @@ pub(super) fn build_tar(repo: &Path) -> Result<Want> {
         version: short.clone(),
         licences: BTreeSet::new(),
         upstream: vec![format!("https://github.com/LevitateOS/LevitateOS/tree/{superproject}")],
-        asset: format!("build--levitate-build-{short}.tar"),
+        asset: sanitize_asset(&format!("build--levitate-build-{short}.tar")),
         packages: BTreeSet::from(["build scripts".to_string()]),
         signature: None,
         how: How::Build(BuildTar { superproject, builder, recipes }),

@@ -599,6 +599,12 @@ fn assign_urls(entries: &mut [Entry], index: &Index, base: &str) {
     }
 }
 
+/// GitHub stores release assets with `^` and `~` replaced by `.`, and the
+/// planned mirror URL must name what the store holds; `+` is preserved.
+pub(super) fn sanitize_asset(name: &str) -> String {
+    name.chars().map(|c| if c == '^' || c == '~' { '.' } else { c }).collect()
+}
+
 /// The file extension of a download (`tar.xz`, `tar.gz`, `zip`, ...).
 fn extension(file: &str) -> String {
     for compound in ["tar.gz", "tar.bz2", "tar.xz", "tar.zst", "tar.lz", "tar.lzma", "tar.Z"] {

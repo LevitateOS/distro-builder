@@ -14,7 +14,7 @@ use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use super::{alpine, fedora, group, rocky, Collection, Ctx, How, Want};
+use super::{alpine, fedora, group, rocky, sanitize_asset, Collection, Ctx, How, Want};
 use crate::source_offer::{APORTS, UNKNOWN};
 
 /// The source of the busybox.net 1.35.0 binary the 1.0 initramfs carries.
@@ -91,7 +91,7 @@ fn busybox_want() -> Want {
         version: BUSYBOX_VERSION.into(),
         licences: BTreeSet::from(["GPL-2.0-only".to_string()]),
         upstream: vec![BUSYBOX_SOURCE.into()],
-        asset: format!("recipe--busybox-static-busybox-{BUSYBOX_VERSION}.tar.bz2"),
+        asset: sanitize_asset(&format!("recipe--busybox-static-busybox-{BUSYBOX_VERSION}.tar.bz2")),
         packages: BTreeSet::from(["initramfs busybox".to_string()]),
         signature: None,
         how: How::Pinned { url: BUSYBOX_SOURCE.into(), sha256: BUSYBOX_SHA256.into() },
@@ -108,7 +108,7 @@ fn row_want(variant: &distro_contract::Variant, row: &Row, world: &World) -> Res
         version: row.version.clone(),
         licences: row.licences.clone(),
         upstream: vec![row.url.clone()],
-        asset,
+        asset: sanitize_asset(&asset),
         packages: row.packages.clone(),
         signature: None,
         how,

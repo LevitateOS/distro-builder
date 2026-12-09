@@ -54,8 +54,24 @@ fn package_effects(root) {
     system::put(root, "etc/pam.d/postlogin", "#%PAM-1.0\nsession     optional     pam_keyinit.so force revoke\n", 0o644);
     progress(0, 0, "package effects: CA trust (update-ca-trust)");
     ca_trust(root);
+    progress(0, 0, "package effects: locale archive (glibc-all-langpacks)");
+    locale_archive(root);
     progress(0, 0, "package effects: audit rules (augenrules)");
     audit_rules(root);
+}
+
+// glibc-all-langpacks ships its locales as one archive file plus a hard link
+// to the same data (locale-archive.real), which only glibc's own
+// build-locale-archive reads, from the package's scriptlet; scriptlets never
+// run in this builder (see above). Without this the archive's bytes land in
+// two inodes (composed tree, EROFS, recab copy) once the link is split. The
+// step then checks the archive itself is there, a regular file.
+fn locale_archive(root) {
+    let real = join_path(root, "usr/lib/locale/locale-archive.real");
+    if exists(real) { rm(real); }
+    if !is_file(join_path(root, "usr/lib/locale/locale-archive")) {
+        throw "the locked glibc-all-langpacks lacks /usr/lib/locale/locale-archive";
+    }
 }
 
 // What audit's scriptlet does on a new install and what the

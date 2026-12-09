@@ -207,6 +207,14 @@ pub(crate) fn system(variant: &Variant, kernel: &Path) -> Result<Part> {
                     .with_context(|| format!("writing {}", crate::microcode::OUTPUT))?;
             }
 
+            // A signed copy of systemd-boot beside the unsigned one (design
+            // 12, phase 2): the loader refresh installs it once the ESP holds
+            // the signed chain. Only with a signing key configured (the owner
+            // creates it); without one the rootfs holds the unsigned loader
+            // alone, as today.
+            let what = step("signing systemd-boot");
+            sign_systemd_boot(&rootfs).context(what)?;
+
             let what = step("writing the rootfs image");
             levitate_recipe::target::finalize(&rootfs)
                 .context("finalizing intended release metadata")
@@ -258,6 +266,38 @@ pub(crate) fn system(variant: &Variant, kernel: &Path) -> Result<Part> {
             Ok(())
         },
     )
+}
+
+/// Signs the rootfs's systemd-boot EFI binaries with the configured Secure
+/// Boot key, each beside the unsigned one (`systemd-bootx64.efi.signed`).
+/// With no key configured nothing is signed and the tree is unchanged.
+fn sign_systemd_boot(rootfs: &Path) -> Result<()> {
+    let Some(sign) = crate::release::secure_boot_sign()? else {
+        return Ok(());
+    };
+    let dir = rootfs.join("usr/lib/systemd/boot/efi");
+    let mut signed = 0;
+    let mut entries: Vec<PathBuf> = fs::read_dir(&dir)
+        .with_context(|| format!("listing {}", dir.display()))?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| {
+            path.file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with("systemd-boot") && name.to_string_lossy().ends_with(".efi"))
+        })
+        .collect();
+    entries.sort();
+    for loader in entries {
+        let signed_path = loader.with_extension("efi.signed");
+        crate::tprintln!("[release] signing {}", loader.display());
+        recuki::sign_efi(&loader, &signed_path, &sign)?;
+        signed += 1;
+    }
+    ensure!(
+        signed > 0,
+        "a Secure Boot signing key is configured but {} holds no systemd-boot*.efi to sign",
+        dir.display()
+    );
+    Ok(())
 }
 
 /// `product`'s overlay part, built on `system` (the system part).
@@ -386,9 +426,20 @@ fn system_inputs(variant: &Variant, kernel: &Path) -> Result<Inputs> {
     let minimal_layout = std::env::var_os("RECIPE_MINIMAL_IMAGE_LAYOUT")
         .map(PathBuf::from)
         .unwrap_or_else(|| repo.join(DEFAULT_MINIMAL_IMAGE_LAYOUT));
+    inputs.insert("ginux-minimal-image-layout".into(), layout_digest(&minimal_layout)?);
+    // The Secure Boot signing key: a signed rootfs differs from an unsigned
+    // one, and a new key signs everything again.
     inputs.insert(
-        "ginux-minimal-image-layout".into(),
-        layout_digest(&minimal_layout)?,
+        "secure-boot".into(),
+        match crate::release::secure_boot_sign().context("reading the Secure Boot signing key")? {
+            None => "unsigned".into(),
+            Some(sign) => format!(
+                "{}:{}",
+                file_sha256(&sign.private_key)?.0,
+                file_sha256(&sign.certificate)?.0
+            ),
+        },
+    );
     );
     // The kernel the system's modules come from.
     let release = crate::release::kernel_release(kernel)?;

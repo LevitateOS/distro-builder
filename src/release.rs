@@ -327,6 +327,10 @@ pub fn assemble(
     ];
     config.systemd_boot = rootfs.join(SYSTEMD_BOOT_EFI);
     config.uki_stub = rootfs.join(UKI_STUB_EFI);
+    config.secure_boot = secure_boot_sign().context(what.clone())?;
+    if config.secure_boot.is_some() {
+        crate::tprintln!("[release] signing the ISO's UKIs with the {SECURE_BOOT_CERT_ENV} key");
+    }
     if product == ProductId::Release {
         shipped_loader_listed(
             &variant.repo_root,
@@ -513,6 +517,46 @@ fn print_summary(dir: &Path) -> Result<()> {
 /// The variable that lets a release go out with a loader `shipped-loaders`
 /// does not list.
 const UNLISTED_LOADER_ENV: &str = "LEVITATE_ALLOW_UNLISTED_LOADER";
+
+/// The variables that hand `release build` the Secure Boot signing key (design
+/// 12, phase 2). The owner creates the key and keeps it; the build only reads
+/// it by path, and no key is ever stored or generated here. Both or neither:
+/// when both are unset the release is unsigned, exactly as today.
+pub const SECURE_BOOT_KEY_ENV: &str = "LEVITATE_SECURE_BOOT_KEY";
+pub const SECURE_BOOT_CERT_ENV: &str = "LEVITATE_SECURE_BOOT_CERT";
+
+/// The Secure Boot signing key for this build, or `None` when neither
+/// variable is set (unsigned, as today). One variable without the other, or a
+/// path that is not a file, refuses the build.
+pub(crate) fn secure_boot_sign() -> Result<Option<recuki::SecureBootSign>> {
+    let key = std::env::var_os(SECURE_BOOT_KEY_ENV).map(PathBuf::from);
+    let cert = std::env::var_os(SECURE_BOOT_CERT_ENV).map(PathBuf::from);
+    match (key, cert) {
+        (None, None) => Ok(None),
+        (Some(key), Some(cert)) => {
+            for (what, path) in [("key", &key), ("certificate", &cert)] {
+                if !path.is_file() {
+                    bail!(
+                        "{what} {p} does not exist",
+                        what = match what {
+                            "key" => SECURE_BOOT_KEY_ENV,
+                            _ => SECURE_BOOT_CERT_ENV,
+                        },
+                        p = path.display()
+                    );
+                }
+            }
+            Ok(Some(recuki::SecureBootSign {
+                private_key: key,
+                certificate: cert,
+            }))
+        }
+        _ => bail!(
+            "{SECURE_BOOT_KEY_ENV} and {SECURE_BOOT_CERT_ENV} go together: \
+set both to sign the release's UKIs and systemd-boot, or neither to build unsigned"
+        ),
+    }
+}
 
 /// A release's systemd-boot must be in `tools/recboot/shipped-loaders` for
 /// its OS: recboot counts only listed loaders (and its own copies) as this

@@ -62,7 +62,10 @@ impl BootRole {
 /// room for its early records (auditd ships on both). No display mode: the
 /// kernel uses each connector's preferred mode, and fbcon picks the 16x32
 /// font on a large panel (`CONFIG_FONT_TER16x32`). A user who wants a fixed
-/// mode adds `video=...` in the boot menu's editor.
+/// mode adds `video=...` in the live boot menu's editor (the live menu
+/// allows editing; the installed loader does not). A display that stays
+/// black wants the safe-graphics entries: the live menu's companion entry,
+/// and each installed root's own safe-graphics entry.
 fn shared_tokens() -> [String; 4] {
     [
         format!("console={}", recinit::live::SERIAL_CONSOLE),

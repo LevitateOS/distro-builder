@@ -8,7 +8,7 @@
 use anyhow::{Context, Result};
 use distro_contract::Variant;
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Seek};
 use std::path::Path;
 
 /// The system part output beside the tree that carries the archive the live
@@ -66,6 +66,8 @@ pub(crate) fn require_built(path: &Path) -> Result<()> {
     if &magic != b"070701" {
         anyhow::bail!("{} has no early-microcode archive in front of its gzip stream", path.display());
     }
+    file.rewind()
+        .with_context(|| format!("reading {}", path.display()))?;
     let vendors = recinit::microcode::parse_prefix(&mut file)
         .with_context(|| format!("checking the microcode archive in {}", path.display()))?;
     recinit::microcode::require_vendors(&vendors, &path.display().to_string())?;

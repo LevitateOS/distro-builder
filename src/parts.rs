@@ -1184,7 +1184,6 @@ fn checked_relative(path: &str) -> Result<&Path> {
     Ok(relative)
 }
 
-/// The SHA-256 of the file at `path` and its length.
 /// An image layout's input value: the SHA-256 of its tar, or of the layout
 /// directory's files (`tree_digest`), or `absent: PATH`.
 fn layout_digest(layout: &Path) -> Result<String> {
@@ -1215,6 +1214,7 @@ fn layout_digest(layout: &Path) -> Result<String> {
     })
 }
 
+/// The SHA-256 of the file at `path` and its length.
 pub(crate) fn file_sha256(path: &Path) -> Result<(String, u64)> {
     let mut file = fs::File::open(path).with_context(|| format!("opening {}", path.display()))?;
     let mut hasher = Sha256::new();

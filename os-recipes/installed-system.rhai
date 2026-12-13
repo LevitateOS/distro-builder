@@ -511,16 +511,17 @@ fn branding(root) {
 // links, and systemd never activates the device unit that var.mount and
 // run-recab-other.mount wait for. One synthetic `change` event per dm device
 // after the coldplug fixes the database; fstab names /dev/mapper paths, so
-// mounts work either way. On a plain disk there is no dm device and both run
-// nothing.
+// mounts work either way. The guard is a /sys/block/dm-* entry: the kernel has
+// device-mapper built in, so /dev/mapper/control exists on every disk. On a
+// plain disk there is no dm device and trigger and settle both run nothing.
 fn dm_change(root, init) {
     check_init(init);
     if init == "systemd" {
-        let dropin = "[Service]\nExecStartPost=-/bin/sh -c 'test -e /dev/mapper/control && udevadm trigger --action=change --subsystem-match=block --sysname-match=\"dm-*\"; udevadm settle'\n";
+        let dropin = "[Service]\nExecStartPost=-/bin/sh -c 'ls -d /sys/block/dm-* >/dev/null 2>&1 && udevadm trigger --action=change --subsystem-match=block --sysname-match=\"dm-*\" && udevadm settle'\n";
         put(root, "usr/lib/systemd/system/systemd-udev-trigger.service.d/50-dm-change.conf", dropin, 0o644);
         return;
     }
-    let service = "#!/sbin/openrc-run\ndescription=\"Tell udev about device-mapper devices opened before it ran\"\n\ndepend() {\n    need udev\n    after udev-trigger\n    before localmount\n}\n\nstart() {\n    [ -e /dev/mapper/control ] || return 0\n    udevadm trigger --action=change --subsystem-match=block --sysname-match='dm-*'\n    udevadm settle\n}\n";
+    let service = "#!/sbin/openrc-run\ndescription=\"Tell udev about device-mapper devices opened before it ran\"\n\ndepend() {\n    need udev\n    after udev-trigger\n    before localmount\n}\n\nstart() {\n    ls -d /sys/block/dm-* >/dev/null 2>&1 || return 0\n    udevadm trigger --action=change --subsystem-match=block --sysname-match='dm-*'\n    udevadm settle\n}\n";
     put(root, "etc/init.d/dm-change", service, 0o755);
     enable(root, init, "dm-change");
 }

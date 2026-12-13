@@ -294,43 +294,30 @@ pub fn kconfig_text(variant: &Variant) -> Result<String> {
             .with_context(|| format!("reading {}", path.display()))?;
         // A symbol set twice in one fragment is a mistake, not an override:
         // fail here instead of letting the last line silently win below.
+        // `# CONFIG_X is not set` beside `CONFIG_X=y` counts as set twice.
         // (The variant's kconfig overriding a shared value stays allowed.)
-        let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
-        for line in text.lines() {
-            let trimmed = line.trim();
-            let name = trimmed
-                .strip_prefix("CONFIG_")
-                .and_then(|rest| rest.split('=').next().or_else(|| rest.split_whitespace().next()))
-                .map(str::trim);
-            if let Some(name) = name {
-                if !seen.insert(name.to_owned()) {
-                    bail!(
-                        "{} sets CONFIG_{name} twice; keep one line per symbol in a fragment",
-                        path.display()
-                    );
-                }
+        let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
+        for name in text.lines().filter_map(kconfig_symbol) {
+            if !seen.insert(name) {
+                bail!(
+                    "{} sets CONFIG_{name} twice; keep one line per symbol in a fragment",
+                    path.display()
+                );
             }
         }
         lines.extend(text.lines().map(str::to_owned));
     }
-    // The index of each symbol's last CONFIG_ line.
-    let mut last: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    // The index of each symbol's last CONFIG_ line. `# ... is not set` lines
+    // stay out of the merge, so the text (and the kernel's key) is unchanged.
+    let mut last: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
     for (index, line) in lines.iter().enumerate() {
-        let trimmed = line.trim();
-        let name = trimmed
-            .strip_prefix("CONFIG_")
-            .and_then(|rest| rest.split('=').next().or_else(|| rest.split_whitespace().next()));
-        if let Some(name) = name {
-            last.insert(name.to_owned(), index);
+        if let Some(name) = kconfig_symbol(line).filter(|_| line.trim_start().starts_with("CONFIG_")) {
+            last.insert(name, index);
         }
     }
     let mut text = String::new();
     for (index, line) in lines.iter().enumerate() {
-        let trimmed = line.trim();
-        let name = trimmed
-            .strip_prefix("CONFIG_")
-            .and_then(|rest| rest.split('=').next().or_else(|| rest.split_whitespace().next()));
-        if let Some(name) = name {
+        if let Some(name) = kconfig_symbol(line).filter(|_| line.trim_start().starts_with("CONFIG_")) {
             if last.get(name) != Some(&index) {
                 continue;
             }
@@ -339,6 +326,17 @@ pub fn kconfig_text(variant: &Variant) -> Result<String> {
         text.push('\n');
     }
     Ok(text)
+}
+
+/// The symbol a kconfig line sets: `CONFIG_X=value` or `# CONFIG_X is not set`.
+fn kconfig_symbol(line: &str) -> Option<&str> {
+    let line = line.trim();
+    if let Some(rest) = line.strip_prefix("CONFIG_") {
+        return rest.split('=').next().map(str::trim);
+    }
+    line.strip_prefix("# CONFIG_")?
+        .strip_suffix(" is not set")
+        .map(str::trim)
 }
 
 /// Every `CONFIG_X=value` line of `kconfig` (the variant's kernel

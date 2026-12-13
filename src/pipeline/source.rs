@@ -23,8 +23,8 @@ use crate::recipe::Invocation;
 /// The system's `/etc/os-release`: its identity and distro profile, from the
 /// contract. The system recipe writes it (`installed-system.rhai`). `LOGO`
 /// names the icon the base installs the variant's mark as
-/// (`distributor-logo-<os_id>`); `HOME_URL`, `BUG_REPORT_URL` and `SUPPORT_URL`
-/// are there when the OS sets them.
+/// (`distributor-logo-<os_id>`); `HOME_URL`, `BUG_REPORT_URL`, `SUPPORT_URL`
+/// and `SUPPORT_END` are there when the OS sets them.
 pub(crate) fn os_release(contract: &ConformanceContract) -> String {
     let identity = &contract.identity;
     let quoted = |value: &str| {
@@ -44,6 +44,7 @@ pub(crate) fn os_release(contract: &ConformanceContract) -> String {
         url("HOME_URL", &identity.home_url),
         url("BUG_REPORT_URL", &identity.bug_report_url),
         url("SUPPORT_URL", &identity.support_url),
+        url("SUPPORT_END", &identity.support_end),
     ]
     .concat();
     format!(

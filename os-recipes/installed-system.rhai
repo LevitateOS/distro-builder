@@ -423,6 +423,21 @@ fn ca_anchors(root, init) {
         "/usr/lib/systemd/system/ca-trust-anchors.service");
 }
 
+// Time sync does not poll Fedora's NTP pool: chrony's shipped configuration
+// names it, which would tell Fedora's pool operators every installed
+// system's address and clock. Our own pool name asks the upstream pool
+// instead. systemd only: the RPM chrony ships this configuration.
+fn chrony_pools(root, init) {
+    check_init(init);
+    if init != "systemd" { return; }
+    let path = join_path(root, "etc/chrony.conf");
+    if !is_file(path) { return; }
+    let text = read_file(path);
+    if text.contains("fedora.pool.ntp.org") {
+        put(root, "etc/chrony.conf", text.replace("fedora.pool.ntp.org", "pool.ntp.org"), 0o644);
+    }
+}
+
 // Compressed RAM swap (systemd only): zram-generator makes a zstd zram
 // device from this configuration, sized at the smaller of RAM and 8 GiB and
 // used before any disk swap (priority 100). The generator runs at every
@@ -544,6 +559,7 @@ fn apply(root, init) {
     no_hibernation(root, init);
     guest_agent(root, init);
     ca_anchors(root, init);
+    chrony_pools(root, init);
     zram_swap(root, init);
     trim_timer(root, init);
     dm_change(root, init);

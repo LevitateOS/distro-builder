@@ -292,6 +292,24 @@ pub fn kconfig_text(variant: &Variant) -> Result<String> {
     ] {
         let text = std::fs::read_to_string(&path)
             .with_context(|| format!("reading {}", path.display()))?;
+        // A symbol set twice in one fragment is a mistake, not an override:
+        // fail here instead of letting the last line silently win below.
+        // (The variant's kconfig overriding a shared value stays allowed.)
+        let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for line in text.lines() {
+            let trimmed = line.trim();
+            let name = trimmed
+                .strip_prefix("CONFIG_")
+                .and_then(|rest| rest.split('=').next().or_else(|| rest.split_whitespace().next()));
+            if let Some(name) = name {
+                if !seen.insert(name.to_owned()) {
+                    bail!(
+                        "{} sets CONFIG_{name} twice; keep one line per symbol in a fragment",
+                        path.display()
+                    );
+                }
+            }
+        }
         lines.extend(text.lines().map(str::to_owned));
     }
     // The index of each symbol's last CONFIG_ line.

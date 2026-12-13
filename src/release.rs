@@ -265,6 +265,15 @@ pub fn assemble(
     if microcode_path.is_file() {
         let what = step("checking the early CPU microcode");
         crate::microcode::require_built(&initramfs_live).context(what)?;
+    } else if variant.id == "levitate" {
+        // LevitateOS's system part always carries the archive (its `take`
+        // bails without both vendors' packages); a missing file here would
+        // silently ship a live ISO with no early microcode.
+        bail!(
+            "the {} system part has no {} beside its tree, so the live initramfs would carry no early CPU microcode",
+            variant.id,
+            microcode_path.display()
+        );
     }
     crate::parts::check_kernel(&system, kernel)?;
 

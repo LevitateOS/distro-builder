@@ -58,6 +58,23 @@ fn env_prefix() {
             env += "LIBRARY_PATH='" + lib_search_path + "' ";
             env += "LD_LIBRARY_PATH='" + lib_search_path + "' ";
         }
+
+        // The tools tree's perl carries the distribution's absolute @INC
+        // (/usr/local/lib64/perl5/...), which does not follow it into the
+        // tree: core modules (strict.pm, needed by lib/build_OID_registry)
+        // are in the tree's own perl5 directories, so name them. Without
+        // this every perl script in the build fails to find its modules.
+        let perl_paths = "";
+        for dir in ["share/perl5", "lib64/perl5", "share/perl5/5.40", "lib64/perl5/5.40"] {
+            let perl_dir = join_path(tools_usr, dir);
+            if is_dir(perl_dir) {
+                if perl_paths != "" { perl_paths += ":"; }
+                perl_paths += perl_dir;
+            }
+        }
+        if perl_paths != "" {
+            env += "PERL5LIB='" + perl_paths + "' ";
+        }
     }
 
     env

@@ -54,14 +54,16 @@
 
 use anyhow::{bail, ensure, Context, Result};
 use distro_contract::Variant;
+// Where every image keeps its release's group recipes (relative to its root),
+// and the folder Recipe 1.0 reads them from, which stays empty: that Recipe
+// then updates the base alone, and the new one the groups.
+use levitate_recipe::sources::{RELEASE_RECIPES, RELEASE_RECIPES_1_0};
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-/// Where every image keeps its release's group recipes (relative to its root).
-pub(crate) const RELEASE_RECIPES: &str = "usr/lib/recipe/release-recipes";
 /// The unsigned update manifest beside the ISO.
 pub(crate) const MANIFEST: &str = "release.json";
 const BASE_ARCHIVE: &str = "base.tar.zst";
@@ -287,16 +289,21 @@ pub(crate) fn recipe_files(variant: &Variant, name: &str) -> Result<Vec<PathBuf>
 }
 
 /// Puts the release's group recipes into the system tree `rootfs` at
-/// [`RELEASE_RECIPES`] (directory 0755, files 0644, owned by root), before
-/// `record-base`, so they are files of the entry `base`.
+/// [`RELEASE_RECIPES`] (directory 0755, files 0644, owned by root), and the
+/// empty [`RELEASE_RECIPES_1_0`], before `record-base`, so they are paths of
+/// the entry `base`.
 pub(crate) fn add_release_recipes(variant: &Variant, rootfs: &Path) -> Result<()> {
     let names = group_recipes(variant)?;
     let dest = rootfs.join(RELEASE_RECIPES);
-    if fs::symlink_metadata(&dest).is_ok() {
-        fs::remove_dir_all(&dest).with_context(|| format!("removing {}", dest.display()))?;
+    for folder in [&dest, &rootfs.join(RELEASE_RECIPES_1_0)] {
+        if fs::symlink_metadata(folder).is_ok() {
+            fs::remove_dir_all(folder)
+                .with_context(|| format!("removing {}", folder.display()))?;
+        }
+        fs::create_dir_all(folder).with_context(|| format!("creating {}", folder.display()))?;
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o755))?;
+        chown_root(folder)?;
     }
-    fs::create_dir_all(&dest).with_context(|| format!("creating {}", dest.display()))?;
-    fs::set_permissions(&dest, fs::Permissions::from_mode(0o755))?;
     let mut copied = std::collections::BTreeSet::new();
     for name in &names {
         for source in recipe_files(variant, name)? {
@@ -315,7 +322,6 @@ pub(crate) fn add_release_recipes(variant: &Variant, rootfs: &Path) -> Result<()
             chown_root(&file)?;
         }
     }
-    chown_root(&dest)?;
     crate::tprintln!(
         "[release] {} group recipes of {} in /{RELEASE_RECIPES}",
         names.len(),
@@ -391,7 +397,7 @@ pub(crate) fn write(variant: &Variant, rootfs: &Path, kernel: &Path, initramfs: 
         id.release_serial
     );
 
-    crate::tprintln!("[release] writing {BASE_ARCHIVE} (the base tree, zstd -7)");
+    crate::tprintln!("[release] writing {BASE_ARCHIVE} (the base tree, zstd -19)");
     compress_into(&dir.join(BASE_ARCHIVE), |out| {
         levitate_recipe::target::write_tar(rootfs, out).context("writing the base tree as tar")
     })?;
@@ -520,13 +526,13 @@ pub(crate) fn append_file<W: Write>(tar: &mut tar::Builder<W>, name: &str, file:
         .with_context(|| format!("archiving {}", file.display()))
 }
 
-/// Streams what `write` produces through `zstd -T0 -7` into `path` (written
+/// Streams what `write` produces through `zstd -T0 -19` into `path` (written
 /// as `<path>.part`, renamed when complete).
 pub(crate) fn compress_into(path: &Path, write: impl FnOnce(&mut dyn Write) -> Result<()>) -> Result<()> {
     let partial = PathBuf::from(format!("{}.part", path.display()));
     let output = fs::File::create(&partial).with_context(|| format!("creating {}", partial.display()))?;
     let mut zstd = Command::new("zstd")
-        .args(["-q", "-T0", "-7", "--no-progress", "-c"])
+        .args(["-q", "-T0", "-19", "--no-progress", "-c"])
         .stdin(Stdio::piped())
         .stdout(output)
         .spawn()

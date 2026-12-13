@@ -460,7 +460,10 @@ variant's `[identity]` names the release: `os_version` (`1.0`, ...),
 Every image is updatable (`src/update_release.rs`): the system tree carries
 the release's group recipes (every `recipes/*.rhai` of `ABOUT.kind` `system`
 or `library` that names the OS in `ABOUT.systems`) at
-`/usr/lib/recipe/release-recipes/`, and its last change is Recipe's
+`/usr/lib/recipe/system-recipes/` and an empty
+`/usr/lib/recipe/release-recipes/` (where the Recipe of release 1.0 looks for
+them; without any it updates the base alone, see docs/release-engineering.md,
+section 6), and its last change is Recipe's
 `record-base` (the receipt entry `base` and `/usr/lib/levitate/release.json`
 with the release's `schema`, `os`, `version`, `serial`, `date` and `notes`;
 it cannot carry the digests of archives made from the tree it is in).

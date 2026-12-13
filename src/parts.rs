@@ -1189,14 +1189,16 @@ fn checked_relative(path: &str) -> Result<&Path> {
 /// directory's files (`tree_digest`), or `absent: PATH`.
 fn layout_digest(layout: &Path) -> Result<String> {
     Ok(if layout.is_file() {
-        let meta = fs::symlink_metadata(layout)?;
+        let meta = fs::metadata(layout)?;
         let key = format!(
-            "file:{}:{}:{}:{}:{}",
+            "file:{}:{}:{}:{}:{}:{}:{}",
             meta.dev(),
             meta.ino(),
             meta.len(),
             meta.mtime(),
-            meta.mtime_nsec()
+            meta.mtime_nsec(),
+            meta.ctime(),
+            meta.ctime_nsec()
         );
         match memo_get(&key) {
             Some(digest) => digest,
@@ -1258,10 +1260,12 @@ fn file_sha256s_parallel(files: &[PathBuf]) -> Result<Vec<String>> {
 }
 
 /// Digests computed this process, keyed by file identity (dev, ino, length,
-/// mtime-ns): the input fingerprint is taken before and after a part
-/// builds, and an unchanged file rehashing to the same digest is the
-/// common case. Any edit changes the length or the mtime, misses here,
-/// and rehashes — which is the mid-build edit the after-check catches.
+/// mtime-ns, ctime-ns): the input fingerprint is taken before and after a
+/// part builds, and an unchanged file rehashing to the same digest is the
+/// common case. The change time is in the key because image trees carry set
+/// modification times, which an edit can restore; nothing can restore the
+/// change time. Any edit misses here and rehashes, which is the mid-build
+/// edit the after-check catches.
 static DIGEST_MEMO: std::sync::OnceLock<std::sync::Mutex<HashMap<String, String>>> =
     std::sync::OnceLock::new();
 
@@ -1284,8 +1288,8 @@ fn memo_put(key: String, value: &str) {
 fn tree_digest(root: &Path) -> Result<String> {
     ensure!(root.is_dir(), "{} is not a directory", root.display());
     // Memo key from metadata alone (no content reads): every entry's
-    // identity, length and mtimes. A hit means this exact tree was hashed
-    // this process; any edit moves an mtime or a length and misses.
+    // identity, length and times. A hit means this exact tree was hashed
+    // this process; any edit moves a change time and misses.
     let memo_key = {
         let mut key_hasher = Sha256::new();
         key_hasher.update(root.to_string_lossy().as_bytes());
@@ -1304,6 +1308,8 @@ fn tree_digest(root: &Path) -> Result<String> {
                 meta.len(),
                 meta.mtime().cast_unsigned(),
                 meta.mtime_nsec().cast_unsigned(),
+                meta.ctime().cast_unsigned(),
+                meta.ctime_nsec().cast_unsigned(),
                 u64::from(meta.permissions().mode()),
             ] {
                 key_hasher.update(value.to_le_bytes());

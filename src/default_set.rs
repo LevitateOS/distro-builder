@@ -313,7 +313,7 @@ pub(crate) fn write_medium(variant: &Variant, overlay: &Path, parts_dir: &Path) 
 fn write_part(distro: &str, cache: &Path, parts_dir: &Path, category: &str, files: &BTreeSet<String>) -> Result<()> {
     let name = part_name(category);
     let path = parts_dir.join(format!("{name}.tar.zst"));
-    crate::tprintln!("[release] writing {name}.tar.zst ({} package files, zstd -7)", files.len());
+    crate::tprintln!("[release] writing {name}.tar.zst ({} package files, zstd -19)", files.len());
     crate::update_release::compress_into(&path, |out| {
         let mut tar = tar::Builder::new(out);
         let mut header = tar::Header::new_gnu();

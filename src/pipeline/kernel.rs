@@ -300,7 +300,8 @@ pub fn kconfig_text(variant: &Variant) -> Result<String> {
             let trimmed = line.trim();
             let name = trimmed
                 .strip_prefix("CONFIG_")
-                .and_then(|rest| rest.split('=').next().or_else(|| rest.split_whitespace().next()));
+                .and_then(|rest| rest.split('=').next().or_else(|| rest.split_whitespace().next()))
+                .map(str::trim);
             if let Some(name) = name {
                 if !seen.insert(name.to_owned()) {
                     bail!(

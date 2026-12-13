@@ -516,7 +516,7 @@ fn branding(root) {
 fn dm_change(root, init) {
     check_init(init);
     if init == "systemd" {
-        let dropin = "[Service]\nExecStartPost=-/bin/sh -c 'test -e /dev/mapper/control && udevadm trigger --action=change --subsystem-match=block --sysname-match=dm-* && udevadm settle'\n";
+        let dropin = "[Service]\nExecStartPost=-/bin/sh -c 'test -e /dev/mapper/control && udevadm trigger --action=change --subsystem-match=block --sysname-match=\"dm-*\"; udevadm settle'\n";
         put(root, "usr/lib/systemd/system/systemd-udev-trigger.service.d/50-dm-change.conf", dropin, 0o644);
         return;
     }

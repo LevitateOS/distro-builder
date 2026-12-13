@@ -12,8 +12,8 @@ fn pins() {
     #{
         levitate: #{
             line: "latest",
-            version: "7.3.4",
-            sha256: "b11b6df8295e8e991ff040b71aaa4994a8b55caa23b6b092907f195b5840fd1f",
+            version: "7.3.8",
+            sha256: "92e118f37ec9971bb20f91144cc5907fac4af7899f60109681ce2462e0e22eec",
         },
         acorn: #{
             line: "lts",

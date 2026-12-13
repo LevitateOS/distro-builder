@@ -311,10 +311,10 @@ pub fn kconfig_text(variant: &Variant) -> Result<String> {
         let name = trimmed
             .strip_prefix("CONFIG_")
             .and_then(|rest| rest.split('=').next().or_else(|| rest.split_whitespace().next()));
-        if let Some(name) = name
-            && last.get(name) != Some(&index)
-        {
-            continue;
+        if let Some(name) = name {
+            if last.get(name) != Some(&index) {
+                continue;
+            }
         }
         text.push_str(line);
         text.push('\n');

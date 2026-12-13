@@ -592,6 +592,11 @@ impl<'a> Invocation<'a> {
         self.flag("--define", format!("{key}={value}"))
     }
 
+    /// The parallelism Recipe shows the recipe as `JOBS` (its default is 1).
+    pub fn jobs(self, jobs: usize) -> Self {
+        self.flag("-j", jobs.to_string())
+    }
+
 
     /// A read-only file or tree the recipe reads as input `name`.
     pub fn input(self, name: &str, path: &Path) -> Self {

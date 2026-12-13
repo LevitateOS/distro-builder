@@ -57,22 +57,6 @@ fn build(src, out) {
         let path = join_path(source_path, fixture);
         if exists(path) { rm(path); }
     }
-    // Objtool's in-place rewrite (elf_write) fails under Ginux mediation
-    // on the two giant composite objects (i915.o, amdgpu.o: "elf_update
-    // failed: cannot write data to file"), stopping every source build at
-    // drivers/gpu, while every smaller object is rewritten fine. Their
-    // parts already went through objtool individually, and the sections
-    // objtool adds on a composite are merged from its parts by ld -r, so
-    // skip objtool on just those two files. Remove this when Ginux
-    // mediates large in-place rewrites.
-    for pair in [
-        ["drivers/gpu/drm/i915/Makefile", "i915"],
-        ["drivers/gpu/drm/amd/amdgpu/Makefile", "amdgpu"],
-    ] {
-        let makefile = join_path(source_path, pair[0]);
-        if !is_file(makefile) { throw "the kernel source has no " + pair[0]; }
-        write_file(makefile, read_file(makefile) + "\nOBJECT_FILES_NON_STANDARD_" + pair[1] + ".o := y\n");
-    }
     // The tarball is not needed once it is unpacked.
     if INPUTS.kernel_archive == () { rm(tarball); }
     log("Kernel source ready at " + source_path);

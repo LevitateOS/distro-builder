@@ -154,6 +154,9 @@ fn run(repo: &Path, command: Command) -> Result<()> {
         Command::ProductErofs { prepared } => {
             artifacts::build_prepared_product_erofs_cmd(&prepared)
         }
+        Command::ContainerPack { prepared } => {
+            artifacts::pack_container_cmd(repo, &prepared)
+        }
         Command::PrepareToolSource { package, output } => {
             distro_builder::recipe::tools::prepare_tool_source_into(repo, &package, &output)?;
             println!("{}", output.display());

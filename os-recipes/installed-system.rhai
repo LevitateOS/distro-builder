@@ -97,15 +97,21 @@ fn capability_services(init) {
     if init == "systemd" { ["chronyd", "auditd"] } else { ["chronyd", "auditd", "dbus", "crond"] }
 }
 
-// The boot target: systemd's graphical.target, whatever software the system
-// gets (without a display manager it is multi-user.target with nothing more;
-// a desktop group recipe adds its display manager's display-manager.service
-// alias, which graphical.target wants). Busybox init's inittab (written by
-// `consoles`) names OpenRC's runlevels itself.
+// The boot target: a desktop variant gets systemd's graphical.target
+// (a desktop group recipe adds its display manager's display-manager.service
+// alias, which graphical.target wants); a headless variant
+// (`REC_DESKTOP=none`, EmberOS) gets multi-user.target, so no display
+// manager is ever wanted. Busybox init's inittab (written by `consoles`)
+// names OpenRC's runlevels itself.
 fn boot_target(root, init) {
     check_init(init);
     if init == "systemd" {
-        link(root, "etc/systemd/system/default.target", "/usr/lib/systemd/system/graphical.target");
+        let target = if os_release_field("REC_DESKTOP") == "none" {
+            "/usr/lib/systemd/system/multi-user.target"
+        } else {
+            "/usr/lib/systemd/system/graphical.target"
+        };
+        link(root, "etc/systemd/system/default.target", target);
     }
 }
 
@@ -465,17 +471,22 @@ fn branding(root) {
     ];
     // Plasma reads an image's size from its file name, and shows the
     // images_dark one under a dark colour scheme, the images one under a
-    // light one.
+    // light one. Headless variants omit wallpapers.
+    let has_wallpapers = INPUTS["wallpaper_light"] != () && INPUTS["wallpaper_dark"] != ();
     let wallpapers = "usr/share/wallpapers/" + pretty_name();
-    files.push([wallpapers + "/contents/images/3840x2160.jpg", "wallpaper_light"]);
-    files.push([wallpapers + "/contents/images_dark/3840x2160.jpg", "wallpaper_dark"]);
+    if has_wallpapers {
+        files.push([wallpapers + "/contents/images/3840x2160.jpg", "wallpaper_light"]);
+        files.push([wallpapers + "/contents/images_dark/3840x2160.jpg", "wallpaper_dark"]);
+    }
     for file in files {
         mkdir(dirname(join_path(root, file[0])));
         copy_file(INPUTS[file[1]], join_path(root, file[0]));
         target_mode(root, file[0], 0o644);
     }
-    put(root, wallpapers + "/metadata.json",
-        "{\"KPlugin\": {\"Id\": \"" + pretty_name() + "\", \"Name\": \"" + pretty_name() + "\"}}\n", 0o644);
+    if has_wallpapers {
+        put(root, wallpapers + "/metadata.json",
+            "{\"KPlugin\": {\"Id\": \"" + pretty_name() + "\", \"Name\": \"" + pretty_name() + "\"}}\n", 0o644);
+    }
 }
 
 // The boot services own the hardware's early devices. A device-mapper device

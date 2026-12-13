@@ -52,6 +52,9 @@ pub(crate) fn prepare_product_cmd(
     output_dir: &Path,
 ) -> Result<()> {
     let bundle = distro_contract::load(repo_root, distro_id)?;
+    if product == ProductId::Container && distro_id != "acorn" {
+        anyhow::bail!("the container product is AcornOS-only; '{distro_id}' has no container image");
+    }
     // The system part carries the kernel's modules and binding.
     let kernel = distro_contract::runs::kernel_dir(&bundle.repo_root, distro_id);
     distro_builder::kernel::check_kernel_installed(&bundle, &kernel).with_context(|| {
@@ -63,6 +66,35 @@ pub(crate) fn prepare_product_cmd(
     println!("product '{product}' inputs prepared for {distro_id}:");
     println!("  rootfs source: {}", prepared.rootfs_source(output_dir).display());
     println!("  overlay:       {}", prepared.overlay(output_dir).display());
+    Ok(())
+}
+
+pub(crate) fn pack_container_cmd(repo_root: &Path, prepared_dir: &Path) -> Result<()> {
+    let manifest = PreparedProduct::read(prepared_dir)?;
+    if manifest.product != ProductId::Container.name() {
+        anyhow::bail!(
+            "'{}' is a prepared {} product, not container; prepare it with `product prepare container <distro>`",
+            prepared_dir.display(),
+            manifest.product
+        );
+    }
+    if manifest.distro_id != "acorn" {
+        anyhow::bail!(
+            "the container product is AcornOS-only; '{}' is prepared for '{}'",
+            prepared_dir.display(),
+            manifest.distro_id
+        );
+    }
+    let bundle = distro_contract::load(repo_root, &manifest.distro_id)?;
+    let rootfs = manifest.rootfs_source(prepared_dir);
+    let packed = distro_builder::container::pack_oci(&bundle, &rootfs, prepared_dir)
+        .with_context(|| format!("packing the container image from {}", rootfs.display()))?;
+
+    println!("container image packed for {}:", manifest.distro_id);
+    println!("  layout dir: {}", prepared_dir.join("container-layout").display());
+    println!("  layout tar: {}", packed.tar.display());
+    println!("  manifest digest: sha256:{}", packed.digest);
+    println!("  layer bytes: {}", packed.layer_bytes);
     Ok(())
 }
 
@@ -84,12 +116,13 @@ pub(crate) fn preseed_rootfs_source_cmd(
     // a root of the variant's own packages: its downloads go with the desktop
     // lock's.
     if flavour == Flavour::Desktop {
-        let recipe_script = distro_builder::apps_build_preseed_recipe(&bundle);
-        let paths = preseed_apps_build(&bundle.repo_root, distro_id, &recipe_script, refresh)
-            .with_context(|| format!("preseeding what compiling the desktop apps needs for '{distro_id}'"))?;
-        println!("apps-build preseed ready for {distro_id}:");
-        for (name, path) in paths {
-            println!("  {name}: {}", path.display());
+        if let Some(recipe_script) = distro_builder::apps_build_preseed_recipe(&bundle) {
+            let paths = preseed_apps_build(&bundle.repo_root, distro_id, &recipe_script, refresh)
+                .with_context(|| format!("preseeding what compiling the desktop apps needs for '{distro_id}'"))?;
+            println!("apps-build preseed ready for {distro_id}:");
+            for (name, path) in paths {
+                println!("  {name}: {}", path.display());
+            }
         }
     }
     Ok(())

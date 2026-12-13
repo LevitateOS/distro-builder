@@ -108,6 +108,11 @@ pub enum Command {
     ProductErofs {
         prepared: PathBuf,
     },
+    /// Pack a prepared `container` product's filtered tree as an OCI image
+    /// layout tar (no ISO, no EROFS).
+    ContainerPack {
+        prepared: PathBuf,
+    },
     /// Write a tool package's offline source tree to `output`.
     PrepareToolSource {
         package: String,
@@ -139,6 +144,7 @@ pub fn usage() -> String {
          sources backfill <distro> --serial <n> --list <SOURCES.txt> --base <base.tar.zst> --tree <checkout> --output <dir>  collect the sources an older release's six-column SOURCES.txt names (and its runtime images' from its base part), reading its variant and runtime pins from <checkout>, a checkout of that release's commit with its submodules; write sources.json and SOURCES-MIRROR.txt to <dir>\n  \
          product prepare <product> <distro> <dir>           prepare a product's rootfs and overlay ({products})\n  \
          transform build product-erofs <prepared_dir>       write a prepared product's EROFS images\n  \
+         container pack <prepared_dir>                      pack a prepared container product's tree as an OCI layout tar\n  \
          artifact prepare-tool-source <package> <dir>       write a tool's offline source tree\n  \
          artifact preseed-rootfs-source <distro> [--desktop] [--refresh]  acquire a distro's base (or desktop) lock\n  \
          prebuilt key <tools|tui|desktop-apps|display-server|login-screen> <name> [--distro <id>]    print the key of a prebuilt (a tool package; install-tui, which needs --distro; or desktop-apps/display-server/login-screen <distro>)\n  \
@@ -254,6 +260,9 @@ impl Command {
             } => push(&[&"product", &"prepare", &product.name(), distro, output]),
             Self::ProductErofs { prepared } => {
                 push(&[&"transform", &"build", &"product-erofs", prepared])
+            }
+            Self::ContainerPack { prepared } => {
+                push(&[&"container", &"pack", prepared])
             }
             Self::PrepareToolSource { package, output } => {
                 push(&[&"artifact", &"prepare-tool-source", package, output])
@@ -386,6 +395,9 @@ pub fn parse(args: &[String]) -> Result<(PathBuf, Command), Usage> {
             output: output.into(),
         },
         ["transform", "build", "product-erofs", prepared] => Command::ProductErofs {
+            prepared: prepared.into(),
+        },
+        ["container", "pack", prepared] => Command::ContainerPack {
             prepared: prepared.into(),
         },
         ["artifact", "prepare-tool-source", package, output] => Command::PrepareToolSource {

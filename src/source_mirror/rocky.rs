@@ -364,5 +364,6 @@ pub(crate) fn runtime_sources_txt(repo: &Path) -> Result<String> {
         intro,
         &collection,
         distro_contract::profile::PackageBackend::Rpm,
+        distro_contract::PackageUpstream::Rocky,
     ))
 }

@@ -57,12 +57,20 @@ pub(crate) fn lock_release(variant: &Variant) -> Result<String> {
         .with_context(|| format!("{} has no release()", base.display()))
 }
 
-/// The packages' own world, as the lock names it: "Fedora 45" or "Alpine 3.24".
+/// The packages' own world, as the lock names it: "Fedora 45 RPM",
+/// "Rocky Linux 10.2 RPM", or "Alpine 3.24 APK".
 fn package_world(variant: &Variant) -> Result<String> {
     let release = lock_release(variant)?;
-    Ok(match variant.contract.profile.packages {
-        PackageBackend::Rpm => format!("Fedora {release} RPM"),
-        PackageBackend::Apk => format!("Alpine {release} APK"),
+    let upstream = variant
+        .contract
+        .sources
+        .rootfs_source
+        .base
+        .upstream(variant.contract.profile.packages);
+    Ok(match upstream {
+        distro_contract::PackageUpstream::Fedora => format!("Fedora {release} RPM"),
+        distro_contract::PackageUpstream::Rocky => format!("Rocky Linux {release} RPM"),
+        distro_contract::PackageUpstream::Alpine => format!("Alpine {release} APK"),
     })
 }
 
@@ -70,6 +78,7 @@ fn package_world(variant: &Variant) -> Result<String> {
 fn licenses_url(variant: &Variant) -> &'static str {
     match variant.contract.identity.os_id.as_str() {
         "acornos" => "https://levitateos.org/acorn/licenses",
+        "emberos" => "https://levitateos.org/ember/licenses",
         _ => "https://levitateos.org/licenses",
     }
 }
@@ -156,7 +165,13 @@ pub(crate) fn write(variant: &Variant, dir: &Path) -> Result<()> {
         identity.os_name,
         package_world(variant)?
     );
-    let text = render(&title, &intro, &collection, variant.contract.profile.packages);
+    let upstream = variant
+        .contract
+        .sources
+        .rootfs_source
+        .base
+        .upstream(variant.contract.profile.packages);
+    let text = render(&title, &intro, &collection, variant.contract.profile.packages, upstream);
     let list = dir.join(FILE);
     distro_contract::runs::write_atomic(&list, text.as_bytes()).with_context(|| format!("writing {}", list.display()))?;
     crate::tprintln!("[release] wrote {FILE} ({} bytes) and {}", text.len(), crate::source_mirror::SOURCES_JSON);
@@ -164,7 +179,7 @@ pub(crate) fn write(variant: &Variant, dir: &Path) -> Result<()> {
 }
 
 /// The note under a group's title.
-fn group_note(title: &str, backend: PackageBackend) -> &'static str {
+fn group_note(title: &str, backend: PackageBackend, upstream: distro_contract::PackageUpstream) -> &'static str {
     match title {
         group::KERNEL => {
             "The kernel, built by this project from the pinned kernel.org tarball \
@@ -207,6 +222,13 @@ fn group_note(title: &str, backend: PackageBackend) -> &'static str {
              pinned in product-ci.json, and the Rust source of the toolchain they carry, checked against its \
              published SHA-256."
         }
+        group::FEDORA if backend == PackageBackend::Rpm && upstream == distro_contract::PackageUpstream::Rocky => {
+            "One entry for each source RPM of the base lock and the desktop lock \
+             (distro/builder/os-recipes/sources), named by the SOURCERPM tag of the locked binary RPMs' own \
+             headers, with the licence their LICENSE tag states. Each was fetched from Rocky Linux's vault \
+             (the BaseOS, AppStream or CRB source tree), its name, version and release checked, and its \
+             signature checked against the Rocky Linux release key the lock generator trusts."
+        }
         group::FEDORA if backend == PackageBackend::Rpm => {
             "One entry for each source RPM of the base lock and the desktop lock \
              (distro/builder/os-recipes/sources), named by the SOURCERPM tag of the locked binary RPMs' own \
@@ -231,7 +253,13 @@ fn group_note(title: &str, backend: PackageBackend) -> &'static str {
 /// seven tab-separated columns: name, version, licence, upstream URL,
 /// SHA-256 of the mirrored file, mirror URL (a split file: its part URLs,
 /// comma-joined) and the binary packages built from it (comma-joined).
-pub(crate) fn render(title: &str, intro: &str, collection: &Collection, backend: PackageBackend) -> String {
+pub(crate) fn render(
+    title: &str,
+    intro: &str,
+    collection: &Collection,
+    backend: PackageBackend,
+    upstream: distro_contract::PackageUpstream,
+) -> String {
     let mut text = format!("{title}\n\n{OFFER}\n\nSource store: {STORE_URL}\n");
     if !collection.superproject.is_empty() {
         text.push_str(&format!(
@@ -268,7 +296,7 @@ pub(crate) fn render(title: &str, intro: &str, collection: &Collection, backend:
     }
     for (_, (title, mut entries)) in groups {
         entries.sort_by(|a, b| (&a.name, &a.version, &a.asset).cmp(&(&b.name, &b.version, &b.asset)));
-        text.push_str(&format!("\n[{title}] {} entries\n# {}\n", entries.len(), group_note(title, backend)));
+        text.push_str(&format!("\n[{title}] {} entries\n# {}\n", entries.len(), group_note(title, backend, upstream)));
         for entry in entries {
             let licences = if entry.licences.is_empty() { UNKNOWN.to_string() } else { entry.licences.join("; ") };
             text.push_str(&format!(

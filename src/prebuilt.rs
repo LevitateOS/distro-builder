@@ -802,12 +802,14 @@ pub fn list(repo: &Path) -> Result<Vec<Part>> {
         .collect();
     let mut libcs = BTreeSet::new();
     for id in distro_contract::distro_ids(repo) {
-        parts.push(Part { family: Family::DesktopApps, name: id.clone(), distro: None });
         let variant = distro_contract::load(repo, &id)?;
-        if variant.contract.desktop.display_server_recipe_script.is_some() {
-            parts.push(Part { family: Family::DisplayServer, name: id.clone(), distro: None });
+        if variant.contract.profile.has_desktop() {
+            parts.push(Part { family: Family::DesktopApps, name: id.clone(), distro: None });
+            if variant.contract.desktop.display_server_recipe_script.is_some() {
+                parts.push(Part { family: Family::DisplayServer, name: id.clone(), distro: None });
+            }
+            parts.push(Part { family: Family::LoginScreen, name: id.clone(), distro: None });
         }
-        parts.push(Part { family: Family::LoginScreen, name: id.clone(), distro: None });
         if !libcs.insert(variant.contract.profile.libc.bun_target()) {
             continue;
         }
@@ -1346,8 +1348,10 @@ fn build_root_fields(repo: &Path, variant: &distro_contract::Variant) -> Result<
         Ok(found)
     };
     let base_preseed_recipe = preseed_recipe(variant, distro_contract::profile::Flavour::Base);
-    let build_preseed_recipe = apps_build_preseed_recipe(variant);
-    let root_recipe = apps_build_root_recipe(variant);
+    let build_preseed_recipe = apps_build_preseed_recipe(variant)
+        .with_context(|| format!("{} has no desktop apps-build preseed (headless variant)", variant.id))?;
+    let root_recipe = apps_build_root_recipe(variant)
+        .with_context(|| format!("{} has no desktop apps-build root (headless variant)", variant.id))?;
     let unpack_recipe = repo.join(crate::compose::RPM_UNPACK_RECIPE);
     let base_preseed = closure(&base_preseed_recipe)?;
     let build_preseed = closure(&build_preseed_recipe)?;

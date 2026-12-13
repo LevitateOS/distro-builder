@@ -28,6 +28,12 @@ const ASSETS = #{
         repo: "LevitateOS/AcornOS",
         sha256: "4b82b0040de13ebafae779e9b0b909eb5b170b62f0ab5505a235e244ba2afb95",
     },
+    ember: #{
+        repo: "LevitateOS/EmberOS",
+        // Not published yet: `cargo xtask kernel publish ember --upload`
+        // rewrites this digest. Until then, build the kernel from source.
+        sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+    },
 };
 
 // The asset of `target` for the pinned release: repo, sha256, name and URL.

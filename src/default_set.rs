@@ -102,24 +102,41 @@ fn is_digest(token: &str) -> bool {
     token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// The `[LIBC FORMAT]` sections of a pins file (specification 2.7) apply to
-/// `libc` when `LIBC` is that C library or `any`.
-fn pins_file_of(text: &str, libc: &str) -> Vec<(String, String)> {
-    let mut pins = Vec::new();
-    let mut applies = false;
+/// The `[OS_ID LIBC FORMAT]` or `[LIBC FORMAT]` section of a pins file
+/// (specification 2.7) that applies to `(os_id, libc)`: prefers an OS-specific
+/// section `[os_id libc ...]`, else the shared `[libc ...]`, else `[any ...]`.
+fn pins_file_of(text: &str, libc: &str, os_id: &str) -> Vec<(String, String)> {
+    let mut os_pins = Vec::new();
+    let mut libc_pins = Vec::new();
+    let mut any_pins = Vec::new();
+    enum Bucket {
+        None,
+        Os,
+        Libc,
+        Any,
+    }
+    let mut bucket = Bucket::None;
     for line in text.lines() {
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') || line.starts_with("version ") {
             continue;
         }
         if let Some(section) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
-            let section_libc = section.split_whitespace().next().unwrap_or("");
-            applies = section_libc == libc || section_libc == "any";
+            let parts: Vec<&str> = section.split_whitespace().collect();
+            bucket = match parts.as_slice() {
+                [sec_os, sec_libc, _] if *sec_os == os_id && *sec_libc == libc => Bucket::Os,
+                [sec_libc, _] if *sec_libc == libc => Bucket::Libc,
+                [sec_libc, _] if *sec_libc == "any" => Bucket::Any,
+                _ => Bucket::None,
+            };
             continue;
         }
-        if !applies {
-            continue;
-        }
+        let target = match bucket {
+            Bucket::None => continue,
+            Bucket::Os => &mut os_pins,
+            Bucket::Libc => &mut libc_pins,
+            Bucket::Any => &mut any_pins,
+        };
         // NAME SHA256 BYTES VAR URL LICENCE
         let mut fields = line.split(' ');
         let (Some(_), Some(sha), Some(_), Some(_), Some(url)) =
@@ -128,10 +145,16 @@ fn pins_file_of(text: &str, libc: &str) -> Vec<(String, String)> {
             continue;
         };
         if is_digest(sha) {
-            pins.push((sha.to_ascii_lowercase(), url.to_string()));
+            target.push((sha.to_ascii_lowercase(), url.to_string()));
         }
     }
-    pins
+    if !os_pins.is_empty() {
+        os_pins
+    } else if !libc_pins.is_empty() {
+        libc_pins
+    } else {
+        any_pins
+    }
 }
 
 /// `key: "value"` as the text of a recipe's declaration holds it.
@@ -225,7 +248,7 @@ pub(crate) fn write_medium(variant: &Variant, overlay: &Path, parts_dir: &Path) 
         if pins_path.is_file() {
             let text = fs::read_to_string(&pins_path)
                 .with_context(|| format!("reading {}", pins_path.display()))?;
-            let found = pins_file_of(&text, libc);
+            let found = pins_file_of(&text, libc, &variant.contract.identity.os_id);
             own.extend(found.iter().map(|(sha, _)| sha.clone()));
             pins.extend(found);
             fs::write(recipes.join(format!("{name}.pins")), &text)

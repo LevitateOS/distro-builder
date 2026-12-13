@@ -34,7 +34,7 @@ rootfs recipes, both apps-build roots, the live overlay, the release medium,
 and `root-effects`. What they start is a Recipe helper, a program of a root they
 are given (through that root's loader), a downloaded static or glibc program
 (`apk.static`, Bun) or those tools. The others stay in the compiler image for a
-program only it has: `fedora-rpm-package-effects` (python3), `linux-deps`
+program only it has: `fedora-rpm-package-effects` and `rocky-rpm-package-effects` (python3), `linux-deps`
 (rpm2cpio, cpio), `linux-compile`, `linux` and `busybox-static` (make, gcc), `tool-crate` and `install-tools` (cargo,
 gcc); `desktop-apps`, `xlibre` and `reclogin` run in the apps-build root.
 A program added to a minimal recipe must be in that image's `keep` list, with the
@@ -93,8 +93,9 @@ A system tree is made in steps the builder caches separately
 (`../README.md`, "The system tree"): `fedora-rpm-unpack.rhai` unpacks each
 locked RPM into the builder's unpack store, the builder composes them on the
 host, AcornOS's `alpine-apk-base-tree.rhai` installs its base lock with apk,
-`*-package-effects.rhai` (over `package-effects.rhai`) applies what the
-packages' scripts would have done, and the variant's rootfs recipe (over
+`*-package-effects.rhai` (over `package-effects.rhai`; the Fedora and Rocky
+RPM backends share their effects in `rpm-effects.rhai` and differ only in the
+lock they verify) applies what the packages' scripts would have done, and the variant's rootfs recipe (over
 `rootfs-producer.rhai`) applies `installed-system.rhai`. Trees cross from one
 step to the next as one archive (`target_pack_tree`, `target_unpack_tree`).
 `system-files.rhai` holds the file helpers the effects step shares with

@@ -209,7 +209,10 @@ pub(crate) const APPS_BUILD_ROOT_FORMAT: u32 = 2;
 /// (`recipe::root_layout`).
 fn build_root(variant: &Variant) -> Result<(String, PathBuf)> {
     let repo = &variant.repo_root;
-    let recipe = apps_build_root_recipe(variant);
+    let recipe = apps_build_root_recipe(variant)
+        .with_context(|| format!("{} has no desktop apps-build root (headless variant)", variant.id))?;
+    let apps_build_preseed = apps_build_preseed_recipe(variant)
+        .with_context(|| format!("{} has no desktop apps-build preseed (headless variant)", variant.id))?;
     let work = repo.join(".artifacts/work/apps-build-root").join(&variant.id);
     fs::create_dir_all(&work).with_context(|| format!("creating '{}'", work.display()))?;
 
@@ -223,14 +226,14 @@ fn build_root(variant: &Variant) -> Result<(String, PathBuf)> {
     // an older run never stands in for them (an unchanged preseed is reused).
     let base = rootfs_source::preseed_rootfs_source(repo, &variant.id, &preseed_recipe(variant, Flavour::Base), Flavour::Base, false)
         .with_context(|| format!("acquiring the base package lock for '{}'", variant.id))?;
-    let apps_build = rootfs_source::preseed_apps_build(repo, &variant.id, &apps_build_preseed_recipe(variant), false)
+    let apps_build = rootfs_source::preseed_apps_build(repo, &variant.id, &apps_build_preseed, false)
         .with_context(|| format!("acquiring the apps-build package lock for '{}'", variant.id))?;
     // On an RPM variant the root is composed from the unpack store: the base
     // packages are unpacked once for every tree that has them.
     let mut _view = None;
     if variant.contract.profile.packages == distro_profile::PackageBackend::Rpm {
         let mut rows = rootfs_source::lock_rows(&preseed_recipe(variant, Flavour::Base))?;
-        rows.extend(rootfs_source::lock_rows(&apps_build_preseed_recipe(variant))?);
+        rows.extend(rootfs_source::lock_rows(&apps_build_preseed)?);
         rows.retain(crate::compose::apps_build_wanted);
         let dirs: Vec<PathBuf> = base.values().chain(apps_build.values()).cloned().collect();
         let packages = crate::compose::package_files(repo, &rows, &dirs)?;

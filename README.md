@@ -292,7 +292,8 @@ sections 1 and 2; `src/compose.rs`), each a timeline step:
    `.artifacts/work/apk-base-tree/<distro>`, reused by Recipe's own state):
    apk's database is one run's, so APKs are not composed.
 3. **Package effects** (`<backend>-package-effects.rhai` over
-   `package-effects.rhai`): copies the composed tree (AcornOS: the base tree),
+   `package-effects.rhai`; the Fedora and Rocky Linux RPM backends share
+   `rpm-effects.rhai` and differ only in their lock): copies the composed tree (AcornOS: the base tree),
    applies
    what the packages' scripts would have done (on Fedora that includes the CA
    trust bundles `update-ca-trust` writes, which the builder generates), completes

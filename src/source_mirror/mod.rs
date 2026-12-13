@@ -675,7 +675,9 @@ fn cross_check_pins(ctx: &mut Ctx, variant: &Variant, wants: &mut Vec<Want>) -> 
             continue;
         }
         let pins = levitate_recipe::pins::Pins::read(&pins_file)?;
-        let Some(section) = pins.section(libc) else { continue };
+        let Some(section) = pins.section_for(libc, Some(&variant.contract.identity.os_id)) else {
+            continue;
+        };
         for pin in &section.packages {
             if locked.contains(&pin.sha256) {
                 continue;

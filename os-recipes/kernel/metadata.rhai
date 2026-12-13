@@ -20,6 +20,11 @@ fn pins() {
             version: "6.18.63",
             sha256: "81764a545072d160748beff4d9de2e7d95aa9f16e8261110288f067a2cc61d71",
         },
+        ember: #{
+            line: "lts",
+            version: "6.18.63",
+            sha256: "81764a545072d160748beff4d9de2e7d95aa9f16e8261110288f067a2cc61d71",
+        },
     }
 }
 

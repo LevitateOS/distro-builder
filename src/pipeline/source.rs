@@ -83,13 +83,23 @@ pub fn preseed_recipe(variant: &Variant, flavour: Flavour) -> PathBuf {
 
 /// The preseed recipe that downloads the apps-build lock (what compiling the
 /// desktop apps needs beyond the base), and the recipe that makes the root
-/// they are compiled in.
-pub fn apps_build_preseed_recipe(variant: &Variant) -> PathBuf {
-    resolve_repo_path(&variant.repo_root, &variant.contract.desktop.apps_build_preseed_recipe_script)
+/// they are compiled in. `None` for headless variants (`profile.desktop = "none"`).
+pub fn apps_build_preseed_recipe(variant: &Variant) -> Option<PathBuf> {
+    variant
+        .contract
+        .desktop
+        .apps_build_preseed_recipe_script
+        .as_deref()
+        .map(|path| resolve_repo_path(&variant.repo_root, path))
 }
 
-pub fn apps_build_root_recipe(variant: &Variant) -> PathBuf {
-    resolve_repo_path(&variant.repo_root, &variant.contract.desktop.apps_build_root_recipe_script)
+pub fn apps_build_root_recipe(variant: &Variant) -> Option<PathBuf> {
+    variant
+        .contract
+        .desktop
+        .apps_build_root_recipe_script
+        .as_deref()
+        .map(|path| resolve_repo_path(&variant.repo_root, path))
 }
 
 /// Acquires the base lock the system build reads, before it reads its
@@ -104,9 +114,12 @@ pub fn acquire_locks(variant: &Variant) -> Result<()> {
     Ok(())
 }
 
-/// The package-effects step's recipe for each package backend: the composed
-/// packages with what their scripts would have done.
-const RPM_EFFECTS_RECIPE: &str = "distro/builder/os-recipes/fedora-rpm-package-effects.rhai";
+/// The package-effects step's recipe for each package backend and RPM
+/// upstream: the composed packages with what their scripts would have done.
+/// The Fedora and Rocky recipes share their effects (`rpm-effects.rhai`)
+/// and differ only in the lock they verify against.
+const FEDORA_RPM_EFFECTS_RECIPE: &str = "distro/builder/os-recipes/fedora-rpm-package-effects.rhai";
+const ROCKY_RPM_EFFECTS_RECIPE: &str = "distro/builder/os-recipes/rocky-rpm-package-effects.rhai";
 const APK_EFFECTS_RECIPE: &str = "distro/builder/os-recipes/alpine-apk-package-effects.rhai";
 
 /// The root effects recipe the base ships at `usr/lib/recipe/effects.rhai`:
@@ -142,7 +155,18 @@ pub fn materialize_rootfs_source(variant: &Variant) -> Result<PathBuf> {
         .with_context(|| format!("creating {}", rendered.display()))?;
     let base_preseed = preseed_recipe(variant, Flavour::Base);
     let effects_recipe = repo.join(match variant.contract.profile.packages {
-        PackageBackend::Rpm => RPM_EFFECTS_RECIPE,
+        PackageBackend::Rpm => {
+            match variant
+                .contract
+                .sources
+                .rootfs_source
+                .base
+                .upstream(PackageBackend::Rpm)
+            {
+                distro_contract::PackageUpstream::Rocky => ROCKY_RPM_EFFECTS_RECIPE,
+                _ => FEDORA_RPM_EFFECTS_RECIPE,
+            }
+        }
         PackageBackend::Apk => APK_EFFECTS_RECIPE,
     });
     // The licence files (AcornOS: harvested from the source bundles; the
@@ -220,7 +244,7 @@ pub fn materialize_rootfs_source(variant: &Variant) -> Result<PathBuf> {
         fs::write(&path, text).with_context(|| format!("writing {}", path.display()))?;
         add_input(&mut inputs, name, path)?;
     }
-    for (name, file) in distro_contract::BRANDING {
+    for (name, file) in distro_contract::branding_files(variant.contract.profile.has_desktop()) {
         add_input(&mut inputs, name, variant.path(file))?;
     }
     add_input(&mut inputs, "licence_files", licences.dir.clone())?;
@@ -306,7 +330,7 @@ fn configured_fields(
     }
     // The `licence_files` input: its file list and bytes.
     fields.push(("licence-files".into(), licence_files.to_string()));
-    for (name, file) in distro_contract::BRANDING {
+    for (name, file) in distro_contract::branding_files(variant.contract.profile.has_desktop()) {
         fields.push((format!("branding-{name}"), crate::prebuilt::file_digest(&variant.path(file))?));
     }
     fields.push(("behaviour".into(), crate::prebuilt::behaviour()));

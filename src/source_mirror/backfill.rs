@@ -354,7 +354,13 @@ pub fn backfill_cmd(repo: &Path, distro: &str, serial: u64, list: &Path, base: &
          release's own tools/recipe/bootstrap, since the image does not record them.",
         identity.os_name
     );
-    let mirror = crate::source_offer::render(&title, &intro, &collection, variant.contract.profile.packages);
+    let upstream = variant
+        .contract
+        .sources
+        .rootfs_source
+        .base
+        .upstream(variant.contract.profile.packages);
+    let mirror = crate::source_offer::render(&title, &intro, &collection, variant.contract.profile.packages, upstream);
     let path = output.join(MIRROR_LIST);
     distro_contract::runs::write_atomic(&path, mirror.as_bytes()).with_context(|| format!("writing {}", path.display()))?;
     crate::tprintln!(

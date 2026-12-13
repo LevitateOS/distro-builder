@@ -153,8 +153,10 @@ fn signed_key_id(urls: &[&str]) -> Option<String> {
     counts.into_iter().max_by_key(|(_, n)| *n).map(|(id, _)| id.to_string())
 }
 
-/// What the Fedora world needs once: the release, the keyring and Koji's key id.
+/// What an RPM upstream world needs once: its upstream (`fedora` or `rocky`),
+/// the release, the keyring, and (for Fedora) Koji's key id.
 pub(super) struct Fedora {
+    upstream: distro_contract::PackageUpstream,
     release: String,
     keyring: Rc<Keyring>,
     key_id: Option<String>,
@@ -165,20 +167,64 @@ impl Fedora {
         Self::for_release(variant, &lock_release(variant)?)
     }
 
-    /// For Fedora `release` (an older release's list names its own).
+    /// For RPM release `release` (an older release's list names its own).
     pub fn for_release(variant: &Variant, release: &str) -> Result<Self> {
         let release = release.to_string();
+        let upstream = variant
+            .contract
+            .sources
+            .rootfs_source
+            .base
+            .upstream(variant.contract.profile.packages);
+        let label = match upstream {
+            distro_contract::PackageUpstream::Rocky => "rocky",
+            _ => "fedora",
+        };
         let key = variant.dir.join(&variant.contract.sources.rootfs_source.base.signing_key);
-        let keyring = Rc::new(Keyring::new(&key, "fedora")?);
-        let rows = lock_packages(variant)?;
-        let key_id = signed_key_id(&rows.iter().map(|row| row.url.as_str()).collect::<Vec<_>>());
-        Ok(Self { release, keyring, key_id })
+        let keyring = Rc::new(Keyring::new(&key, label)?);
+        let key_id = if upstream == distro_contract::PackageUpstream::Fedora {
+            let rows = lock_packages(variant)?;
+            signed_key_id(&rows.iter().map(|row| row.url.as_str()).collect::<Vec<_>>())
+        } else {
+            None
+        };
+        Ok(Self { upstream, release, keyring, key_id })
     }
 
     /// The want of source RPM `file` (`name-version-release.src.rpm`).
     pub fn want(&self, file: &str) -> Option<Want> {
         let (name, version, release) = split_srpm(file)?;
         let letter = name.chars().next()?.to_ascii_lowercase();
+        if self.upstream == distro_contract::PackageUpstream::Rocky {
+            let candidates: Vec<Candidate> = ["BaseOS", "AppStream", "CRB"]
+                .iter()
+                .map(|repository| Candidate {
+                    url: format!(
+                        "https://dl.rockylinux.org/vault/rocky/{}/{repository}/source/tree/Packages/{letter}/{file}",
+                        self.release
+                    ),
+                    signed: true,
+                })
+                .collect();
+            let upstream = vec![candidates[0].url.clone()];
+            return Some(Want {
+                group: group::FEDORA,
+                world: "rocky",
+                name,
+                version: format!("{version}-{release}"),
+                licences: BTreeSet::new(),
+                upstream,
+                asset: sanitize_asset(&format!("rocky{}--{file}", self.release)),
+                packages: BTreeSet::new(),
+                signature: None,
+                how: How::Srpm(Srpm {
+                    file: file.to_string(),
+                    candidates,
+                    keyring: self.keyring.clone(),
+                    allow_unsigned: false,
+                }),
+            });
+        }
         let unsigned = format!("{KOJI}/{name}/{version}/{release}/src/{file}");
         let mut candidates = Vec::new();
         if let Some(id) = &self.key_id {

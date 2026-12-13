@@ -106,6 +106,13 @@ pub fn prepare_product(
     let rootfs = create_empty_overlay_dir(dir, ROOTFS_SOURCE_DIR)?;
     levitate_recipe::target::merge_tree(&system.tree(), &rootfs)
         .with_context(|| format!("copying the system part's tree into {}", rootfs.display()))?;
+    // The container reuses the shared system part, then strips what a
+    // container must not carry (no A/B, no boot, no kernel, no recab), so the
+    // part cache stays shared with the ISO products.
+    if product == ProductId::Container {
+        crate::container::filter_tree(&rootfs)
+            .with_context(|| format!("filtering the container tree in {}", rootfs.display()))?;
+    }
     let overlay_tree = create_empty_overlay_dir(dir, build.overlay_dir)?;
     // An empty overlay (test-base-rootfs, test-installed-boot) stays empty, metadata too.
     if fs::read_dir(overlay.tree())?.next().is_some() {
@@ -166,8 +173,10 @@ pub(crate) fn build_overlay(variant: &Variant, product: ProductId, rootfs: &Path
         )
         .with_context(|| format!("writing the install screen for {}", variant.id))?;
         if product.flavour() == Flavour::Desktop {
-            crate::desktop_apps::install_mode_only(variant, overlay)
-                .with_context(|| format!("adding the recab app and the Updater to the live medium of {}", variant.id))?;
+            if variant.contract.profile.has_desktop() {
+                crate::desktop_apps::install_mode_only(variant, overlay)
+                    .with_context(|| format!("adding the recab app and the Updater to the live medium of {}", variant.id))?;
+            }
             crate::default_set::write_medium(variant, overlay, parts_dir)
                 .with_context(|| format!("adding the default software set to the live medium of {}", variant.id))?;
         }
@@ -187,8 +196,10 @@ pub(crate) fn prepare_system(variant: &Variant, rootfs: &Path) -> Result<()> {
     fs::write(&role, format!("{}\n", recinit::live::ROLE_ROOTFS))
         .with_context(|| format!("writing {}", role.display()))?;
     add_tools(variant, rootfs, ToolLayer::Rootfs)?;
-    crate::base_apps::add_to_system(variant, rootfs)
-        .with_context(|| format!("adding the recab app's and the Updater's programs to the {} system", variant.id))?;
+    if variant.contract.profile.has_desktop() {
+        crate::base_apps::add_to_system(variant, rootfs)
+            .with_context(|| format!("adding the recab app's and the Updater's programs to the {} system", variant.id))?;
+    }
     crate::update_release::add_release_recipes(variant, rootfs)
         .with_context(|| format!("adding the release's group recipes to the {} system", variant.id))?;
     check_installable(rootfs, variant).with_context(|| {

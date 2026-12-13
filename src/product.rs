@@ -47,5 +47,13 @@ pub fn build(product: ProductId) -> ProductBuild {
             live_session: false,
             install_screen: false,
         },
+        // The container is the base system alone as an OCI image: no live
+        // session, no install screen, no A/B, no recab. Its overlay stays
+        // empty; the container filter packs the system tree directly.
+        ProductId::Container => ProductBuild {
+            overlay_dir: "container-overlay",
+            live_session: false,
+            install_screen: false,
+        },
     }
 }

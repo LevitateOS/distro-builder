@@ -8,6 +8,7 @@ pub mod install_ux;
 pub(crate) mod compose;
 pub(crate) mod guest;
 pub use pipeline::kernel;
+pub mod container;
 pub mod notices;
 pub mod parts;
 pub(crate) mod pipeline;

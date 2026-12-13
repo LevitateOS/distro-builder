@@ -1,8 +1,9 @@
 //! The licence files of a system's packages (docs/production-readiness-designs/
 //! 04-source-and-licence-compliance.md, section 4).
 //!
-//! LevitateOS: Fedora's packages carry their own `%license` files, so nothing
-//! is added; the folder is empty and the harvest is complete.
+//! LevitateOS and EmberOS: Fedora's and Rocky Linux's packages carry their
+//! own `%license` files, so nothing is added; the folder is empty and the
+//! harvest is complete.
 //!
 //! AcornOS: Alpine's packages carry the name of their licence, not its text.
 //! The texts come from the source bundles the source collection put into the

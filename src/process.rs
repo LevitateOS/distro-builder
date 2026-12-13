@@ -221,7 +221,7 @@ impl Cmd {
 pub enum HostNeed {
     /// Building products and release ISOs.
     Build,
-    /// `cargo xtask base lock` (resolving and verifying the Fedora base packages).
+    /// `cargo xtask base lock` (resolving and verifying the base packages).
     BaseLock,
     /// Booting and logging in to scenario VMs.
     Scenarios,
@@ -258,7 +258,7 @@ impl HostFamily {
             .filter_map(|line| line.strip_prefix("ID=").or(line.strip_prefix("ID_LIKE=")))
             .flat_map(|value| value.trim_matches('"').split_whitespace())
             .collect();
-        if ids.iter().any(|id| ["fedora", "rhel", "centos"].contains(id)) {
+        if ids.iter().any(|id| ["fedora", "rhel", "centos", "rocky", "almalinux"].contains(id)) {
             Some(Self::Dnf)
         } else if ids.iter().any(|id| ["debian", "ubuntu"].contains(id)) {
             Some(Self::Apt)
@@ -339,7 +339,7 @@ pub const HOST_TOOLS: &[HostTool] = &[
     },
     HostTool {
         program: "curl",
-        purpose: "downloads the release's source packages and the Fedora repository indexes",
+        purpose: "downloads the release's source packages and the base repository indexes",
         needs: &[Build, BaseLock],
         dnf: &["curl"],
         apt: &["curl"],
@@ -445,7 +445,7 @@ pub const HOST_TOOLS: &[HostTool] = &[
     },
     HostTool {
         program: "rpmkeys",
-        purpose: "verifies the signatures of the Fedora base packages and of the source RPMs the source store collects",
+        purpose: "verifies the signatures of the base packages and of the source RPMs the source store collects",
         needs: &[BaseLock, Build],
         dnf: &["rpm"],
         apt: &["rpm"],

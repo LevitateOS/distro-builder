@@ -280,15 +280,43 @@ fn existing_bundle(current: &Path) -> Result<Option<PathBuf>> {
 }
 
 /// The kernel configuration of the variant: the shared kconfig, then the
-/// variant's own.
+/// variant's own. A symbol set in both keeps only the variant's line (the
+/// last one, in its place): the variant's kconfig may override a shared
+/// value, and the dropped-options check then sees only the winning value
+/// instead of failing on the superseded shared line.
 pub fn kconfig_text(variant: &Variant) -> Result<String> {
-    let mut text = String::new();
+    let mut lines: Vec<String> = Vec::new();
     for path in [
         variant.repo_root.join(SHARED_KCONFIG),
         variant.path("kconfig"),
     ] {
-        text += &std::fs::read_to_string(&path)
+        let text = std::fs::read_to_string(&path)
             .with_context(|| format!("reading {}", path.display()))?;
+        lines.extend(text.lines().map(str::to_owned));
+    }
+    // The index of each symbol's last CONFIG_ line.
+    let mut last: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for (index, line) in lines.iter().enumerate() {
+        let trimmed = line.trim();
+        let name = trimmed
+            .strip_prefix("CONFIG_")
+            .and_then(|rest| rest.split('=').next().or_else(|| rest.split_whitespace().next()));
+        if let Some(name) = name {
+            last.insert(name.to_owned(), index);
+        }
+    }
+    let mut text = String::new();
+    for (index, line) in lines.iter().enumerate() {
+        let trimmed = line.trim();
+        let name = trimmed
+            .strip_prefix("CONFIG_")
+            .and_then(|rest| rest.split('=').next().or_else(|| rest.split_whitespace().next()));
+        if let Some(name) = name
+            && last.get(name) != Some(&index)
+        {
+            continue;
+        }
+        text.push_str(line);
         text.push('\n');
     }
     Ok(text)

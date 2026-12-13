@@ -922,7 +922,7 @@ fn digest(dir: &Path) -> Result<String> {
     for entry in walkdir::WalkDir::new(dir).sort_by_file_name() {
         let entry = entry?;
         if entry.file_type().is_file() {
-            files.push(entry.path());
+            files.push(entry.path().to_path_buf());
         }
     }
     let hashed = parallel(&files, |path| -> Result<(Vec<u8>, u64, String)> {

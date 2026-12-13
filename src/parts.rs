@@ -1251,7 +1251,7 @@ fn file_sha256s_parallel(files: &[PathBuf]) -> Result<Vec<String>> {
     let mut out = Vec::with_capacity(files.len());
     for (file, digest) in files.iter().zip(digests) {
         out.push(
-            digest.ok_or_else(|| anyhow::anyhow!("hashing {} was interrupted", file.display()))?,
+            digest.ok_or_else(|| anyhow::anyhow!("hashing {} was interrupted", file.display()))??,
         );
     }
     Ok(out)
@@ -1302,8 +1302,8 @@ fn tree_digest(root: &Path) -> Result<String> {
                 meta.dev(),
                 meta.ino(),
                 meta.len(),
-                meta.mtime(),
-                meta.mtime_nsec(),
+                meta.mtime().cast_unsigned(),
+                meta.mtime_nsec().cast_unsigned(),
                 u64::from(meta.permissions().mode()),
             ] {
                 key_hasher.update(value.to_le_bytes());

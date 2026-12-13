@@ -914,21 +914,40 @@ fn write_file(dir: &Path, components: &[String], bytes: &[u8]) -> Result<()> {
         .with_context(|| format!("setting the mode of {}", path.display()))
 }
 
-/// A digest of the folder's file list and bytes.
+/// A digest of the folder's file list and bytes. Files are read and
+/// hashed in parallel (per-file digest), then combined in sorted order.
 fn digest(dir: &Path) -> Result<String> {
     use sha2::{Digest, Sha256};
-    let mut hash = Sha256::new();
+    let mut files = Vec::new();
     for entry in walkdir::WalkDir::new(dir).sort_by_file_name() {
         let entry = entry?;
-        if !entry.file_type().is_file() {
-            continue;
+        if entry.file_type().is_file() {
+            files.push(entry.path());
         }
-        let relative = entry.path().strip_prefix(dir)?;
-        let bytes = fs::read(entry.path()).with_context(|| format!("reading {}", entry.path().display()))?;
-        hash.update(relative.as_os_str().as_encoded_bytes());
+    }
+    let hashed = parallel(&files, |path| -> Result<(Vec<u8>, u64, String)> {
+        let relative = path
+            .strip_prefix(dir)
+            .context("licence file outside its folder")?
+            .as_os_str()
+            .as_encoded_bytes()
+            .to_owned();
+        let bytes = fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+        let mut file_hash = Sha256::new();
+        file_hash.update(&bytes);
+        Ok((
+            relative,
+            bytes.len() as u64,
+            file_hash.finalize().iter().map(|b| format!("{b:02x}")).collect(),
+        ))
+    });
+    let mut hash = Sha256::new();
+    for item in hashed {
+        let (relative, len, file_digest) = item?;
+        hash.update(&relative);
         hash.update([0]);
-        hash.update((bytes.len() as u64).to_le_bytes());
-        hash.update(&bytes);
+        hash.update(len.to_le_bytes());
+        hash.update(file_digest.as_bytes());
     }
     Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }

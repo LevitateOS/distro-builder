@@ -42,7 +42,6 @@ use anyhow::{bail, ensure, Context, Result};
 use distro_contract::{runs, ProductId, Variant};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::io::Read;
@@ -1024,8 +1023,11 @@ fn check(
             tree.display()
         );
     }
-    // Hard links to one file (live/filesystem.erofs) are hashed once.
-    let mut hashed = HashMap::new();
+    // Hard links to one file (live/filesystem.erofs) are hashed once, and
+    // distinct outputs are hashed in parallel.
+    let mut unique: Vec<PathBuf> = Vec::new();
+    let mut slots: HashMap<(u64, u64), usize> = HashMap::new();
+    let mut expect: Vec<(PathBuf, usize, &str)> = Vec::new();
     for output in &record.outputs {
         let file = dir.join(checked_relative(&output.path)?);
         let meta =
@@ -1036,12 +1038,16 @@ fn check(
             file.display(),
             output.bytes
         );
-        let sha256 = match hashed.entry((meta.dev(), meta.ino())) {
-            Entry::Occupied(entry) => entry.into_mut(),
-            Entry::Vacant(entry) => entry.insert(file_sha256(&file)?.0),
-        };
+        let slot = *slots.entry((meta.dev(), meta.ino())).or_insert_with(|| {
+            unique.push(file.clone());
+            unique.len() - 1
+        });
+        expect.push((file, slot, output.sha256.as_str()));
+    }
+    let digests = file_sha256s_parallel(&unique)?;
+    for (file, slot, wanted) in expect {
         ensure!(
-            *sha256 == output.sha256,
+            digests[slot] == wanted,
             "{} changed since the part was built",
             file.display()
         );
@@ -1067,8 +1073,7 @@ fn finish(
             tree.display()
         );
     }
-    let mut outputs = Vec::new();
-    let mut hashed = HashMap::new();
+    let mut seen: Vec<(String, u64, (u64, u64))> = Vec::new();
     let walk = walkdir::WalkDir::new(pending)
         .follow_links(false)
         .min_depth(1)
@@ -1093,17 +1098,26 @@ fn finish(
         );
         ensure!(name != RECORD, "the part wrote its own {RECORD}");
         let meta = entry.metadata()?;
-        let sha256 = match hashed.entry((meta.dev(), meta.ino())) {
-            Entry::Occupied(entry) => entry.into_mut(),
-            Entry::Vacant(entry) => entry.insert(file_sha256(&pending.join(relative))?.0),
-        }
-        .clone();
-        outputs.push(Output {
-            path: name.to_string(),
-            bytes: meta.len(),
-            sha256,
-        });
+        seen.push((name.to_string(), meta.len(), (meta.dev(), meta.ino())));
     }
+    // Hash each distinct inode once, in parallel across files.
+    let mut unique: Vec<PathBuf> = Vec::new();
+    let mut slots: HashMap<(u64, u64), usize> = HashMap::new();
+    for (name, _, key) in &seen {
+        if !slots.contains_key(key) {
+            slots.insert(*key, unique.len());
+            unique.push(pending.join(name));
+        }
+    }
+    let digests = file_sha256s_parallel(&unique)?;
+    let outputs: Vec<Output> = seen
+        .into_iter()
+        .map(|(name, bytes, key)| Output {
+            path: name,
+            bytes,
+            sha256: digests[slots[&key]].clone(),
+        })
+        .collect();
     let record = Record {
         schema_version: 1,
         format: FORMAT.into(),
@@ -1175,7 +1189,23 @@ fn checked_relative(path: &str) -> Result<&Path> {
 /// directory's files (`tree_digest`), or `absent: PATH`.
 fn layout_digest(layout: &Path) -> Result<String> {
     Ok(if layout.is_file() {
-        file_sha256(layout)?.0
+        let meta = fs::symlink_metadata(layout)?;
+        let key = format!(
+            "file:{}:{}:{}:{}:{}",
+            meta.dev(),
+            meta.ino(),
+            meta.len(),
+            meta.mtime(),
+            meta.mtime_nsec()
+        );
+        match memo_get(&key) {
+            Some(digest) => digest,
+            None => {
+                let digest = file_sha256(layout)?.0;
+                memo_put(key, &digest);
+                digest
+            }
+        }
     } else if layout.is_dir() {
         tree_digest(layout)?
     } else {
@@ -1201,10 +1231,92 @@ pub(crate) fn file_sha256(path: &Path) -> Result<(String, u64)> {
     Ok((hex(&hasher.finalize()), bytes))
 }
 
+/// The SHA-256 of each file, up to four at a time: a part's outputs are
+/// few but gigabyte-sized, and hashing them one by one is pure latency.
+fn file_sha256s_parallel(files: &[PathBuf]) -> Result<Vec<String>> {
+    let mut digests: Vec<Option<Result<String>>> = files.iter().map(|_| None).collect();
+    if !files.is_empty() {
+        let workers = 4usize.min(files.len());
+        let chunk = files.len().div_ceil(workers);
+        std::thread::scope(|scope| {
+            for (file_chunk, digest_chunk) in files.chunks(chunk).zip(digests.chunks_mut(chunk)) {
+                scope.spawn(move || {
+                    for (file, slot) in file_chunk.iter().zip(digest_chunk.iter_mut()) {
+                        *slot = Some(file_sha256(file).map(|(hex, _)| hex));
+                    }
+                });
+            }
+        });
+    }
+    let mut out = Vec::with_capacity(files.len());
+    for (file, digest) in files.iter().zip(digests) {
+        out.push(
+            digest.ok_or_else(|| anyhow::anyhow!("hashing {} was interrupted", file.display()))?,
+        );
+    }
+    Ok(out)
+}
+
+/// Digests computed this process, keyed by file identity (dev, ino, length,
+/// mtime-ns): the input fingerprint is taken before and after a part
+/// builds, and an unchanged file rehashing to the same digest is the
+/// common case. Any edit changes the length or the mtime, misses here,
+/// and rehashes — which is the mid-build edit the after-check catches.
+static DIGEST_MEMO: std::sync::OnceLock<std::sync::Mutex<HashMap<String, String>>> =
+    std::sync::OnceLock::new();
+
+fn memo_get(key: &str) -> Option<String> {
+    DIGEST_MEMO
+        .get()
+        .and_then(|memo| memo.lock().ok())
+        .and_then(|memo| memo.get(key).cloned())
+}
+
+fn memo_put(key: String, value: &str) {
+    let memo = DIGEST_MEMO.get_or_init(|| std::sync::Mutex::new(HashMap::new()));
+    if let Ok(mut known) = memo.lock() {
+        known.insert(key, value.to_owned());
+    }
+}
+
 /// A digest of the tree at `root`: every entry's relative path, type,
 /// permission bits and content (a link's target).
 fn tree_digest(root: &Path) -> Result<String> {
     ensure!(root.is_dir(), "{} is not a directory", root.display());
+    // Memo key from metadata alone (no content reads): every entry's
+    // identity, length and mtimes. A hit means this exact tree was hashed
+    // this process; any edit moves an mtime or a length and misses.
+    let memo_key = {
+        let mut key_hasher = Sha256::new();
+        key_hasher.update(root.to_string_lossy().as_bytes());
+        for entry in walkdir::WalkDir::new(root)
+            .follow_links(false)
+            .min_depth(1)
+            .sort_by_file_name()
+        {
+            let entry = entry?;
+            let relative = entry.path().strip_prefix(root)?;
+            let meta = fs::symlink_metadata(entry.path())?;
+            key_hasher.update(relative.as_os_str().as_encoded_bytes());
+            for value in [
+                meta.dev(),
+                meta.ino(),
+                meta.len(),
+                meta.mtime(),
+                meta.mtime_nsec(),
+                u64::from(meta.permissions().mode()),
+            ] {
+                key_hasher.update(value.to_le_bytes());
+            }
+            if meta.file_type().is_symlink() {
+                key_hasher.update(fs::read_link(entry.path())?.as_os_str().as_encoded_bytes());
+            }
+        }
+        format!("tree:{}", hex(&key_hasher.finalize()))
+    };
+    if let Some(digest) = memo_get(&memo_key) {
+        return Ok(digest);
+    }
     let mut hasher = Sha256::new();
     for entry in walkdir::WalkDir::new(root)
         .follow_links(false)
@@ -1235,7 +1347,9 @@ fn tree_digest(root: &Path) -> Result<String> {
         }
         hasher.update([0]);
     }
-    Ok(hex(&hasher.finalize()))
+    let digest = hex(&hasher.finalize());
+    memo_put(memo_key, &digest);
+    Ok(digest)
 }
 
 fn hex(bytes: &[u8]) -> String {

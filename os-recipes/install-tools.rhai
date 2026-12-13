@@ -95,6 +95,7 @@ fn build(src, out) {
     }
     if bin == "recupdate" { install_recupdate(out.rootfs); }
     if bin == "recboot" { install_recboot(out.rootfs); }
+    if bin == "recweb" { install_recweb(out.rootfs); }
 }
 
 // Where the program goes in the package tree.
@@ -300,6 +301,40 @@ fn install_recboot(root) {
     }
 }
 
+// recweb's files for INIT (systemd only: EmberOS, the variant that carries
+// it), as [source, path, mode]. The web assets are compiled into the binary.
+fn recweb_files() {
+    if INPUTS.dist == () { throw "recweb packaging requires the dist input (tools/recweb/data)"; }
+    let init = DEFINES.INIT;
+    if init != "systemd" {
+        throw "recweb packaging requires INIT (systemd), not '" + init + "'";
+    }
+    let dist = INPUTS.dist;
+    [
+        [join_path(dist, "recweb.service"), "usr/lib/systemd/system/recweb.service", 0o644],
+        [join_path(dist, "recweb.socket"), "usr/lib/systemd/system/recweb.socket", 0o644],
+        [join_path(dist, "recweb.sysusers"), "usr/lib/sysusers.d/recweb.conf", 0o644],
+        [join_path(dist, "recweb.firewalld.xml"), "usr/lib/firewalld/services/recweb.xml", 0o644],
+    ]
+}
+
+fn install_recweb(root) {
+    for file in recweb_files() {
+        let dest = join_path(root, file[1]);
+        mkdir(dirname(dest));
+        copy_file(file[0], dest);
+        chmod(dest, file[2]);
+        target_mode(root, file[1], file[2]);
+    }
+    // Socket-activated: enabled from /usr/lib, a base path, so every update
+    // carries the link. The first connection on 9090 starts the service;
+    // the firewalld `recweb` service definition above only names the port —
+    // opening it stays the operator's explicit `firewall-cmd` choice.
+    let link = join_path(root, "usr/lib/systemd/system/sockets.target.wants/recweb.socket");
+    mkdir(dirname(link));
+    ln_force("/usr/lib/systemd/system/recweb.socket", link);
+}
+
 fn verify(out) {
     if !is_file(out.program) { throw DEFINES.BIN + " program is missing"; }
     if !is_file(join_path(out.rootfs, install_path())) { throw "the installed package tree lacks /" + install_path(); }
@@ -328,6 +363,14 @@ fn verify(out) {
     if DEFINES.BIN == "recupdate" {
         for file in recupdate_files() {
             if !is_file(join_path(out.rootfs, file[1])) { throw "recupdate is missing /" + file[1]; }
+        }
+    }
+    if DEFINES.BIN == "recweb" {
+        for file in recweb_files() {
+            if !is_file(join_path(out.rootfs, file[1])) { throw "recweb is missing /" + file[1]; }
+        }
+        if !is_file(join_path(out.rootfs, "usr/lib/systemd/system/sockets.target.wants/recweb.socket")) {
+            throw "recweb is missing its socket enablement link";
         }
     }
 }

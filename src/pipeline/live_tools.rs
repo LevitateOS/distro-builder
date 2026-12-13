@@ -22,6 +22,8 @@ pub(crate) struct LiveTool {
     pub(crate) package: &'static str,
     pub(crate) binary: Option<&'static str>,
     pub(crate) layer: ToolLayer,
+    /// The one variant that carries this tool (`None`: every variant).
+    pub(crate) only: Option<&'static str>,
 }
 
 const fn tool(package: &'static str, binary: Option<&'static str>, layer: ToolLayer) -> LiveTool {
@@ -29,6 +31,21 @@ const fn tool(package: &'static str, binary: Option<&'static str>, layer: ToolLa
         package,
         binary,
         layer,
+        only: None,
+    }
+}
+
+const fn tool_only(
+    distro: &'static str,
+    package: &'static str,
+    binary: Option<&'static str>,
+    layer: ToolLayer,
+) -> LiveTool {
+    LiveTool {
+        package,
+        binary,
+        layer,
+        only: Some(distro),
     }
 }
 
@@ -53,6 +70,9 @@ pub(crate) const LIVE_TOOLS: &[LiveTool] = &[
     tool("recguest", None, ToolLayer::Rootfs),
     tool("levitate-recipe", None, ToolLayer::Rootfs),
     tool("recupdate", None, ToolLayer::Rootfs),
+    // EmberOS's web console (socket-activated on 9090, its own unprivileged
+    // account): in Ember's base only, systemd only.
+    tool_only("ember", "recweb", None, ToolLayer::Rootfs),
     tool("install-split-pane", Some("install-split"), ToolLayer::Overlay),
 ];
 
@@ -61,7 +81,10 @@ pub(crate) const LIVE_TOOLS: &[LiveTool] = &[
 pub(crate) fn add_tools(variant: &Variant, root: &Path, layer: ToolLayer) -> Result<()> {
     let (repo, distro_id) = (&variant.repo_root, &variant.id);
     let init = variant.contract.profile.init;
-    for tool in LIVE_TOOLS.iter().filter(|tool| tool.layer == layer) {
+    for tool in LIVE_TOOLS
+        .iter()
+        .filter(|tool| tool.layer == layer && tool.only.is_none_or(|only| only == distro_id))
+    {
         let tree = crate::recipe::tools::build_system_tool_tree(repo, tool.package, tool.binary, Some(init))
             .with_context(|| format!("preparing {} for {distro_id}", tool.package))?;
         levitate_recipe::target::merge_tree(&tree, root)?;

@@ -22,6 +22,7 @@ const TOOLS: &[(&str, &str, &[&str])] = &[
     ("recboot", "tools/recboot", &["recboot"]),
     ("recguest", "tools/recguest", &["recguest"]),
     ("recupdate", "tools/recupdate", &["recupdate"]),
+    ("recweb", "tools/recweb", &["recweb"]),
     // The guard is the one program Recipe's sudoers rule names; it ships in
     // the same package (`install-tools.rhai`, input `recipe_guard`).
     ("levitate-recipe", "tools/recipe", &["recipe", RECIPE_GUARD]),
@@ -1031,8 +1032,8 @@ pub(crate) fn build_system_tool_tree(
     let recipe = repo
         .join("distro/builder/os-recipes")
         .join("install-tools.rhai");
-    // recupdate and recboot carry services, so their trees are made per init system.
-    let init_name = if package == "recupdate" || package == "recboot" {
+    // recupdate, recboot and recweb carry services, so their trees are made per init system.
+    let init_name = if package == "recupdate" || package == "recboot" || package == "recweb" {
         Some(
             init.with_context(|| format!("{package}'s tree is made for one init system; name it"))?
                 .as_str(),
@@ -1056,6 +1057,10 @@ pub(crate) fn build_system_tool_tree(
         invocation = invocation
             .define("INIT", init)
             .input("dist", &repo.join("tools/recboot/dist"));
+    } else if let (Some(init), "recweb") = (init_name, package) {
+        invocation = invocation
+            .define("INIT", init)
+            .input("dist", &repo.join("tools/recweb/data"));
     } else if let Some(init) = init_name {
         let found = copy_release_keys(repo, keys.path())?;
         if found == 0 {

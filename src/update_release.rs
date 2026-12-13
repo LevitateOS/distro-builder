@@ -391,7 +391,7 @@ pub(crate) fn write(variant: &Variant, rootfs: &Path, kernel: &Path, initramfs: 
         id.release_serial
     );
 
-    crate::tprintln!("[release] writing {BASE_ARCHIVE} (the base tree, zstd -19)");
+    crate::tprintln!("[release] writing {BASE_ARCHIVE} (the base tree, zstd -7)");
     compress_into(&dir.join(BASE_ARCHIVE), |out| {
         levitate_recipe::target::write_tar(rootfs, out).context("writing the base tree as tar")
     })?;
@@ -520,13 +520,13 @@ pub(crate) fn append_file<W: Write>(tar: &mut tar::Builder<W>, name: &str, file:
         .with_context(|| format!("archiving {}", file.display()))
 }
 
-/// Streams what `write` produces through `zstd -T0 -19` into `path` (written
+/// Streams what `write` produces through `zstd -T0 -7` into `path` (written
 /// as `<path>.part`, renamed when complete).
 pub(crate) fn compress_into(path: &Path, write: impl FnOnce(&mut dyn Write) -> Result<()>) -> Result<()> {
     let partial = PathBuf::from(format!("{}.part", path.display()));
     let output = fs::File::create(&partial).with_context(|| format!("creating {}", partial.display()))?;
     let mut zstd = Command::new("zstd")
-        .args(["-q", "-T0", "-19", "--no-progress", "-c"])
+        .args(["-q", "-T0", "-7", "--no-progress", "-c"])
         .stdin(Stdio::piped())
         .stdout(output)
         .spawn()

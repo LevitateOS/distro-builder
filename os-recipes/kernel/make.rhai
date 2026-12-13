@@ -65,7 +65,7 @@ fn env_prefix() {
         // are in the tree's own perl5 directories, so name them. Without
         // this every perl script in the build fails to find its modules.
         let perl_paths = "";
-        for dir in ["share/perl5", "lib64/perl5", "share/perl5/5.40", "lib64/perl5/5.40"] {
+        for dir in ["share/perl5", "share/perl5/vendor_perl", "lib64/perl5", "lib64/perl5/vendor_perl", "share/perl5/5.40", "lib64/perl5/5.40"] {
             let perl_dir = join_path(tools_usr, dir);
             if is_dir(perl_dir) {
                 if perl_paths != "" { perl_paths += ":"; }

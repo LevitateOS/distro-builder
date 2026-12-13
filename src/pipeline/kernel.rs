@@ -247,6 +247,16 @@ fn run(
         recipe_work_dir(repo_root, &variant.id)?,
     )
     .define("KERNEL_TARGET", &variant.id)
+    // The kernel compile is the long pole of every build and runs
+    // `make -j$JOBS`; Recipe's default is 1, which compiles on one core
+    // for hours. Use the host's parallelism (capped like Recipe's own
+    // bound of 16).
+    .jobs(
+        std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1)
+            .clamp(1, 16),
+    )
     .redo(redo);
     for (name, path) in inputs {
         invocation = invocation.input(name, path);

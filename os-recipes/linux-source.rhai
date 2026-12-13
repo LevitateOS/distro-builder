@@ -45,6 +45,18 @@ fn build(src, out) {
     rm(source_path);
     mv(extracted, source_path);
     rm(unpacked);
+    // Two selftest fixtures are key material by name (and one by content):
+    // Recipe refuses to stage secret-bearing inputs into a domain, so the
+    // tree cannot cross to linux-compile while they are in it. The kernel
+    // build never uses selftests; drop exactly those files. A future kernel
+    // that adds more surfaces here as a staging refusal, to prune consciously.
+    for fixture in [
+        "tools/testing/selftests/net/ovpn/data64.key",
+        "tools/testing/selftests/sgx/sign_key.pem",
+    ] {
+        let path = join_path(source_path, fixture);
+        if exists(path) { rm(path); }
+    }
     // The tarball is not needed once it is unpacked.
     if INPUTS.kernel_archive == () { rm(tarball); }
     log("Kernel source ready at " + source_path);

@@ -745,7 +745,8 @@ pub(crate) fn remove_unfinished(parent: &Path, key: &str) -> Result<()> {
 }
 
 /// A recipe's `composed` input for `composed`: a fresh directory holding
-/// `tree.tar` (made on first use) and `packages.txt`, linked from the store.
+/// `tree.tar` (made on first use) and `packages.txt`, linked from the store, and
+/// `owners.txt` (which package each file is from).
 pub(crate) fn input_view(repo: &Path, composed: &Composed) -> Result<tempfile::TempDir> {
     let archive = composed.dir.join("tree.tar");
     if !archive.is_file() {
@@ -766,7 +767,25 @@ pub(crate) fn input_view(repo: &Path, composed: &Composed) -> Result<tempfile::T
             step.finish();
         }
     }
-    view(repo, &[("tree.tar", archive.as_path()), ("packages.txt", &composed.dir.join("packages.txt"))])
+    let view = view(repo, &[("tree.tar", archive.as_path()), ("packages.txt", &composed.dir.join("packages.txt"))])?;
+    fs::write(view.path().join("owners.txt"), owners_text(&composed.dir.join("owners.jsonl"))?)?;
+    Ok(view)
+}
+
+/// `<package id> <path>` for each non-directory path of a composed tree, from
+/// its `owners.jsonl`.
+fn owners_text(owners: &Path) -> Result<String> {
+    #[derive(serde::Deserialize)]
+    struct Row {
+        path: String,
+        package: String,
+    }
+    let mut text = String::new();
+    for line in fs::read_to_string(owners).with_context(|| format!("reading {}", owners.display()))?.lines() {
+        let row: Row = serde_json::from_str(line).with_context(|| format!("reading {}", owners.display()))?;
+        text.push_str(&format!("{} {}\n", row.package, row.path));
+    }
+    Ok(text)
 }
 
 /// A recipe's `composed` input for a tree archive made elsewhere (AcornOS's

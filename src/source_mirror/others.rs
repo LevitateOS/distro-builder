@@ -391,6 +391,89 @@ fn lock_crates(text: &str) -> std::result::Result<Vec<(String, String, String)>,
     Ok(crates)
 }
 
+/// The wants of a `Cargo.lock`'s crates ([`lock_crates`]), named `<prefix>/crate/<name>`.
+fn crate_wants(
+    crates: Vec<(String, String, String)>,
+    group: &'static str,
+    prefix: &str,
+    packages: &BTreeSet<String>,
+) -> Vec<Want> {
+    crates
+        .into_iter()
+        .map(|(name, version, checksum)| {
+            let url = format!("https://static.crates.io/crates/{name}/{name}-{version}.crate");
+            Want {
+                group,
+                world: CRATE_WORLD,
+                name: format!("{prefix}/crate/{name}"),
+                version: version.clone(),
+                licences: BTreeSet::new(),
+                upstream: vec![url.clone()],
+                asset: sanitize_asset(&format!("crate--{name}-{version}.crate")),
+                packages: packages.clone(),
+                signature: None,
+                how: How::Pinned { url, sha256: checksum },
+            }
+        })
+        .collect()
+}
+
+/// The Rust core utilities (`crate::core_utilities`).
+pub(super) fn core_utilities(ctx: &Ctx) -> Result<Vec<Want>> {
+    use crate::core_utilities::{Release, GIT, LICENCE};
+    let release = Release::pinned(ctx.repo)?;
+    let used_by = format!("uutils coreutils {} (the base's core utilities)", release.version);
+    upstream_program(ctx, GIT, &release, "uutils-coreutils", LICENCE, used_by)
+}
+
+/// sudo-rs (`crate::sudo_rs`).
+pub(super) fn sudo(ctx: &Ctx, variant: &Variant) -> Result<Vec<Want>> {
+    use crate::sudo_rs::{applies, pinned, GIT, LICENCE};
+    if !applies(variant) {
+        return Ok(Vec::new());
+    }
+    let release = pinned(ctx.repo)?;
+    let used_by = format!("sudo-rs {} (the base's sudo)", release.version);
+    upstream_program(ctx, GIT, &release, "sudo-rs", LICENCE, used_by)
+}
+
+/// A Rust program the base takes from its upstream's release: the source at the
+/// release's commit, as a `git archive` tar, and every crate its `Cargo.lock`
+/// names.
+fn upstream_program(
+    ctx: &Ctx,
+    git: &str,
+    release: &crate::core_utilities::Release,
+    name: &str,
+    licence: &str,
+    used_by: String,
+) -> Result<Vec<Want>> {
+    let commit = &release.commit;
+    let lock = if ctx.plan {
+        let raw = git.replace("https://github.com/", "https://raw.githubusercontent.com/");
+        fetch::fetch_text(&format!("{raw}/{commit}/Cargo.lock"))?
+            .with_context(|| format!("{git} has no Cargo.lock at {commit}"))?
+    } else {
+        fetch::git_text(&commit_cache(ctx.repo, git, commit, name)?, &["show", &format!("{commit}:Cargo.lock")])?
+    };
+    let crates = lock_crates(&lock).map_err(|reason| anyhow::anyhow!("{name} {}: {reason}", release.version))?;
+    let packages = BTreeSet::from([used_by]);
+    let mut wants = vec![Want {
+        group: group::RECIPES,
+        world: "git",
+        name: name.into(),
+        version: release.version.clone(),
+        licences: BTreeSet::from([licence.to_string()]),
+        upstream: vec![format!("git+{git}@{commit}")],
+        asset: sanitize_asset(&format!("git--{name}-{}.tar", &commit[..12])),
+        packages: packages.clone(),
+        signature: None,
+        how: How::Git { url: git.into(), commit: commit.clone(), name: name.into() },
+    }];
+    wants.extend(crate_wants(crates, group::RECIPES, name, &packages));
+    Ok(wants)
+}
+
 /// The licence a downloaded `.crate` (a gzip tar of `<name>-<version>/`)
 /// states in its Cargo.toml: `license`, else `license-file` as
 /// `LicenseRef-file:<path>`.
@@ -550,23 +633,7 @@ pub(super) fn bun(ctx: &mut Ctx, repo: &Path) -> Result<Vec<Want>> {
         wants.push(want);
     }
     match bun_file(ctx, &bun, "Cargo.lock").map(|text| text.map(|text| lock_crates(&text))) {
-        Ok(Some(Ok(crates))) => {
-            for (name, version, checksum) in crates {
-                let url = format!("https://static.crates.io/crates/{name}/{name}-{version}.crate");
-                wants.push(Want {
-                    group: group::BUN,
-                    world: CRATE_WORLD,
-                    name: format!("bun/crate/{name}"),
-                    version: version.clone(),
-                    licences: BTreeSet::new(),
-                    upstream: vec![url.clone()],
-                    asset: sanitize_asset(&format!("crate--{name}-{version}.crate")),
-                    packages: packages.clone(),
-                    signature: None,
-                    how: How::Pinned { url, sha256: checksum },
-                });
-            }
-        }
+        Ok(Some(Ok(crates))) => wants.extend(crate_wants(crates, group::BUN, "bun", &packages)),
         // A tree from before Bun's Rust rewrite has no Cargo.lock and links no crates.
         Ok(None) => {}
         Ok(Some(Err(reason))) => failures.push((format!("bun {tag} Cargo.lock"), reason, way("Cargo.lock"))),
@@ -608,24 +675,34 @@ pub(super) fn bun(ctx: &mut Ctx, repo: &Path) -> Result<Vec<Want>> {
 /// `git archive` of `commit` of `url` as `git--<name>-<commit12>.tar`, from a
 /// bare cache clone `.artifacts/cache/git/<name>-<url hash>.git`.
 pub(super) fn git_archive(ctx: &mut Ctx, url: &str, commit: &str, name: &str) -> Result<Got> {
-    let cache = git_cache(ctx.repo, url, name);
-    let lacking = fetch::ensure_commits(&cache, url, &[commit.to_string()])?;
-    if let Some((_, reason)) = lacking.first() {
+    let temp = ctx.store.temp()?;
+    archive_into(ctx.repo, url, commit, name, temp.reopen()?)?;
+    let (sha256, size) = ctx.store.add(temp)?;
+    Ok(Got { sha256, size, signature: None, upstream: vec![format!("git+{url}@{commit}")] })
+}
+
+/// The bare cache clone of `url` with `commit` in it.
+fn commit_cache(repo: &Path, url: &str, commit: &str, name: &str) -> Result<PathBuf> {
+    let cache = git_cache(repo, url, name);
+    if let Some((_, reason)) = fetch::ensure_commits(&cache, url, &[commit.to_string()])?.first() {
         anyhow::bail!("commit {commit} of {url} could not be fetched: {reason}");
     }
-    let short = &commit[..commit.len().min(12)];
-    let temp = ctx.store.temp()?;
-    let prefix = format!("--prefix={name}-{short}/");
+    Ok(cache)
+}
+
+/// Writes the `git archive` tar of `commit` of `url` (a folder `<name>-<commit12>`) to `out`.
+pub(super) fn archive_into(repo: &Path, url: &str, commit: &str, name: &str, out: std::fs::File) -> Result<()> {
+    let cache = commit_cache(repo, url, commit, name)?;
+    let prefix = format!("--prefix={name}-{}/", &commit[..commit.len().min(12)]);
     let output = std::process::Command::new("git")
         .arg("-C")
         .arg(&cache)
         .args(["archive", "--format=tar", &prefix, commit])
-        .stdout(temp.reopen()?)
+        .stdout(out)
         .output()
         .context("running git archive")?;
     anyhow::ensure!(output.status.success(), "git archive of {commit} failed: {}", String::from_utf8_lossy(&output.stderr).trim());
-    let (sha256, size) = ctx.store.add(temp)?;
-    Ok(Got { sha256, size, signature: None, upstream: vec![format!("git+{url}@{commit}")] })
+    Ok(())
 }
 
 /// The build scripts of the release.

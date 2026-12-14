@@ -33,21 +33,162 @@ fn package_effects(root) {
     // dbus-broker's preset: it is the system bus, started from its socket.
     system::link(root, "etc/systemd/system/dbus.service", "/usr/lib/systemd/system/dbus-broker.service");
     system::link(root, "etc/systemd/system/sockets.target.wants/dbus.socket", "/usr/lib/systemd/system/dbus.socket");
-    // The PAM stack authselect would generate: systemd's factory system-auth,
-    // and password-auth and postlogin over it.
-    let factory = join_path(root, "usr/share/factory/etc/pam.d/system-auth");
-    if !is_file(factory) { throw "the locked systemd lacks its factory PAM system-auth"; }
-    system::put(root, "etc/pam.d/system-auth", read_file(factory), 0o644);
+    presets(root);
+    // The PAM stack authselect would generate: systemd's factory system-auth
+    // (pam_stack), and password-auth and postlogin over it.
+    system::put(root, "etc/pam.d/system-auth", pam_stack(root), 0o644);
     system::put(root, "etc/pam.d/password-auth",
         "#%PAM-1.0\nauth        include      system-auth\naccount     include      system-auth\n" +
         "password    include      system-auth\nsession     include      system-auth\n", 0o644);
     system::put(root, "etc/pam.d/postlogin", "#%PAM-1.0\nsession     optional     pam_keyinit.so force revoke\n", 0o644);
+    // The lock screen's PAM services kde-fingerprint and kde-smartcard include
+    // these two. Without the profile's fingerprint and smart card features
+    // authselect writes "not available" into them.
+    for name in ["fingerprint-auth", "smartcard-auth"] {
+        system::put(root, "etc/pam.d/" + name, "#%PAM-1.0\nauth required pam_debug.so auth=authinfo_unavail\n", 0o644);
+    }
+    name_services(root);
     progress(0, 0, "package effects: CA trust (update-ca-trust)");
     ca_trust(root);
+    trust_module(root);
+    crypto_policies(root);
+    progress(0, 0, "package effects: hardware database (systemd-hwdb)");
+    hardware_database(root);
     progress(0, 0, "package effects: locale archive (glibc-all-langpacks)");
     locale_archive(root);
     progress(0, 0, "package effects: audit rules (augenrules)");
     audit_rules(root);
+}
+
+// The units Fedora's and systemd's presets enable (`systemctl preset-all` in
+// systemd's scriptlet) that a user would miss; the services every system runs
+// are the installed-system policy's (installed-system.rhai), and a group
+// recipe enables its own.
+fn presets(root) {
+    let units = "usr/lib/systemd/";
+    for entry in [
+        // Every user's session bus, /run/user/<uid>/bus, started from its
+        // socket by the user's own systemd: D-Bus services with a systemd
+        // unit and Plasma's systemd start need this one.
+        ["user", "sockets.target.wants/dbus.socket", "dbus.socket"],
+        ["user", "dbus.service", "dbus-broker.service"],
+        // What mounts (and unlocks) the fstab and crypttab entries marked
+        // _netdev at boot: network shares.
+        ["system", "multi-user.target.wants/remote-fs.target", "remote-fs.target"],
+        ["system", "multi-user.target.wants/remote-cryptsetup.target", "remote-cryptsetup.target"],
+        // Moves a kernel crash record out of the firmware's small variable
+        // store into /var/lib/systemd/pstore; runs only when there is one.
+        ["system", "sysinit.target.wants/systemd-pstore.service", "systemd-pstore.service"],
+    ] {
+        let unit = units + entry[0] + "/" + entry[2];
+        if !is_file(join_path(root, unit)) { throw "the locked packages lack /" + unit; }
+        system::link(root, "etc/systemd/" + entry[0] + "/" + entry[1], "/" + unit);
+    }
+}
+
+// systemd's factory system-auth with the two modules of authselect's that it
+// leaves out and that read a file people edit: pam_env (/etc/environment) and
+// pam_limits (/etc/security/limits.conf and limits.d).
+fn pam_stack(root) {
+    let factory = join_path(root, "usr/share/factory/etc/pam.d/system-auth");
+    if !is_file(factory) { throw "the locked systemd lacks its factory PAM system-auth"; }
+    for name in ["pam_env.so", "pam_limits.so", "pam_debug.so"] {
+        if !is_file(join_path(root, "usr/lib64/security/" + name)) { throw "the locked pam lacks " + name; }
+    }
+    let text = "";
+    let auth = false;
+    let session = false;
+    for line in read_file(factory).split("\n") {
+        if !auth && (line.starts_with("auth ") || line.starts_with("-auth ")) {
+            text += "auth      required   pam_env.so\n";
+            auth = true;
+        }
+        if !session && (line.starts_with("session ") || line.starts_with("-session ")) {
+            text += "session   required   pam_limits.so\n";
+            session = true;
+        }
+        text += line + "\n";
+    }
+    if !auth || !session { throw "systemd's factory PAM system-auth has no auth or no session lines"; }
+    while text.ends_with("\n\n") { text = text.sub_string(0, text.len() - 1); }
+    text
+}
+
+// /etc/nsswitch.conf as authselect's scriptlet makes it from its default
+// profile (`local`), with the change nss-mdns' scriptlet makes
+// (`authselect enable-feature with-mdns4`): mdns4_minimal resolves printers'
+// and other machines' .local names. Its module comes with the desktop groups;
+// glibc passes over a module that is not installed, so one file serves every
+// system. Without this file systemd's tmpfiles.d would copy its factory one
+// into /etc at the first boot, which has no mdns; and where it cannot (a
+// read-only /etc, a chroot that never booted) glibc's built-in default would
+// apply, which knows neither systemd's accounts nor the machine's own name.
+fn name_services(root) {
+    for service in ["systemd", "myhostname"] {
+        if !is_file(join_path(root, "usr/lib64/libnss_" + service + ".so.2")) { throw "the locked systemd-libs lacks the name service module " + service; }
+    }
+    system::put(root, "etc/nsswitch.conf",
+        "# The name services, in the order they are asked; see nsswitch.conf(5).\n" +
+        "passwd:     files systemd\nshadow:     files systemd\ngroup:      files systemd\n" +
+        "hosts:      files myhostname mdns4_minimal [NOTFOUND=return] resolve [!UNAVAIL=return] dns\n" +
+        "services:   files\nnetgroup:   files\nautomount:  files\n\n" +
+        "aliases:    files\nethers:     files\ngshadow:    files systemd\nnetworks:   files dns\n" +
+        "protocols:  files\npublickey:  files\nrpc:        files\n", 0o644);
+}
+
+// p11-kit-trust's scriptlet makes libnssckbi.so, the module NSS programs
+// (Firefox, Chromium) load their CAs from, an alternative for p11-kit's trust
+// module, which reads the system's trust store and so the CAs the user added.
+// Without it they know only the list built into the program. Nothing else
+// provides the name here, so it is a plain link.
+fn trust_module(root) {
+    if !is_file(join_path(root, "usr/lib64/pkcs11/p11-kit-trust.so")) { throw "the locked p11-kit-trust lacks its trust module"; }
+    system::link(root, "usr/lib64/libnssckbi.so", "pkcs11/p11-kit-trust.so");
+}
+
+// What crypto-policies' scriptlet does on a new install (without FIPS): the
+// policy DEFAULT, named in `config` and `state/current`, and one
+// back-ends/<program>.config link to each of its files. OpenSSL's, GnuTLS',
+// NSS', Kerberos' and OpenSSH's own configuration includes these; without
+// them node does not start and GnuTLS programs (wget) refuse every https
+// address.
+fn crypto_policies(root) {
+    let policy = "DEFAULT";
+    let etc = "etc/crypto-policies/";
+    let source = "usr/share/crypto-policies/" + policy;
+    if !is_dir(join_path(root, source)) { throw "the locked crypto-policies lacks /" + source; }
+    system::put(root, etc + "config", policy + "\n", 0o644);
+    system::put(root, etc + "state/current", policy + "\n", 0o644);
+    let made = [];
+    for file in shell_output("ls '" + join_path(root, source) + "'").split("\n") {
+        let file = trim(file);
+        if file == "" { continue; }
+        let program = file.split(".")[0];
+        system::link(root, etc + "back-ends/" + program + ".config", "/" + source + "/" + file);
+        made.push(program);
+    }
+    for program in ["opensslcnf", "gnutls", "nss", "krb5", "openssh", "opensshserver"] {
+        if !made.contains(program) { throw "the crypto policy " + policy + " has no file for " + program; }
+    }
+}
+
+// What systemd-udev's scriptlet and file trigger do: `systemd-hwdb update`,
+// which compiles usr/lib/udev/hwdb.d into the database udev looks devices up
+// in (laptop keys, touchpads, mice, rotation sensors, device names). A locked
+// A/B root never runs systemd-hwdb-update.service, so without this it had no
+// database at all. `--usr` writes it as usr/lib/udev/hwdb.bin; the root
+// effects recipe writes the one that also has the groups' entries to
+// usr/lib/systemd/hwdb/hwdb.bin, which systemd reads first.
+fn hardware_database(root) {
+    let tool = join_path(root, "usr/bin/systemd-hwdb");
+    if !is_file(tool) { throw "the locked systemd-udev lacks /usr/bin/systemd-hwdb"; }
+    let loader = join_path(root, "usr/lib64/ld-linux-x86-64.so.2");
+    chmod(loader, 0o755);
+    exec_checked(loader, ["--library-path", join_path(root, "usr/lib64") + ":" + join_path(root, "usr/lib64/systemd"),
+        tool, "update", "--usr", "--root=" + root]);
+    let database = "usr/lib/udev/hwdb.bin";
+    if !is_file(join_path(root, database)) { throw "systemd-hwdb made no /" + database; }
+    target_mode(root, database, 0o444);
 }
 
 // glibc-all-langpacks ships its locales as one archive file plus a hard link

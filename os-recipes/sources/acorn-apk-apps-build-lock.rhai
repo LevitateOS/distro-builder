@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "v3.25" }
-fn locked_on() { "2026-12-07" }
+fn locked_on() { "2026-12-14" }
 fn mirror() { "https://dl-cdn.alpinelinux.org/alpine/v3.25" }
 
 // The key Alpine signs the release's packages with: [file name, PEM].
@@ -15,7 +15,7 @@ fn signing_key() {
 
 // apk itself, which installs the packages: [name, name-version, URL, SHA256].
 fn apk_tools() {
-    ["apk-tools-static", "apk-tools-static-3.0.11-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/apk-tools-static-3.0.11-r0.apk", "4ff4777bbf81fae583c3d1834241b4b959eb3d5afc2913e25a9758c0ecf75520"]
+    ["apk-tools-static", "apk-tools-static-3.0.12-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/apk-tools-static-3.0.12-r0.apk", "0abcf82390dceba02437f7aab1b7aa0bc31569704452a594ce93e3fb3437398f"]
 }
 
 // [name, name-version, URL, SHA256]
@@ -46,9 +46,9 @@ fn packages() {
         ["clang23-libs", "clang23-libs-23.1.6-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/clang23-libs-23.1.6-r0.apk", "223ccea5130f4f76415bf54de114c8a4c8a7f71c4badc3ce07e76866a414ae1c"],
         ["cmake", "cmake-4.3.4-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/cmake-4.3.4-r0.apk", "3561d1fe41c2c20e47fff35c162fb21cb80c5df6ff40d97001d0c24d952a6787"],
         ["cmake-bash-completion", "cmake-bash-completion-4.3.4-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/cmake-bash-completion-4.3.4-r0.apk", "b546a57e17db8b8cb46a147eeec7188018cbd2ee108bc8277a48c1160d2dc669"],
-        ["cups-dev", "cups-dev-2.4.20-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/cups-dev-2.4.20-r1.apk", "6ce1cdfde73c6d5a4042d1c5543b4e252726eed9d06d2777c83f94d0f8bb095e"],
-        ["cups-libs", "cups-libs-2.4.20-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/cups-libs-2.4.20-r1.apk", "54eee062064ad0410c011d6ef14c17c42f342a88718000744fe516ca000c2445"],
-        ["dbus-dev", "dbus-dev-1.16.4-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/dbus-dev-1.16.4-r1.apk", "4b3f3c9553ddb14956cfca1f2dc7c4c055b88894928648ab614e77bd8881ab91"],
+        ["cups-dev", "cups-dev-2.4.21-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/cups-dev-2.4.21-r0.apk", "0323bf245d2be0c1bc6abb54a64919574e1e7d120c39b0a95c3342669075efb5"],
+        ["cups-libs", "cups-libs-2.4.21-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/cups-libs-2.4.21-r0.apk", "ffbbd2fb2c3ceacade6a91325729403478792bcedb191b94549d5aee364f7a5c"],
+        ["dbus-dev", "dbus-dev-1.16.6-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/dbus-dev-1.16.6-r0.apk", "c4f3eecea90e30a18a5df65cf74c31bd4a7f07fda2c54e94584825aef394a3ff"],
         ["docbook-xml", "docbook-xml-4.5-r10", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/docbook-xml-4.5-r10.apk", "47a2ef8028a2a9735385f314fb3a53630662dd4015d15a5c84691144e3be29e2"],
         ["docbook-xsl", "docbook-xsl-1.79.2-r13", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/docbook-xsl-1.79.2-r13.apk", "1ba93480d9e9d183256fd652906ead333297d0ecbce6e091fe1f0b17f662701d"],
         ["docbook-xsl-nons", "docbook-xsl-nons-1.79.2-r13", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/docbook-xsl-nons-1.79.2-r13.apk", "4d5acd56ebda5c9ea847552ebf6c60fb98848b988cd320d04d1f19d37d7cce92"],
@@ -117,7 +117,7 @@ fn packages() {
         ["libevdev", "libevdev-1.13.6-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/libevdev-1.13.6-r0.apk", "bdb507ce2bf231b96925d60a4055cfdd64faaab496c446606c8024e7179a3469"],
         ["libevent", "libevent-2.1.13-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libevent-2.1.13-r0.apk", "f7318c096784be4f8ceffee8e223fa74119a5261143dc591c95bd4eaed8d4d0c"],
         ["libevent-dev", "libevent-dev-2.1.13-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libevent-dev-2.1.13-r0.apk", "418edb61d377af3fb02c63b80ecd8c71fca6d29d4f5abb88164ab1477c79d7eb"],
-        ["libffi-dev", "libffi-dev-3.8.2-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libffi-dev-3.8.2-r1.apk", "2a040966491e7fee8a9be0e729de0f3f73b4d881e057609ed1b2658253912fca"],
+        ["libffi-dev", "libffi-dev-3.8.3-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libffi-dev-3.8.3-r0.apk", "659d056096f39a72cdf857be6cd846c820cfee57a105cadcfd47554c6144d278"],
         ["libfontenc", "libfontenc-1.1.10-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libfontenc-1.1.10-r0.apk", "345fe092f780397ededb5ad851179dfefc3acf09f0853c5b1c9462e392ed3caf"],
         ["libfontenc-dev", "libfontenc-dev-1.1.10-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libfontenc-dev-1.1.10-r0.apk", "a9a33cf7d402dbdfb3223a85eb7437e4c5215a62b8960021a6f5cd0fe0d01f34"],
         ["libformw", "libformw-6.6_p20261114-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libformw-6.6_p20261114-r0.apk", "ff91c2cbc2e699631e7cfba52e6330fbbb5d9b8a000fc072653e58aaf1f7340b"],
@@ -237,22 +237,22 @@ fn packages() {
         ["py3-packaging-pyc", "py3-packaging-pyc-26.3-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/py3-packaging-pyc-26.3-r0.apk", "774a8faeac3f1d2e1e2a1d3fdd983c526fe7947e1bd5313f82c386d73b5f2ab1"],
         ["py3-parsing", "py3-parsing-3.3.3-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/py3-parsing-3.3.3-r0.apk", "b05eea2ae1e7d13b432dee366a25eaaec53a5853ccdf2ae5fb4977c46aacda31"],
         ["py3-parsing-pyc", "py3-parsing-pyc-3.3.3-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/py3-parsing-pyc-3.3.3-r0.apk", "b48cc4ebadf026468a05544df0c908b9b1e3cc57e40d352847f46c4605ddc32d"],
-        ["pyc", "pyc-3.14.10-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/pyc-3.14.10-r1.apk", "9331dc5585c71662b89f19632efe56b5cb972ac00e6ab93b995a26f92c99af53"],
-        ["python3", "python3-3.14.10-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/python3-3.14.10-r1.apk", "1fb301c5db841fe9532143ecb13a7561cee0d68eaa8c2968b342dc22edba8c28"],
-        ["python3-pyc", "python3-pyc-3.14.10-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/python3-pyc-3.14.10-r1.apk", "e4b345c0bb2f26f281ec4c05936a535e616618aff8577116ce8c64be976fabdc"],
-        ["python3-pycache-pyc0", "python3-pycache-pyc0-3.14.10-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/python3-pycache-pyc0-3.14.10-r1.apk", "f0ddc43b1804ea16d14316e19714d06f02befd456b56b24210d1e2120adcc1b8"],
-        ["qt6-qtbase", "qt6-qtbase-6.12.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtbase-6.12.0-r0.apk", "f980ba00e5f4ae83436fe0841345038ffe1c4b8f4c88143cbdb4b8c28fd38b26"],
-        ["qt6-qtbase-dev", "qt6-qtbase-dev-6.12.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtbase-dev-6.12.0-r0.apk", "2718d5f20549af87215418064c5811b69dcc3b23251e2364dd17a291df0ca9f8"],
-        ["qt6-qtbase-mysql", "qt6-qtbase-mysql-6.12.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtbase-mysql-6.12.0-r0.apk", "d688f02e7e41d11d5274eca1a9b265921f7ab54b678c9ad3f46e183bf88e05e3"],
-        ["qt6-qtbase-odbc", "qt6-qtbase-odbc-6.12.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtbase-odbc-6.12.0-r0.apk", "452e26e4009a69a14ac75253aba0fce34a085e40759fe937fba7c9db0b5838c3"],
-        ["qt6-qtbase-postgresql", "qt6-qtbase-postgresql-6.12.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtbase-postgresql-6.12.0-r0.apk", "932eef1350edf7c670937102deecce432dface98cc17e6e9156a61f295517c93"],
-        ["qt6-qtbase-sqlite", "qt6-qtbase-sqlite-6.12.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtbase-sqlite-6.12.0-r0.apk", "4c67b90822b7200789ec220311f34a6aea3647acbc2c5c49cd6060b26ce1afdc"],
-        ["qt6-qtbase-wayland", "qt6-qtbase-wayland-6.12.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtbase-wayland-6.12.0-r0.apk", "44e29f4b6ada41be4697bcadab30d81ac7a4fc9e8770807b59249e736e51a9ab"],
-        ["qt6-qtbase-x11", "qt6-qtbase-x11-6.12.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtbase-x11-6.12.0-r0.apk", "92e6a1a4b3feb00bfa702f7076a5416b2ee0729e4ae75229b6422a8b29503f15"],
-        ["qt6-qtdeclarative", "qt6-qtdeclarative-6.12.0-r2", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtdeclarative-6.12.0-r2.apk", "68df3f8a4f736ca694dd8f9e7f34f54fb379526af3f140e1d97319cda8c4cb63"],
-        ["qt6-qtsvg", "qt6-qtsvg-6.12.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtsvg-6.12.0-r0.apk", "71006bee79fe5f952894a2ce85de63582b1a076941ae6c6b687489205e9cedea"],
-        ["qt6-qtsvg-dev", "qt6-qtsvg-dev-6.12.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtsvg-dev-6.12.0-r0.apk", "27bcef1c12cc8b3f0c387dc9897ec0844cde9488ef6b8caf6f45c6bad8172f90"],
-        ["qt6-qtwayland", "qt6-qtwayland-6.12.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtwayland-6.12.0-r0.apk", "e4d962ccc614148d1bbcfd15d3b2d278c56fab53c6c82f39d367ab488d7015f0"],
+        ["pyc", "pyc-3.14.11-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/pyc-3.14.11-r0.apk", "fcc8438e77fbbb036dfc064906d7a9fd7a72a800caa927f327c19760e474bb2f"],
+        ["python3", "python3-3.14.11-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/python3-3.14.11-r0.apk", "e7fe22b174ace85288bbd03a67a639f0bc3aab121950666f4afb8a2d13fbb6e2"],
+        ["python3-pyc", "python3-pyc-3.14.11-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/python3-pyc-3.14.11-r0.apk", "cb066227f3ac6fe98031d23006df3772e2da8ce2c3244f17bc1e3a797ce382d2"],
+        ["python3-pycache-pyc0", "python3-pycache-pyc0-3.14.11-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/python3-pycache-pyc0-3.14.11-r0.apk", "b2a50521a3e431f02d5af91126a7c1c7ece80366cb978a68e1e3c380eca6f28f"],
+        ["qt6-qtbase", "qt6-qtbase-6.12.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtbase-6.12.1-r0.apk", "b6d1072fea8e2c1f9575a3bf216c4ffc388e8046fad96bf4899457c34ebcdf82"],
+        ["qt6-qtbase-dev", "qt6-qtbase-dev-6.12.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtbase-dev-6.12.1-r0.apk", "6a035966f0d1b84f1247db84b15ce74577193d20f7a51ef3e805ce426a4e5457"],
+        ["qt6-qtbase-mysql", "qt6-qtbase-mysql-6.12.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtbase-mysql-6.12.1-r0.apk", "fe3e536e9d3fb47118e7c7688e145394f510c901cf7ab722447b4dfa793332f9"],
+        ["qt6-qtbase-odbc", "qt6-qtbase-odbc-6.12.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtbase-odbc-6.12.1-r0.apk", "6e1a4b12ef7eebd21d8bd95226da15f13fb893893871ef1a7ca278fd3946bab1"],
+        ["qt6-qtbase-postgresql", "qt6-qtbase-postgresql-6.12.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtbase-postgresql-6.12.1-r0.apk", "1908d65e251773399be4a92268c7709b04ff88759dcc07ea9f7b1b3939c9a651"],
+        ["qt6-qtbase-sqlite", "qt6-qtbase-sqlite-6.12.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtbase-sqlite-6.12.1-r0.apk", "a1b13a5bf09e9fdb9f149dda252c637f690b2765fece4a1fd8e49b32867e7854"],
+        ["qt6-qtbase-wayland", "qt6-qtbase-wayland-6.12.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtbase-wayland-6.12.1-r0.apk", "5a4ebeb2840a69f90ee9e7b37e2f5b4f1efb3bccef40133e30aaea13975c07fb"],
+        ["qt6-qtbase-x11", "qt6-qtbase-x11-6.12.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtbase-x11-6.12.1-r0.apk", "f128aa830a639a66def3725000296ba8fd5fabe0f8ec4f1884b7cb0d90da10dc"],
+        ["qt6-qtdeclarative", "qt6-qtdeclarative-6.12.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtdeclarative-6.12.1-r0.apk", "33c5f9a6ef891f5a72324658e582aa7fbbbd81eade7c6b66f94d88c9a6d5da59"],
+        ["qt6-qtsvg", "qt6-qtsvg-6.12.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtsvg-6.12.1-r0.apk", "2a570bf1f867fca179e5362796172c13e71b099847a9f88bad9560ff2a3e772c"],
+        ["qt6-qtsvg-dev", "qt6-qtsvg-dev-6.12.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtsvg-dev-6.12.1-r0.apk", "ddb939280fbf6a12fad258be65235cb996af4b12747b5e40d94280d69e7a79f4"],
+        ["qt6-qtwayland", "qt6-qtwayland-6.12.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/qt6-qtwayland-6.12.1-r0.apk", "144d1afe40a049698087bc8a38c75acd425c1207bea456763e631618c3158055"],
         ["rhash-libs", "rhash-libs-1.4.6-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/rhash-libs-1.4.6-r1.apk", "a69782237f878cd7f967a5cffc40d2b8e5e46f03a9c98c0add29cccc803d05f7"],
         ["rust", "rust-1.100.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/rust-1.100.1-r0.apk", "68f683fd97896b3f3133d9b7fcb87cdedeaf82270c5b641d204c1c3ef922ab94"],
         ["samurai", "samurai-1.3-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/samurai-1.3-r0.apk", "6de27dbc813e8da1fd3e83f1e659826a3eeb24a0056104b42596b61014eb0dc2"],

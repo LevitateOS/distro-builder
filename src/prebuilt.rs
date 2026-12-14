@@ -1,6 +1,6 @@
 //! Prebuilt programs of our own tools, the TUI binary, the desktop apps (Qt), the
-//! display server compiled from source (XLibre on AcornOS) and the login screen
-//! (reclogin).
+//! display server compiled from source (XLibre on AcornOS), the login screen
+//! (reclogin) and the Rust core utilities of EmberOS.
 //!
 //! An OS build needs the same few programs again and again. Each is identified by a
 //! **key**: the SHA-256 of everything its compile depends on (the source closure the
@@ -83,10 +83,14 @@ pub enum Family {
     /// service, account and brand files), compiled per distro against its own libpam,
     /// libinput and libxkbcommon: its `name` is the distro id.
     LoginScreen,
+    /// The Rust core utilities compiled for a base that cannot run upstream's program
+    /// (`crate::core_utilities`, EmberOS): the program and its licences, one entry per
+    /// such distro: its `name` is the distro id.
+    CoreUtilities,
 }
 
 impl Family {
-    pub const NAMES: &'static str = "tools, tui, desktop-apps, display-server, login-screen";
+    pub const NAMES: &'static str = "tools, tui, desktop-apps, display-server, login-screen, core-utilities";
 
     pub fn name(self) -> &'static str {
         match self {
@@ -95,6 +99,7 @@ impl Family {
             Self::DesktopApps => "desktop-apps",
             Self::DisplayServer => "display-server",
             Self::LoginScreen => "login-screen",
+            Self::CoreUtilities => "core-utilities",
         }
     }
 
@@ -105,13 +110,14 @@ impl Family {
             "desktop-apps" => Some(Self::DesktopApps),
             "display-server" => Some(Self::DisplayServer),
             "login-screen" => Some(Self::LoginScreen),
+            "core-utilities" => Some(Self::CoreUtilities),
             _ => None,
         }
     }
 
-    /// Whether the family's name is a distro id (one tree per distro).
+    /// Whether the family's name is a distro id (one entry per distro).
     pub fn per_distro(self) -> bool {
-        matches!(self, Self::DesktopApps | Self::DisplayServer | Self::LoginScreen)
+        matches!(self, Self::DesktopApps | Self::DisplayServer | Self::LoginScreen | Self::CoreUtilities)
     }
 }
 
@@ -382,6 +388,9 @@ impl Payload {
         match family {
             Family::Tools => Ok(Self::Files(crate::recipe::tools::tool_prebuilt_files(name)?)),
             Family::Tui => Ok(Self::Files(crate::tui_binary::PREBUILT_FILES.iter().map(|f| f.to_string()).collect())),
+            Family::CoreUtilities => {
+                Ok(Self::Files(crate::core_utilities::PREBUILT_FILES.iter().map(|f| f.to_string()).collect()))
+            }
             Family::DesktopApps | Family::DisplayServer | Family::LoginScreen => Ok(Self::Tree),
         }
     }
@@ -780,6 +789,7 @@ pub fn key_for(repo: &Path, family: Family, name: &str, distro: Option<&str>) ->
         Family::DesktopApps => desktop_apps_key(repo, &distro_contract::load(repo, name)?),
         Family::DisplayServer => display_server_key(repo, &distro_contract::load(repo, name)?),
         Family::LoginScreen => login_screen_key(repo, &distro_contract::load(repo, name)?),
+        Family::CoreUtilities => crate::core_utilities::prebuilt_key(repo, &distro_contract::load(repo, name)?),
     }
 }
 
@@ -792,7 +802,7 @@ pub struct Part {
 }
 
 /// Every prebuilt part: each tool package, the desktop apps and the login screen of every
-/// distro, the display server of every distro that compiles one, and each TUI binary once
+/// distro, the display server and the core utilities of every distro that compiles them, and each TUI binary once
 /// per libc (the first distro with that libc stands for the others: the key depends on the
 /// libc alone).
 pub fn list(repo: &Path) -> Result<Vec<Part>> {
@@ -809,6 +819,9 @@ pub fn list(repo: &Path) -> Result<Vec<Part>> {
                 parts.push(Part { family: Family::DisplayServer, name: id.clone(), distro: None });
             }
             parts.push(Part { family: Family::LoginScreen, name: id.clone(), distro: None });
+        }
+        if crate::core_utilities::Program::of(&variant) == crate::core_utilities::Program::Compiled {
+            parts.push(Part { family: Family::CoreUtilities, name: id.clone(), distro: None });
         }
         if !libcs.insert(variant.contract.profile.libc.bun_target()) {
             continue;
@@ -868,6 +881,10 @@ pub fn build(repo: &Path, family: Family, name: &str, distro: Option<&str>) -> R
         Family::LoginScreen => {
             let variant = distro_contract::load(repo, name)?;
             crate::login_screen::build_cache(&variant)?;
+        }
+        Family::CoreUtilities => {
+            let variant = distro_contract::load(repo, name)?;
+            crate::core_utilities::build_cache(repo, &variant)?;
         }
         Family::Tools => {
             crate::recipe::tools::compile_crate(repo, name)?;

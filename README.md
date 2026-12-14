@@ -287,7 +287,7 @@ sections 1 and 2; `src/compose.rs`), each a timeline step:
    whether identical) and counted in the log. `tree.tar`
    (`target::write_tree`'s format) is written on first use, and recipes get it
    with `packages.txt` as their `composed` directory input, which they check
-   against their locks. AcornOS installs its base lock with one apk run
+   against their locks, and `owners.txt` (the package each file is from). AcornOS installs its base lock with one apk run
    instead (`alpine-apk-base-tree.rhai`, in
    `.artifacts/work/apk-base-tree/<distro>`, reused by Recipe's own state):
    apk's database is one run's, so APKs are not composed.
@@ -297,11 +297,14 @@ sections 1 and 2; `src/compose.rs`), each a timeline step:
    applies
    what the packages' scripts would have done (on Fedora that includes the CA
    trust bundles `update-ca-trust` writes, which the builder generates), completes
-   the target metadata and drops caches and logs. Its inputs are the composed tree and
-   (AcornOS) the APKs: a configuration change never reruns it. On AcornOS it
+   the target metadata and drops caches and logs. Its inputs are the composed tree,
+   (AcornOS) the APKs, the uutils coreutils program, and (LevitateOS, EmberOS) the sudo-rs
+   programs: a configuration change never reruns it. On AcornOS it
    makes no BusyBox applet link for a command the desktop lock ships (its
-   `commands()`), so a group recipe's full-size tool never meets a base file. It
-   publishes the tree as one archive (`tree`).
+   `commands()`), so a group recipe's full-size tool never meets a base file.
+   Last, the Rust core utilities take the place of the GNU ones,
+   and on LevitateOS and EmberOS sudo-rs the place of C sudo (see "Core utilities" and
+   "sudo" below). It publishes the tree as one archive (`tree`).
 4. **System configuration** (the variant's rootfs recipe over
    `rootfs-producer.rhai`): copies that archive's tree (input `system`),
    applies `installed-system.rhai` with the builder's configuration inputs
@@ -311,6 +314,85 @@ sections 1 and 2; `src/compose.rs`), each a timeline step:
    completes the tree and runs the capability check. The desktop's shipped
    choices (Firefox's one bookmark, the Recipe launcher on the Plasma panel,
    the login screen, the look) are the group recipes' own configuration.
+
+### Core utilities
+
+LevitateOS, EmberOS and AcornOS run uutils coreutils (Rust) and keep GNU
+coreutils beside it (`src/core_utilities.rs`); AcornOCI has them with AcornOS's
+base tree.
+
+- The pin is `os-recipes/uutils-coreutils/metadata.rhai`, one version for all:
+  upstream's glibc program for LevitateOS (it reads users and groups through
+  NSS), its static musl program for AcornOS. `uutils-coreutils.rhai` downloads
+  it, through the download store and the mirror like any pinned file
+  (`cargo xtask mirror`).
+- EmberOS's program is compiled from the same commit, since upstream's glibc
+  program needs glibc 2.43 and Rocky Linux 10 has 2.39 (the static musl one has
+  no NSS and no login records). `uutils-coreutils-build.rhai` compiles it in the
+  compiler image, which is Rocky Linux 10, and stops when the program needs a
+  newer glibc than `glibc_limit()` of the pin. It has upstream's `openssl`
+  feature, linked to the system's OpenSSL (package `openssl-libs`), which Rocky's
+  GNU checksum utilities use too; that makes checksums of large files about twice
+  as fast and the start of every utility 1 to 2 ms slower. It lacks upstream's
+  profile training (PGO). The result is the prebuilt
+  `core-utilities ember` ("Prebuilt programs" below): after a new pin, a new
+  compiler image or a new notice, run `cargo xtask prebuilt build core-utilities ember`,
+  then `publish`; an image build compiles it when no release has it.
+- `os-recipes/core-utilities.rhai` puts it into the tree: the program at
+  `/usr/lib/uutils-coreutils/coreutils`, a link to it at each path where a
+  coreutils package put a utility the program lists, and the GNU program (on
+  AcornOS a link to Alpine's one program `/bin/coreutils`) in
+  `/usr/lib/gnu-coreutils/bin`. The names are worked out at every build from the
+  package owners and `coreutils --list`. The rpm and apk databases still name the
+  old paths, so `rpm -V coreutils` reports the replaced files.
+- GNU stays the default for `mv` on every system: the Rust one loses the modification
+  times of what it moves to another filesystem, and the set-user-ID bit of files
+  inside a moved folder (uutils/coreutils issue 6004). `faulty()` in
+  `core-utilities.rhai` names it; take it out when a release keeps both. It also
+  stays for `chcon` and `runcon` (LevitateOS, EmberOS; the Rust build has
+  no SELinux), `stdbuf` (AcornOS; the musl build has none) and `who`, `users` and
+  `pinky` (AcornOS; the static musl program has no login records).
+- Known differences of 0.13.0 from GNU 9.11 in the utilities that are Rust:
+  `ln -f` over an existing name reads `/dev/urandom`, so it fails in a root with
+  an empty `/dev`; no SELinux labels (`ls -l` dot, `-Z`); `stat -c %N` quotes
+  only names that need it; `id` can name a group twice; `stty speed` is missing;
+  on AcornOS `uname -o` says `Linux`; `sync FILE` writes out every filesystem,
+  not that file alone, so it can wait long; `cp` onto another user's file in
+  `/tmp` is refused even to root. EmberOS's GNU is 9.5; of its options the Rust
+  ones lack `cp --keep-directory-symlink`, `install --debug`, `split -u`,
+  `stat --cached`, `df --direct`, `ln -d` and some of `pr`; `df /proc` fails there
+  ("no file systems processed", exit 1).
+- The licence and the notice of the crates in the program go to
+  `/usr/share/licenses/uutils-coreutils/`. The notice is a file made once for each
+  version: `distro-builder --repo-root . artifact uutils-notice` writes it, with
+  `LEVITATE_RUST_SRC` naming the `library/` folder of the Rust the release was
+  compiled with (`rust()` of the pin) when rustup does not have it. One notice
+  covers the three programs, so writing it also needs the `rust-src` of the
+  compiler image's Rust. The build refuses a notice of another version or
+  without that Rust. `SOURCES.txt` lists the release's source and every crate of
+  its `Cargo.lock`.
+
+### sudo
+
+LevitateOS and EmberOS run sudo-rs (Rust); AcornOS has doas (`src/sudo_rs.rs`).
+
+- The pin is `os-recipes/sudo-rs/metadata.rhai`: upstream's release archive, one
+  for both. It needs glibc 2.34. `sudo-rs.rhai` downloads it, through the download
+  store and the mirror.
+- `os-recipes/sudo.rhai` puts it into the tree: `/usr/bin/sudo` is the program
+  itself, root:root 4111, with the links `sudoedit` and `sudo-rs`; `visudo` is
+  where the package had it (`/usr/bin`, on EmberOS `/usr/sbin`), with the link
+  `visudo-rs`. C sudo's programs, plugins (`/usr/libexec/sudo`), manual pages,
+  translations, `/etc/sudo.conf` and `/etc/sudo-ldap.conf` leave the tree.
+  Upstream's `su` is not installed: `su` stays util-linux's.
+- The distribution's `sudo` package stays in the lock for `/etc/sudoers`,
+  `/etc/sudoers.d` and `/etc/pam.d/sudo` and `sudo-i`. `rpm -V sudo` reports the
+  files that were replaced or left out. The build stops when the package no longer
+  has the files the step replaces or needs.
+- The licence and the notice of the crates go to `/usr/share/licenses/sudo-rs/`.
+  `distro-builder --repo-root . artifact sudo-rs-notice` writes the notice, as
+  above for the core utilities.
+- What people meet differently is in the website's docs, "Variants", "sudo".
 
 Acquire the base package closure explicitly with
 `cargo xtask build rootfs-source <distro>` when it must be refreshed. A
@@ -388,7 +470,7 @@ Every line the builder prints starts with the local time (`HH:MM:SS`; `tprintln!
 ## Prebuilt programs
 
 Our own tools (`recpart`, `recstrap`, `recab`, `recguest`, `recupdate`, `recweb`, `recipe`, `install-split`), the TUI
-binary (`install-tui`), the Qt desktop apps (family `desktop-apps`, one whole tree per distro: programs, menu entries, polkit actions, Recipe's metadata, kept with exact modes and links) the display server (family `display-server`, AcornOS only) and the login screen (family `login-screen`, reclogin, one tree per distro) are identified by a **key**, the SHA-256 of
+binary (`install-tui`), the Qt desktop apps (family `desktop-apps`, one whole tree per distro: programs, menu entries, polkit actions, Recipe's metadata, kept with exact modes and links) the display server (family `display-server`, AcornOS only), the login screen (family `login-screen`, reclogin, one tree per distro) and EmberOS's Rust core utilities (family `core-utilities`, the program with its licences) are identified by a **key**, the SHA-256 of
 everything their compile depends on (`src/prebuilt.rs`): the prepared source closure,
 the compile recipe, the target, the runtime images its recipes run in (the compiler image,
 the minimal image, each only where a recipe of the part runs in it) and Recipe's two behaviour
@@ -404,8 +486,8 @@ program says which: `[prebuilt] recab: local|downloaded|compiled <key16>`.
 
 - `release build --exact` never uses prebuilts and touches no cache.
 - `--no-prebuilt` (`cargo xtask build ... --no-prebuilt`) compiles but still fills the cache.
-- `distro-builder prebuilt key <tools|tui|desktop-apps|display-server|login-screen> <name> [--distro <id>]` prints the key (CI uses it);
-  a TUI key needs `--distro` for its libc; for `desktop-apps`, `display-server` and `login-screen` the name is the distro and no flag is taken.
+- `distro-builder prebuilt key <tools|tui|desktop-apps|display-server|login-screen|core-utilities> <name> [--distro <id>]` prints the key (CI uses it);
+  a TUI key needs `--distro` for its libc; for the other families but `tools` the name is the distro and no flag is taken.
 - The desktop apps key covers `tools/gui` (tracked files, modes, worktree content), the base and apps-build
   locks, the apps-build root, both preseed recipes and `desktop-apps.rhai` with their imports, the
   images the apps-build root is made in (the minimal image), Recipe's declared versions, the distro and its libc. On a hit `desktop_apps.rs` skips
@@ -433,7 +515,7 @@ program says which: `[prebuilt] recab: local|downloaded|compiled <key16>`.
   image build does and prints its key, the cache directory and one line saying where it came from: `from the local
   cache`, `downloaded tools-<key16>` or `compiled here`. `prebuilt build` always compiles; `get` compiles only when
   the cache and the release both miss (`cargo xtask release recipe` uses it for the Recipe program).
-- `distro-builder prebuilt publish <tools|tui|desktop-apps|display-server|login-screen> <name> [--distro <id>]` (also `cargo xtask
+- `distro-builder prebuilt publish <tools|tui|desktop-apps|display-server|login-screen|core-utilities> <name> [--distro <id>]` (also `cargo xtask
   prebuilt publish ...`, run as the user) uploads the cache entry of the current key with
   `gh`: it creates the release if missing, never replaces an asset with different bytes, and
   uploads `<family>-<name>.tar.gz` before `prebuilt.json`.

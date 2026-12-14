@@ -162,6 +162,14 @@ fn run(repo: &Path, command: Command) -> Result<()> {
             println!("{}", output.display());
             Ok(())
         }
+        Command::UutilsNotice => {
+            println!("{}", distro_builder::core_utilities::write_notice(repo)?.display());
+            Ok(())
+        }
+        Command::SudoRsNotice => {
+            println!("{}", distro_builder::sudo_rs::write_notice(repo)?.display());
+            Ok(())
+        }
         Command::PreseedRootfsSource {
             distro,
             flavour,

@@ -136,11 +136,17 @@ fn installed_files() {
         ["etc/reclogin.conf", 0o644, "dist/reclogin.conf"],
         ["usr/lib/sysusers.d/reclogin.conf", 0o644, "dist/sysusers/reclogin.conf"],
         [brand + "brand.json", 0o644, "assets/" + os_id + "/brand.json"],
-        [brand + "background.png", 0o644, "assets/" + os_id + "/background.png"],
         ["usr/share/licenses/reclogin/LICENSE-MIT", 0o644, "notice:LICENSE-MIT"],
         ["usr/share/licenses/reclogin/LICENSE-APACHE", 0o644, "notice:LICENSE-APACHE"],
         ["usr/share/licenses/reclogin/THIRD-PARTY-LICENSES.txt", 0o644, "notice:THIRD-PARTY-LICENSES.txt"],
     ];
+    // The background pictures brand.json lists (the greeter picks one at
+    // random at every start): the same names as its "backgrounds".
+    let pictures = if os_id == "levitateos" { ["tree.png", "balloon.png", "greenhouse.png"] }
+                   else { ["sprout.png", "squirrel.png", "window.png"] };
+    for picture in pictures {
+        files.push([brand + "backgrounds/" + picture, 0o644, "assets/" + os_id + "/backgrounds/" + picture]);
+    }
     // The guest (stage 7): where tools/reclogin/README.md, "Files under dist/
     // for the guest", installs each file. The account comes with the
     // sysusers.d file above.

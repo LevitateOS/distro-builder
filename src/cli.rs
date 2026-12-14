@@ -59,9 +59,9 @@ pub enum Command {
         output: PathBuf,
     },
     /// Print the key of a prebuilt (`prebuilt::Key`): `family` is `tools`,
-    /// `tui`, `desktop-apps`, `display-server` or `login-screen`, `name` a tool
-    /// package, a TUI binary (`install-tui`) or, for the desktop apps, the display
-    /// server and the login screen, the distro; a TUI's libc comes from `distro`.
+    /// `tui`, `desktop-apps`, `display-server`, `login-screen` or `core-utilities`,
+    /// `name` a tool package, a TUI binary (`install-tui`) or, for the others, the
+    /// distro; a TUI's libc comes from `distro`.
     PrebuiltKey {
         family: String,
         name: String,
@@ -118,6 +118,10 @@ pub enum Command {
         package: String,
         output: PathBuf,
     },
+    /// Write the third-party notice of the pinned uutils coreutils release again.
+    UutilsNotice,
+    /// Write the third-party notice of the pinned sudo-rs release again.
+    SudoRsNotice,
     /// Run `distro`'s rootfs-source acquisition of `flavour`'s lock: the base
     /// lock, or the desktop lock (what the group recipes pin beyond the base,
     /// which fills the release medium's package cache); `refresh` acquires
@@ -146,12 +150,14 @@ pub fn usage() -> String {
          transform build product-erofs <prepared_dir>       write a prepared product's EROFS images\n  \
          container pack <prepared_dir>                      pack a prepared container product's tree as an OCI layout tar\n  \
          artifact prepare-tool-source <package> <dir>       write a tool's offline source tree\n  \
+         artifact uutils-notice                             write the third-party notice of the pinned uutils coreutils release again (needs the network and the rust-src of the Rust it names and of the compiler image's)\n  \
+         artifact sudo-rs-notice                            write the third-party notice of the pinned sudo-rs release again (needs the network and the rust-src of the Rust it names)\n  \
          artifact preseed-rootfs-source <distro> [--desktop] [--refresh]  acquire a distro's base (or desktop) lock\n  \
-         prebuilt key <tools|tui|desktop-apps|display-server|login-screen> <name> [--distro <id>]    print the key of a prebuilt (a tool package; install-tui, which needs --distro; or desktop-apps/display-server/login-screen <distro>)\n  \
+         prebuilt key <tools|tui|desktop-apps|display-server|login-screen|core-utilities> <name> [--distro <id>]    print the key of a prebuilt (a tool package; install-tui, which needs --distro; or desktop-apps/display-server/login-screen/core-utilities <distro>)\n  \
          prebuilt list                                      print every prebuilt part (<family> <name> [--distro <id>]), one per line\n  \
-         prebuilt build <tools|tui|desktop-apps|display-server|login-screen> <name> [--distro <id>]  compile that part into the local cache (no download, no ISO; needs root) and print its key and cache directory\n  \
+         prebuilt build <tools|tui|desktop-apps|display-server|login-screen|core-utilities> <name> [--distro <id>]  compile that part into the local cache (no download, no ISO; needs root) and print its key and cache directory\n  \
          prebuilt get tools <name>                          take a tool package like an image build does (local cache, else download of tools-<key16>, else compile) and print its key, cache directory and where it came from\n  \
-         prebuilt publish <tools|tui|desktop-apps|display-server|login-screen> <name> [--distro <id>]  upload the local cache entry of that key to the prebuilt repository's release with gh\n  \
+         prebuilt publish <tools|tui|desktop-apps|display-server|login-screen|core-utilities> <name> [--distro <id>]  upload the local cache entry of that key to the prebuilt repository's release with gh\n  \
          prebuilt publish-runtime                           compress the Recipe runtime images (compiler and minimal) and upload each to its release recipe-runtime-<digest16> with gh",
         releases = ProductId::list(ProductId::iso_products()),
         products = ProductId::list(ProductId::ALL),
@@ -267,6 +273,8 @@ impl Command {
             Self::PrepareToolSource { package, output } => {
                 push(&[&"artifact", &"prepare-tool-source", package, output])
             }
+            Self::UutilsNotice => push(&[&"artifact", &"uutils-notice"]),
+            Self::SudoRsNotice => push(&[&"artifact", &"sudo-rs-notice"]),
             Self::PreseedRootfsSource {
                 distro,
                 flavour,
@@ -404,6 +412,8 @@ pub fn parse(args: &[String]) -> Result<(PathBuf, Command), Usage> {
             package: package.to_string(),
             output: output.into(),
         },
+        ["artifact", "uutils-notice"] => Command::UutilsNotice,
+        ["artifact", "sudo-rs-notice"] => Command::SudoRsNotice,
         ["artifact", "preseed-rootfs-source", id, flags @ ..]
             if flags
                 .iter()

@@ -78,7 +78,6 @@ fn installed_sources(os_id: &str, init: &str) -> Vec<String> {
         "dist/reclogin.conf".into(),
         "dist/sysusers/reclogin.conf".into(),
         format!("assets/{os_id}/brand.json"),
-        format!("assets/{os_id}/background.png"),
         format!("dist/pam/reclogin-guest.{os_id}"),
         "dist/guest/50-reclogin-guest.limits.conf".into(),
         "dist/guest/50-reclogin-guest.sshd.conf".into(),
@@ -87,6 +86,15 @@ fn installed_sources(os_id: &str, init: &str) -> Vec<String> {
         "dist/guest/guest-home/.config/autostart/reclogin-guest-notice.desktop".into(),
     ]
     .into();
+    // The background pictures brand.json lists, as the recipe's `pictures`.
+    let pictures: [&str; 3] = if os_id == "levitateos" {
+        ["tree.png", "balloon.png", "greenhouse.png"]
+    } else {
+        ["sprout.png", "squirrel.png", "window.png"]
+    };
+    for picture in pictures {
+        files.push(format!("assets/{os_id}/backgrounds/{picture}"));
+    }
     for font in [
         "Newsreader.ttf",
         "Newsreader-Italic.ttf",

@@ -13,12 +13,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::compose;
+use crate::core_utilities;
 use crate::pipeline::configured;
 use crate::pipeline::paths::resolve_repo_path;
 use crate::recipe::rootfs_source::{
     lock_rows, materialize_rootfs_from_recipe, preseed_inputs, RootfsSourceRecipeSpec,
 };
 use crate::recipe::Invocation;
+use crate::sudo_rs;
 
 /// The system's `/etc/os-release`: its identity and distro profile, from the
 /// contract. The system recipe writes it (`installed-system.rhai`). `LOGO`
@@ -136,8 +138,11 @@ pub(crate) const ROOT_EFFECTS_RECIPE: &str = "distro/builder/os-recipes/root-eff
 ///    AcornOS installs its base lock's APKs (`alpine-apk-base-tree.rhai`).
 /// 2. **compose** (LevitateOS): the base lock's packages composed on the host.
 /// 3. **package effects** (`<backend>-package-effects.rhai`): the composed
-///    tree with what the packages' scripts would have done. Its inputs are
-///    the packages only.
+///    tree with what the packages' scripts would have done and
+///    the Rust core utilities (`crate::core_utilities`) in place
+///    of the GNU ones, and on LevitateOS and EmberOS sudo-rs
+///    (`crate::sudo_rs`) in place of C sudo. Its inputs are the packages and
+///    those programs only.
 /// 4. **system configuration** (the variant's rootfs recipe, over
 ///    `rootfs-producer.rhai`): that tree configured as the installable
 ///    system, with the root effects recipe, and the capability check.
@@ -225,6 +230,14 @@ pub fn materialize_rootfs_source(variant: &Variant) -> Result<PathBuf> {
     // 3: the packages' effects.
     step(&format!("package effects ({})", file_name(&effects_recipe)?));
     add_input(&mut effects_inputs, "composed", view.path().to_path_buf())?;
+    for (name, path) in core_utilities::payload(repo, variant, &work)? {
+        add_input(&mut effects_inputs, name, path)?;
+    }
+    if sudo_rs::applies(variant) {
+        for (name, path) in sudo_rs::payload(repo, &work)? {
+            add_input(&mut effects_inputs, name, path)?;
+        }
+    }
     let mut invocation = Invocation::new(repo, "install", &effects_recipe, work.join(stem(&effects_recipe)?));
     for (name, path) in &effects_inputs {
         invocation = invocation.input(name, path);
@@ -325,6 +338,10 @@ fn configured_fields(
         }
     }
     fields.push(("effects-recipe".into(), compose::recipe_identity(repo, effects_recipe)?));
+    fields.extend(core_utilities::key_fields(repo, variant)?);
+    if sudo_rs::applies(variant) {
+        fields.extend(sudo_rs::key_fields(repo)?);
+    }
     fields.push(("system-recipe".into(), compose::recipe_identity(repo, recipe)?));
     for (name, text) in texts {
         fields.push((format!("text-{name}"), sha256(text.as_bytes())));

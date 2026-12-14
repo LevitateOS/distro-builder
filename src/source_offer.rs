@@ -194,7 +194,11 @@ fn group_note(title: &str, backend: PackageBackend, upstream: distro_contract::P
         group::RECIPES => {
             "Components built or taken from a pinned source by a recipe (SOURCES of the default set's recipes \
              and their dependencies, and of the display server): the pinned file, or git archive of the pinned \
-             commit. LevitateOS's own programs are not listed: their source is \
+             commit. The Rust core utilities (uutils-coreutils: its own release on LevitateOS and AcornOS, compiled from the \
+             same commit for EmberOS, as distro/builder/os-recipes/uutils-coreutils/metadata.rhai pins it): git archive of the \
+             release's commit, and every crates.io package its Cargo.lock names (uutils-coreutils/crate/<name>). \
+             The same for the sudo of LevitateOS and EmberOS (sudo-rs, distro/builder/os-recipes/sudo-rs/metadata.rhai). \
+             LevitateOS's own programs are not listed: their source is \
              https://github.com/LevitateOS/LevitateOS and the repositories it names."
         }
         group::BUN => {

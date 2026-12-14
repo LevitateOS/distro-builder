@@ -4,16 +4,19 @@ const RECIPE_API = 1;
 // base tree (`alpine-apk-base-tree.rhai`: the base lock's APKs installed by
 // the locked apk.static, without their scripts, and captured). The packages'
 // scripts never ran, so `package_effects` does what they would have done.
+// The Rust core utilities (`coreutils`, the output of `uutils-coreutils.rhai`)
+// then take the place of the GNU ones (`core-utilities.rhai`).
 // The system recipe (`alpine-live-source-rootfs.rhai`) configures the tree
 // this publishes. The desktop lock (what the group recipes in recipes/ pin
 // beyond the base) is read only for the commands it ships, which BusyBox
 // leaves to them.
-const NEEDS = #{ inputs: #{ composed: "directory", apks: "directory" }, outputs: #{ tree: "file" }, memory_mib: 8192, storage_max_objects: 262144, timeout_secs: 14400, runtime: "minimal" };
+const NEEDS = #{ inputs: #{ composed: "directory", apks: "directory", coreutils: "directory", coreutils_notice: "file" }, outputs: #{ tree: "file" }, memory_mib: 8192, storage_max_objects: 262144, timeout_secs: 14400, runtime: "minimal" };
 const PACKAGE = #{ name: "alpine-apk-package-effects", description: "The locked Alpine APK set with its packages' effects" };
 import "sources/acorn-apk-lock.rhai" as lock;
 import "sources/acorn-apk-desktop-lock.rhai" as desktop_lock;
 import "system-files.rhai" as system;
 import "audit-rules.rhai" as audit;
+import "core-utilities.rhai" as utilities;
 
 fn apk_file(row) { join_path(INPUTS.apks, basename(row[2])) }
 
@@ -41,6 +44,24 @@ fn package_effects(root) {
     drop_stock_guest(root);
     progress(0, 0, "package effects: audit rules");
     audit_rules(root);
+    progress(0, 0, "package effects: core utilities");
+    utilities::make_default(root, INPUTS.coreutils, INPUTS.coreutils_notice, gnu_coreutils(root));
+}
+
+// The paths of the GNU coreutils packages (coreutils, coreutils-env, ...),
+// from apk's database in the tree: one paragraph for each package, in which an
+// F: line names a folder and the R: lines after it the files in it.
+fn gnu_coreutils(root) {
+    let paths = [];
+    for record in read_file(join_path(root, "lib/apk/db/installed")).split("\n\n") {
+        if !record.contains("\nP:coreutils\n") && !record.contains("\nP:coreutils-") { continue; }
+        let dir = "";
+        for line in record.split("\n") {
+            if line.starts_with("F:") { dir = line.sub_string(2); }
+            else if line.starts_with("R:") { paths.push(join_path(dir, line.sub_string(2))); }
+        }
+    }
+    paths
 }
 
 // Alpine has no augenrules, and its OpenRC script loads /etc/audit/audit.rules

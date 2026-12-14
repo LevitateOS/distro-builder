@@ -53,6 +53,8 @@ const LICENCE_PREFIXES: [&str; 5] = ["LICENSE", "LICENCE", "COPYING", "NOTICE", 
 /// Names the standard library folder (`.../lib/rustlib/src/rust/library`) when
 /// the pinned toolchain's `rust-src` is not installed through rustup.
 const RUST_SRC_ENV: &str = "LEVITATE_RUST_SRC";
+/// The same folder in an installed toolchain.
+const RUST_SRC: &str = "lib/rustlib/src/rust/library";
 /// Names the musl version when the pinned Rust is not in [`RUST_MUSL`].
 const MUSL_ENV: &str = "LEVITATE_MUSL_VERSION";
 /// Lets a crate without licence file and without a standard text in `LICENSES/`
@@ -60,8 +62,9 @@ const MUSL_ENV: &str = "LEVITATE_MUSL_VERSION";
 const MISSING_TEXT_ENV: &str = "LEVITATE_NOTICES_ALLOW_MISSING_TEXT";
 /// The musl each pinned Rust release's musl target bundles (its
 /// `lib/rustlib/x86_64-unknown-linux-musl/lib/self-contained/libc.a`). A new
-/// Rust pin adds its row and, when musl changed, the new COPYRIGHT file.
-const RUST_MUSL: &[(&str, &str)] = &[("1.99.0", "1.2.5")];
+/// Rust pin adds its row and, when musl changed, the new COPYRIGHT file. 1.89.0
+/// is the Rust of the uutils coreutils release (`core_utilities`).
+const RUST_MUSL: &[(&str, &str)] = &[("1.99.0", "1.2.5"), ("1.89.0", "1.2.3")];
 /// The line between entries.
 const RULE: &str = "================================================================================";
 
@@ -125,9 +128,10 @@ impl Notice {
         self.preface.push(line.into());
     }
 
-    /// Adds a fixed entry (once per name).
+    /// Adds a fixed entry (once per name and version: one notice may cover
+    /// programs compiled with two Rusts).
     pub fn add_fixed(&mut self, entry: Entry) {
-        if !self.fixed.iter().any(|e| e.name == entry.name) {
+        if !self.fixed.iter().any(|e| e.name == entry.name && e.version == entry.version) {
             self.fixed.push(entry);
         }
     }
@@ -148,27 +152,41 @@ impl Notice {
     /// vendored crates folder (a prepared tool source names it at
     /// `/inputs/source/vendor`, where only a recipe run sees it).
     pub fn add_workspace(&mut self, repo: &Path, manifest: &Path, vendor: Option<&Path>, packages: &[&str]) -> Result<()> {
-        let dir = manifest.parent().context("a manifest has a folder")?;
-        let mut cmd = Cmd::new("cargo")
-            .args(["metadata", "--offline", "--format-version", "1", "--filter-platform", TARGET, "--manifest-path"])
-            .arg(manifest)
-            .dir(dir)
-            .error_msg(format!(
-                "reading the crate graph of '{}' (cargo metadata --offline); the crates must be vendored or in cargo's cache",
-                manifest.display()
-            ));
-        if let Some(vendor) = vendor {
-            cmd = cmd.arg("--config").arg(format!("source.vendored-sources.directory={}", toml_string(vendor)?));
-        }
-        let metadata: Value = serde_json::from_str(&cmd.run()?.stdout).context("parsing cargo metadata")?;
-        for package in linked_packages(&metadata, packages)? {
+        self.add_linked(repo, &workspace_metadata(manifest, vendor, TARGET, &[])?, packages)
+    }
+
+    /// [`Notice::add_workspace`] for a crate graph already read ([`workspace_metadata`]).
+    pub fn add_linked(&mut self, repo: &Path, metadata: &Value, packages: &[&str]) -> Result<()> {
+        for package in linked_packages(metadata, packages)? {
             if package["source"].is_null() {
-                // Our own crates: the project's licence files cover them.
+                // The workspace's own crates: its licence files cover them.
                 continue;
             }
             let entry = crate_entry(repo, package, &[])?;
             self.crates.entry((entry.name.clone(), entry.version.clone())).or_insert(entry);
         }
+        Ok(())
+    }
+
+    /// Adds the OpenSSL that the crate `openssl-src` of `metadata` compiles and the
+    /// program links statically: a build dependency, so [`Notice::add_linked`] leaves
+    /// it out.
+    pub fn add_openssl_src(&mut self, metadata: &Value) -> Result<()> {
+        let package = metadata["packages"]
+            .as_array()
+            .and_then(|packages| packages.iter().find(|p| p["name"] == "openssl-src"))
+            .context("the crate graph has no openssl-src")?;
+        // 300.6.1+3.6.3: the crate's version and OpenSSL's.
+        let version = package["version"].as_str().and_then(|v| v.split_once('+')).context("openssl-src names no OpenSSL version")?.1;
+        let file = crate_root(package)?.join("openssl/LICENSE.txt");
+        self.add_fixed(Entry {
+            name: "OpenSSL".into(),
+            version: version.into(),
+            licence: "Apache-2.0".into(),
+            repository: "https://github.com/openssl/openssl".into(),
+            notes: vec!["libcrypto, which upstream's glibc program links statically.".into()],
+            texts: vec![Text { file: "LICENSE.txt".into(), body: read_text(&file)? }],
+        });
         Ok(())
     }
 
@@ -337,6 +355,28 @@ impl Notice {
     }
 }
 
+/// The crate graph of the workspace `manifest` (`cargo metadata --offline`) for
+/// `target`, with `features` on top of its default ones; `vendor` as in
+/// [`Notice::add_workspace`].
+pub fn workspace_metadata(manifest: &Path, vendor: Option<&Path>, target: &str, features: &[&str]) -> Result<Value> {
+    let dir = manifest.parent().context("a manifest has a folder")?;
+    let mut cmd = Cmd::new("cargo")
+        .args(["metadata", "--offline", "--format-version", "1", "--filter-platform", target, "--manifest-path"])
+        .arg(manifest)
+        .dir(dir)
+        .error_msg(format!(
+            "reading the crate graph of '{}' (cargo metadata --offline); the crates must be vendored or in cargo's cache",
+            manifest.display()
+        ));
+    if !features.is_empty() {
+        cmd = cmd.arg("--features").arg(features.join(","));
+    }
+    if let Some(vendor) = vendor {
+        cmd = cmd.arg("--config").arg(format!("source.vendored-sources.directory={}", toml_string(vendor)?));
+    }
+    serde_json::from_str(&cmd.run()?.stdout).context("parsing cargo metadata")
+}
+
 /// Writes `notice` as `dir/THIRD-PARTY-LICENSES.txt`, with the project's
 /// `LICENSE-MIT` and `LICENSE-APACHE` beside it.
 pub fn write_dir(repo: &Path, dir: &Path, notice: &Notice) -> Result<()> {
@@ -389,14 +429,7 @@ pub fn pinned_rust_version(repo: &Path) -> Result<String> {
 
 /// The pinned toolchain's standard library folder from its `rust-src`, and the
 /// toolchain's sysroot when it was found through rustup or `rustc`.
-fn rust_src_library(version: &str) -> Result<(PathBuf, Option<PathBuf>)> {
-    if let Some(path) = std::env::var_os(RUST_SRC_ENV).filter(|v| !v.is_empty()) {
-        let library = PathBuf::from(path);
-        if !library.join("std/Cargo.toml").is_file() {
-            bail!("{RUST_SRC_ENV}='{}' is not Rust's library/ folder (it has no std/Cargo.toml)", library.display());
-        }
-        return Ok((library, None));
-    }
+pub(crate) fn rust_src_library(version: &str) -> Result<(PathBuf, Option<PathBuf>)> {
     let sysroot = |cmd: Cmd| cmd.run().ok().map(|o| PathBuf::from(o.stdout.trim())).filter(|p| p.is_dir());
     let found = sysroot(Cmd::new("rustup").args(["run", version, "rustc", "--print", "sysroot"])).or_else(|| {
         let current = Cmd::new("rustc").arg("--version").run().ok()?;
@@ -406,6 +439,16 @@ fn rust_src_library(version: &str) -> Result<(PathBuf, Option<PathBuf>)> {
             .then(|| sysroot(Cmd::new("rustc").args(["--print", "sysroot"])))
             .flatten()
     });
+    let installed = found.as_ref().is_some_and(|root| root.join(RUST_SRC).join("std/Cargo.toml").is_file());
+    // One notice can need two Rusts, and the variable names one folder: it is for
+    // the Rust that is not installed.
+    if let Some(path) = std::env::var_os(RUST_SRC_ENV).filter(|v| !installed && !v.is_empty()) {
+        let library = PathBuf::from(path);
+        if !library.join("std/Cargo.toml").is_file() {
+            bail!("{RUST_SRC_ENV}='{}' is not Rust's library/ folder (it has no std/Cargo.toml)", library.display());
+        }
+        return Ok((library, None));
+    }
     let Some(root) = found else {
         bail!(
             "the notices take Rust's standard library from the pinned toolchain's rust-src, and Rust {version} is not \
@@ -413,7 +456,7 @@ fn rust_src_library(version: &str) -> Result<(PathBuf, Option<PathBuf>)> {
              library/ folder of Rust {version}'s rust-src"
         );
     };
-    let library = root.join("lib/rustlib/src/rust/library");
+    let library = root.join(RUST_SRC);
     if !library.join("std/Cargo.toml").is_file() {
         bail!(
             "Rust {version} has no rust-src at '{}': run `rustup component add rust-src --toolchain {version}`, or set \

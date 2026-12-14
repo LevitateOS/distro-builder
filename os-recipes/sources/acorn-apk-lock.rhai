@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "v3.25" }
-fn locked_on() { "2026-12-07" }
+fn locked_on() { "2026-12-14" }
 fn mirror() { "https://dl-cdn.alpinelinux.org/alpine/v3.25" }
 
 // The key Alpine signs the release's packages with: [file name, PEM].
@@ -15,7 +15,7 @@ fn signing_key() {
 
 // apk itself, which installs the packages: [name, name-version, URL, SHA256].
 fn apk_tools() {
-    ["apk-tools-static", "apk-tools-static-3.0.11-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/apk-tools-static-3.0.11-r0.apk", "4ff4777bbf81fae583c3d1834241b4b959eb3d5afc2913e25a9758c0ecf75520"]
+    ["apk-tools-static", "apk-tools-static-3.0.12-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/apk-tools-static-3.0.12-r0.apk", "0abcf82390dceba02437f7aab1b7aa0bc31569704452a594ce93e3fb3437398f"]
 }
 
 // [name, name-version, URL, SHA256]
@@ -54,12 +54,15 @@ fn packages() {
         ["coreutils-sha512sum", "coreutils-sha512sum-9.11-r3", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/coreutils-sha512sum-9.11-r3.apk", "2e78a1f613348d7dcd7a28fdc4d9a3d37347bfe8634612d162cdd32a3828a014"],
         ["cryptsetup", "cryptsetup-2.8.8-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/cryptsetup-2.8.8-r0.apk", "40d01818c32c96ca79f4dafc540a6fe45bb2f3324da759c1d682235ab699d3e8"],
         ["cryptsetup-libs", "cryptsetup-libs-2.8.8-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/cryptsetup-libs-2.8.8-r0.apk", "e74f5c087957bedfa6d79aba3e16ad19610bc8ae5ef75884fd565d9757f5f1f7"],
+        ["cryptsetup-openrc", "cryptsetup-openrc-2.8.8-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/cryptsetup-openrc-2.8.8-r0.apk", "ec9b80c1aca9e88fc27bce5e9395aa8497c69de63dfa8154ed1e7f01324579bc"],
         ["curl", "curl-8.23.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/curl-8.23.0-r0.apk", "992fc37eda1cba79263c7850599ac94e19fd4dceec9cfdebef710256e04d60a4"],
-        ["dbus", "dbus-1.16.4-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/dbus-1.16.4-r1.apk", "84fa5ba4afd6bc442ea2c2826eb06adb5625e57704df77e099c56f46d0f8ffa1"],
-        ["dbus-daemon-launch-helper", "dbus-daemon-launch-helper-1.16.4-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/dbus-daemon-launch-helper-1.16.4-r1.apk", "3bdad30fd1474085ccfb1f5805eba0fd5f429d8e3cc18fc8dfd7c4d29ace9438"],
-        ["dbus-libs", "dbus-libs-1.16.4-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/dbus-libs-1.16.4-r1.apk", "9eb7de5e9d1b7519ac762a85b5dc5e9284dfbde083e3e2a5345e51f0082b9792"],
-        ["dbus-openrc", "dbus-openrc-1.16.4-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/dbus-openrc-1.16.4-r1.apk", "5370748fc0d3769af37d8422f5e4832eb0fa01da1a5c6c732eebce80bff8bc8d"],
+        ["dbus", "dbus-1.16.6-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/dbus-1.16.6-r0.apk", "028bcf053d8bf6320d6486cfc5fd59a47f4cfedc7a435a68981528fbc83861e4"],
+        ["dbus-daemon-launch-helper", "dbus-daemon-launch-helper-1.16.6-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/dbus-daemon-launch-helper-1.16.6-r0.apk", "9d62d1adfb485aeb921bd32d8372bf922fb54e3f4794fb5ce28cc28049b36b3f"],
+        ["dbus-libs", "dbus-libs-1.16.6-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/dbus-libs-1.16.6-r0.apk", "41fa189a17d46879003cdebc02ac881c9c86ad95a89f2ab25d587783eb677304"],
+        ["dbus-openrc", "dbus-openrc-1.16.6-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/dbus-openrc-1.16.6-r0.apk", "dbb2c65d3399469b95580928b51a4a77fb1d31c33454c78255f0cf7747552903"],
+        ["device-mapper", "device-mapper-2.03.44-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/device-mapper-2.03.44-r1.apk", "5e9abc9643d780d99be94788dc28e1ba0c9517f76ec04340872841ea32361b5f"],
         ["device-mapper-libs", "device-mapper-libs-2.03.44-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/device-mapper-libs-2.03.44-r1.apk", "ac743ff1f5fa0865ceb6b16f138547e73a307ba1023f4d5d85f5db1fb0511af8"],
+        ["device-mapper-udev", "device-mapper-udev-2.03.44-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/device-mapper-udev-2.03.44-r1.apk", "f9a731fcaa9be73d545ff1001941724ccaf530244cddb9555434d2c75a534eae"],
         ["diffutils", "diffutils-3.12-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/diffutils-3.12-r0.apk", "4a4bdb91be1151a5a74ababfed06a54c4139e00c2084de042354ba5a08139335"],
         ["dmesg", "dmesg-2.42.4-r3", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/dmesg-2.42.4-r3.apk", "87c684bc59fc9aaf810032375494d2f38eeed1145786d0b40f2be266f3890502"],
         ["doas", "doas-6.8.2-r8", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/doas-6.8.2-r8.apk", "7020f80a930c5b84fe6cf453c431b351f6e1e350b26bbad12c64ea5e51dd9991"],
@@ -123,7 +126,7 @@ fn packages() {
         ["libelogind", "libelogind-255.24-r2", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/libelogind-255.24-r2.apk", "792d704978ed543b05297dd0bc8c4781ce4b0aa5ef0d8ffc8a664e6de0e36e7d"],
         ["libexpat", "libexpat-2.11.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libexpat-2.11.0-r0.apk", "1d397c489b4790fd35ff5d697882d5dfb3b91dc8d28b214812db36f7505760f6"],
         ["libfdisk", "libfdisk-2.42.4-r3", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libfdisk-2.42.4-r3.apk", "7255533d062bc91cf24dab24557a46d976e1a9a1cf084ee44c2da2461e94dd3c"],
-        ["libffi", "libffi-3.8.2-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libffi-3.8.2-r1.apk", "9b6d50397c6530786b42d380a1a5944ffe6d6e60ad79651f6e586a3df14a4b1b"],
+        ["libffi", "libffi-3.8.3-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libffi-3.8.3-r0.apk", "85f6ea7727424c3f9102b5f5809c8b191e211471ff60c765877427c44f38ec36"],
         ["libgcc", "libgcc-15.2.0-r9", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libgcc-15.2.0-r9.apk", "fa47fc50c5b1e8d99a4419203b64042d8c022e2d51d53c3770e3931a0ee68c16"],
         ["libidn2", "libidn2-2.3.8-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libidn2-2.3.8-r0.apk", "a94195a91e5b8fabdd36d15512c105ac57e4ed4e5f17fe9df9a640ab9912d119"],
         ["libintl", "libintl-1.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libintl-1.0-r0.apk", "815a91dcb0ddedd4825485da4d155fb9f3b627ad7ce4cc22b1e7c70d0d769e8c"],
@@ -134,7 +137,7 @@ fn packages() {
         ["libnl3", "libnl3-3.12.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libnl3-3.12.0-r0.apk", "542557a58cd907f1a8d7ce86db0310d9c57735d69d718d721a24773e7e201522"],
         ["libproc2", "libproc2-4.0.7-r2", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libproc2-4.0.7-r2.apk", "fc89cc8e315b5ca586c077d959582cde8f0c8724a4201f2b205e153f76fb5fd4"],
         ["libpsl", "libpsl-0.21.5-r3", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libpsl-0.21.5-r3.apk", "de8ff95a0a92d8820ec6fc35c8d4f70ed5e3bbedb6d7d2454d77f79d5bb778e3"],
-        ["libseccomp", "libseccomp-2.6.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libseccomp-2.6.1-r0.apk", "f9011d13ff8d3d09c55bbe0d1b80b96bfafb87902150b3906c2d0a1593a78445"],
+        ["libseccomp", "libseccomp-2.6.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libseccomp-2.6.2-r0.apk", "5a065c202c104fde8d4a80273e50366f92a7b1c26af40fc0aa9a0f9b0064d9fb"],
         ["libsmartcols", "libsmartcols-2.42.4-r3", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libsmartcols-2.42.4-r3.apk", "e5a7c506437741b3040c0bd136b0f8d72fcdc329f70cf982ca20aef9a9f4c5c5"],
         ["libssl3", "libssl3-3.5.10-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libssl3-3.5.10-r0.apk", "6a470f7a398d115425f2e0393408f5e13e6eba2eebb11091f488e51c91e5d5da"],
         ["libstdc++", "libstdc++-15.2.0-r9", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libstdc++-15.2.0-r9.apk", "f4929ec367086be137ccf13149faae1675e3a6d5affaa9ed3bb21d8202c3f37f"],
@@ -307,6 +310,7 @@ fn commands() {
         "coresched",
         "coreutils",
         "cp",
+        "cryptsetup",
         "csplit",
         "ctrlaltdel",
         "ctstat",
@@ -331,6 +335,9 @@ fn commands() {
         "dircolors",
         "dirname",
         "dmesg",
+        "dmsetup",
+        "dmstats",
+        "dmvdostats",
         "doas",
         "dosfsck",
         "dosfslabel",
@@ -424,6 +431,7 @@ fn commands() {
         "ifup",
         "ifupdown",
         "install",
+        "integritysetup",
         "ionice",
         "ip",
         "ipcmk",
@@ -673,6 +681,7 @@ fn commands() {
         "uuidgen",
         "uuidparse",
         "vdir",
+        "veritysetup",
         "vigr",
         "vipw",
         "vmstat",

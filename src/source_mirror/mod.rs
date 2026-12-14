@@ -201,6 +201,13 @@ enum How {
     Build(others::BuildTar),
 }
 
+/// Writes the `git archive` tar of `commit` of `url` to `out` (the fetched tree is
+/// kept in `.artifacts/cache/git`).
+pub(crate) fn archive_commit(repo: &Path, url: &str, commit: &str, name: &str, out: &Path) -> Result<()> {
+    let file = std::fs::File::create(out).with_context(|| format!("creating {}", out.display()))?;
+    others::archive_into(repo, url, commit, name, file)
+}
+
 /// An entry before its file is collected.
 struct Want {
     group: &'static str,
@@ -647,6 +654,8 @@ fn wants(ctx: &mut Ctx, variant: &Variant) -> Result<Vec<Want>> {
             ctx.fail("bun runtime", &format!("its source could not be named: {error:#}"), &way);
         }
     }
+    wants.extend(others::core_utilities(ctx)?);
+    wants.extend(others::sudo(ctx, variant)?);
     wants.push(others::build_tar(ctx.repo)?);
     wants.extend(rocky::wants(ctx, variant)?);
     match variant.contract.profile.packages {

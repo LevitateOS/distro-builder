@@ -30,15 +30,27 @@ coreutils, findutils, sed, grep and what the Recipe worker needs, a few megabyte
 `tools/recipe/bootstrap/ginux-minimal-image.json`) instead of the 1.3 GB compiler
 image: the preseeds, the unpack and base-tree steps, the APK package effects, the
 rootfs recipes, both apps-build roots, the live overlay, the release medium,
-`prebuilt-fetch`, `linux-prebuilt`, `linux-source`, `bun-toolchain`, `tui-binary`
+`prebuilt-fetch`, `linux-prebuilt`, `linux-source`, `bun-toolchain`, `uutils-coreutils`, `sudo-rs`, `tui-binary`
 and `root-effects`. What they start is a Recipe helper, a program of a root they
 are given (through that root's loader), a downloaded static or glibc program
 (`apk.static`, Bun) or those tools. The others stay in the compiler image for a
 program only it has: `fedora-rpm-package-effects` and `rocky-rpm-package-effects` (python3), `linux-deps`
-(rpm2cpio, cpio), `linux-compile`, `linux` and `busybox-static` (make, gcc), `tool-crate` and `install-tools` (cargo,
+(rpm2cpio, cpio), `linux-compile`, `linux` and `busybox-static` (make, gcc), `tool-crate`, `install-tools` and `uutils-coreutils-build` (cargo,
 gcc); `desktop-apps`, `xlibre` and `reclogin` run in the apps-build root.
 A program added to a minimal recipe must be in that image's `keep` list, with the
 libraries its `readelf -d` names.
+
+The core utilities of the three systems are uutils coreutils (Rust):
+`uutils-coreutils.rhai` downloads the release `uutils-coreutils/metadata.rhai`
+pins (LevitateOS, AcornOS), `uutils-coreutils-build.rhai` compiles the same
+release for EmberOS, whose glibc is too old for upstream's program, and
+`core-utilities.rhai`, which the package-effects recipes import, puts it in the place of GNU coreutils and the GNU programs into
+`/usr/lib/gnu-coreutils/bin` (the builder's README, "Core utilities").
+
+The sudo of LevitateOS and EmberOS is sudo-rs: `sudo-rs.rhai` downloads the
+release `sudo-rs/metadata.rhai` pins, and `sudo.rhai`, which the two RPM
+package-effects recipes import, puts it in the place of C sudo (the builder's
+README, "sudo").
 
 The initramfs busybox, one static binary for both variants, is built from
 source: `busybox-static.rhai` builds musl and then busybox.net's busybox,

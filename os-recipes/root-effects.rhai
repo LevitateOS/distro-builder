@@ -6,8 +6,8 @@ const RECIPE_API = 1;
 // the whole-root caches the packages' scripts and triggers would have
 // rebuilt, which never run: GSettings schemas, GIO modules, GdkPixbuf
 // loaders, GTK input methods, the MIME database, the font caches and the
-// X server's font indexes, icon caches and the desktop database. Each runs
-// only where the root has its tool and its files.
+// X server's font indexes, icon caches, the desktop database and systemd's
+// hardware database. Each runs only where the root has its tool and its files.
 //
 // Every tool is the root's own, run through the root's own dynamic loader
 // with the root's libraries first (the libc's loader names which: glibc on
@@ -47,7 +47,8 @@ const RERUN = true;
 // the library directory the caches live under].
 fn libc_of(root) {
     if is_file(join_path(root, "usr/lib64/ld-linux-x86-64.so.2")) {
-        return ["usr/lib64/ld-linux-x86-64.so.2", ["usr/lib64"], "usr/lib64"];
+        // systemd's programs find their shared library in its own folder.
+        return ["usr/lib64/ld-linux-x86-64.so.2", ["usr/lib64", "usr/lib64/systemd"], "usr/lib64"];
     }
     if is_file(join_path(root, "lib/ld-musl-x86_64.so.1")) {
         return ["lib/ld-musl-x86_64.so.1", ["lib", "usr/lib"], "usr/lib"];
@@ -335,6 +336,24 @@ fn desktop_database(job) {
     keep(job, join_path(farm, "mimeinfo.cache"), applications + "/mimeinfo.cache");
 }
 
+// udev's database of device properties (`systemd-hwdb update`), with the
+// entries the groups add: scanners (which get their user's access from it),
+// phones and players, drawing tablets, batteries. The base ships its own as
+// usr/lib/udev/hwdb.bin, which stays; systemd reads this path before it. The
+// sources are copied, not linked: with --root the tool reads an absolute link
+// as a path inside that root. AcornOS' eudev has no such program.
+fn hardware_database(job) {
+    let sources = "usr/lib/udev/hwdb.d";
+    let tool = program(job, ["systemd-hwdb"]);
+    if tool == "" || !is_dir(join_path(job.root, sources)) { return; }
+    let work = join_path(job.scratch, "hwdb");
+    if exists(work) { rm(work); }
+    mkdir(join_path(work, sources));
+    shell("cp -R '" + join_path(job.root, sources) + "/.' '" + join_path(work, sources) + "'");
+    run(job, tool, ["update", "--usr", "--root=" + work]);
+    keep(job, join_path(work, "usr/lib/udev/hwdb.bin"), "usr/lib/systemd/hwdb/hwdb.bin");
+}
+
 fn build(src, out) {
     let job = #{ root: INPUTS.root, system: out, scratch: join_path(WORK, "scratch") };
     let lib = libc_of(job.root)[2];
@@ -351,4 +370,5 @@ fn build(src, out) {
     fonts(job);
     icon_caches(job);
     desktop_database(job);
+    hardware_database(job);
 }

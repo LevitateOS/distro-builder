@@ -8,9 +8,11 @@
 //! [`pack_oci`] writes the filtered tree as a
 //! one-layer OCI image layout tar.
 //!
-//! What stays: `/bin/sh`, the CA bundle, Recipe, and the base tools a
+//! What stays: `/bin/sh`, the CA bundle, Recipe (with its small runtime
+//! image and the reference to the compiler image), and the base tools a
 //! container needs. What goes: recab and its A/B state, the desktop GUI
-//! programs, kernel modules and firmware, the bootloader/UKI bits, and
+//! programs, kernel modules and firmware, the bootloader/UKI bits, Recipe's
+//! 1.3 GB compiler image (Recipe downloads it when a recipe needs it), and
 //! `etc/hosts` (Recipe injects it into runs; an image must not contain it).
 
 use anyhow::{Context, Result};
@@ -58,6 +60,10 @@ const REMOVE: &[&str] = &[
     // are built on.
     "usr/lib/systemd/boot/efi/systemd-bootx64.efi",
     "usr/lib/systemd/boot/efi/linuxx64.efi.stub",
+    // Recipe's compiler image is 1.3 GB, nine tenths of the image (human
+    // decision 2026-12-14). Recipe downloads it when a recipe needs it: the
+    // `root-reference` stays, so it knows which image to fetch.
+    "usr/share/recipe/runtime/compiler.oci.tar",
 ];
 
 /// Strip what a container must not carry from the prepared `rootfs` tree and

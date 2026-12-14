@@ -160,6 +160,9 @@ pub(super) struct Fedora {
     release: String,
     keyring: Rc<Keyring>,
     key_id: Option<String>,
+    /// Rocky: the lock names `pub/rocky/<release>` (the release is not in the
+    /// vault yet), so source RPMs are tried there first.
+    rocky_on_pub: bool,
 }
 
 impl Fedora {
@@ -188,7 +191,11 @@ impl Fedora {
         } else {
             None
         };
-        Ok(Self { upstream, release, keyring, key_id })
+        let rocky_on_pub = upstream == distro_contract::PackageUpstream::Rocky && {
+            let marker = format!("/pub/rocky/{release}/");
+            lock_packages(variant)?.iter().any(|row| row.url.contains(&marker))
+        };
+        Ok(Self { upstream, release, keyring, key_id, rocky_on_pub })
     }
 
     /// The want of source RPM `file` (`name-version-release.src.rpm`).
@@ -196,13 +203,19 @@ impl Fedora {
         let (name, version, release) = split_srpm(file)?;
         let letter = name.chars().next()?.to_ascii_lowercase();
         if self.upstream == distro_contract::PackageUpstream::Rocky {
-            let candidates: Vec<Candidate> = ["BaseOS", "AppStream", "CRB"]
+            // The vault keeps a minor release for good; `pub/rocky/<release>`
+            // has it until the next minor release moves it there. Both are
+            // tried, the one the lock names first, so a pin works before and
+            // after the move.
+            let mut roots = [format!("vault/rocky/{}", self.release), format!("pub/rocky/{}", self.release)];
+            if self.rocky_on_pub {
+                roots.reverse();
+            }
+            let candidates: Vec<Candidate> = roots
                 .iter()
-                .map(|repository| Candidate {
-                    url: format!(
-                        "https://dl.rockylinux.org/vault/rocky/{}/{repository}/source/tree/Packages/{letter}/{file}",
-                        self.release
-                    ),
+                .flat_map(|root| ["BaseOS", "AppStream", "CRB"].map(move |repository| (root, repository)))
+                .map(|(root, repository)| Candidate {
+                    url: format!("https://dl.rockylinux.org/{root}/{repository}/source/tree/Packages/{letter}/{file}"),
                     signed: true,
                 })
                 .collect();

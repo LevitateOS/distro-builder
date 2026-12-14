@@ -58,7 +58,7 @@ pub(crate) fn lock_release(variant: &Variant) -> Result<String> {
 }
 
 /// The packages' own world, as the lock names it: "Fedora 45 RPM",
-/// "Rocky Linux 10.2 RPM", or "Alpine 3.25 APK".
+/// "Rocky Linux 10.3 RPM", or "Alpine 3.25 APK".
 fn package_world(variant: &Variant) -> Result<String> {
     let release = lock_release(variant)?;
     let upstream = variant
@@ -225,8 +225,8 @@ fn group_note(title: &str, backend: PackageBackend, upstream: distro_contract::P
         group::FEDORA if backend == PackageBackend::Rpm && upstream == distro_contract::PackageUpstream::Rocky => {
             "One entry for each source RPM of the base lock and the desktop lock \
              (distro/builder/os-recipes/sources), named by the SOURCERPM tag of the locked binary RPMs' own \
-             headers, with the licence their LICENSE tag states. Each was fetched from Rocky Linux's vault \
-             (the BaseOS, AppStream or CRB source tree), its name, version and release checked, and its \
+             headers, with the licence their LICENSE tag states. Each was fetched from Rocky Linux's vault or, \
+             until the release reaches the vault, its current path (the BaseOS, AppStream or CRB source tree), its name, version and release checked, and its \
              signature checked against the Rocky Linux release key the lock generator trusts."
         }
         group::FEDORA if backend == PackageBackend::Rpm => {

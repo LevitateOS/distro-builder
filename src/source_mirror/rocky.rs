@@ -12,7 +12,8 @@
 //! matching `rustc-<ver>-src.tar.xz` from static.rust-lang.org, checked
 //! against its published `.sha256`. The minimal image's list is the base's,
 //! so both images are covered by one list. Rocky source RPMs come from
-//! Rocky's vault and must check against the Rocky key `product-ci.json` pins.
+//! Rocky's vault (the runtime images are on 10.2, in the vault; the EmberOS
+//! base lock is separate, see `fedora.rs`) and must check against the Rocky key `product-ci.json` pins.
 
 use anyhow::{bail, ensure, Context, Result};
 use distro_contract::Variant;

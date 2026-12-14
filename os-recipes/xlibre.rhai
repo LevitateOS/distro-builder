@@ -61,7 +61,7 @@ fn tools_env() {
     }
 }
 
-// The server's meson options: Alpine 3.24's xorg-server build, without the
+// The server's meson options: Alpine 3.25's xorg-server build, without the
 // nested and virtual servers and the tests, and with the choices XLibre needs
 // stated rather than probed (no libseat: rootful through the setuid wrapper,
 // elogind as today; SHA-1 from nettle, which Alpine's probe also finds; the

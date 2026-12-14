@@ -58,7 +58,7 @@ pub(crate) fn lock_release(variant: &Variant) -> Result<String> {
 }
 
 /// The packages' own world, as the lock names it: "Fedora 45 RPM",
-/// "Rocky Linux 10.2 RPM", or "Alpine 3.24 APK".
+/// "Rocky Linux 10.2 RPM", or "Alpine 3.25 APK".
 fn package_world(variant: &Variant) -> Result<String> {
     let release = lock_release(variant)?;
     let upstream = variant

@@ -53,7 +53,7 @@ pub(crate) fn prepare_product_cmd(
 ) -> Result<()> {
     let bundle = distro_contract::load(repo_root, distro_id)?;
     if product == ProductId::Container && distro_id != "acorn" {
-        anyhow::bail!("the container product is AcornOS-only; '{distro_id}' has no container image");
+        anyhow::bail!("the container product, AcornOCI, is built from acorn; '{distro_id}' has no container image");
     }
     // The system part carries the kernel's modules and binding.
     let kernel = distro_contract::runs::kernel_dir(&bundle.repo_root, distro_id);
@@ -80,7 +80,7 @@ pub(crate) fn pack_container_cmd(repo_root: &Path, prepared_dir: &Path) -> Resul
     }
     if manifest.distro_id != "acorn" {
         anyhow::bail!(
-            "the container product is AcornOS-only; '{}' is prepared for '{}'",
+            "the container product, AcornOCI, is built from acorn; '{}' is prepared for '{}'",
             prepared_dir.display(),
             manifest.distro_id
         );
@@ -90,7 +90,7 @@ pub(crate) fn pack_container_cmd(repo_root: &Path, prepared_dir: &Path) -> Resul
     let packed = distro_builder::container::pack_oci(&bundle, &rootfs, prepared_dir)
         .with_context(|| format!("packing the container image from {}", rootfs.display()))?;
 
-    println!("container image packed for {}:", manifest.distro_id);
+    println!("AcornOCI image packed from {}:", manifest.distro_id);
     println!("  layout dir: {}", prepared_dir.join("container-layout").display());
     println!("  layout tar: {}", packed.tar.display());
     println!("  manifest digest: sha256:{}", packed.digest);

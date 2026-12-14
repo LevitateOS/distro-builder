@@ -1,10 +1,11 @@
-//! The AcornOS container image: the base system tree as a runnable OCI image,
-//! with no A/B, no boot, no kernel, and no recab.
+//! AcornOCI, the container system: the AcornOS base tree as a runnable OCI
+//! image, with no A/B, no boot, no kernel, and no recab.
 //!
-//! The container reuses the shared `system` part (the same base the ISO
+//! The image reuses the shared `system` part (the same base the ISO
 //! installs) and filters it at prepare time, so the part cache stays shared:
-//! [`filter_tree`] removes what a container must not carry, then re-finalizes
-//! the tree's target metadata. [`pack_oci`] writes the filtered tree as a
+//! [`filter_tree`] removes what a container must not carry, names the system in
+//! its os-release, then re-finalizes the tree's target metadata.
+//! [`pack_oci`] writes the filtered tree as a
 //! one-layer OCI image layout tar.
 //!
 //! What stays: `/bin/sh`, the CA bundle, Recipe, and the base tools a
@@ -19,6 +20,15 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+
+/// The system's name, in its os-release and the image's labels.
+const NAME: &str = "AcornOCI";
+
+/// The system's page on the website.
+const HOME_URL: &str = "https://levitateos.org/acornoci/";
+
+/// The uncompressed OCI layout tar beside the layout.
+const LAYOUT_TAR: &str = "acornoci.oci.tar";
 
 /// Tree members a container must not carry, relative to the rootfs.
 /// Missing members are left alone.
@@ -50,13 +60,9 @@ const REMOVE: &[&str] = &[
     "usr/lib/systemd/boot/efi/linuxx64.efi.stub",
 ];
 
-/// The uncompressed OCI layout tar beside the layout, named per OS.
-pub fn layout_tar_name(variant: &Variant) -> String {
-    format!("{}-container.oci.tar", variant.contract.identity.os_id)
-}
-
-/// Strip what a container must not carry from the prepared `rootfs` tree,
-/// then re-finalize its target metadata from what is on disk.
+/// Strip what a container must not carry from the prepared `rootfs` tree and
+/// give it its own name, then re-finalize its target metadata from what is on
+/// disk.
 pub(crate) fn filter_tree(rootfs: &Path) -> Result<()> {
     for member in REMOVE {
         let path = rootfs.join(member);
@@ -84,8 +90,24 @@ pub(crate) fn filter_tree(rootfs: &Path) -> Result<()> {
             fs::remove_dir(&path).with_context(|| format!("removing {}", path.display()))?;
         }
     }
+    name_os_release(rootfs)?;
     levitate_recipe::target::finalize(rootfs).context("finalizing the filtered container tree")?;
     Ok(())
+}
+
+/// Set `NAME` and `PRETTY_NAME` of the tree's os-release to [`NAME`]. `ID` stays
+/// `acornos`: recipes (`ABOUT.systems`) and package pins are keyed by it.
+fn name_os_release(rootfs: &Path) -> Result<()> {
+    let path = rootfs.join("usr/lib/os-release");
+    let text = fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+    let named: String = text
+        .lines()
+        .map(|line| match line.split_once('=') {
+            Some((key @ ("NAME" | "PRETTY_NAME"), _)) => format!("{key}=\"{NAME}\"\n"),
+            _ => format!("{line}\n"),
+        })
+        .collect();
+    fs::write(&path, named).with_context(|| format!("writing {}", path.display()))
 }
 
 /// What [`pack_oci`] wrote.
@@ -100,7 +122,7 @@ pub struct Packed {
 
 /// Pack the filtered `rootfs` tree as a one-layer OCI image layout:
 /// `layout/` (oci-layout, index.json, blobs) and the uncompressed layout tar
-/// [`layout_tar_name`] next to the prepared directory, plus a `.digest` file
+/// [`LAYOUT_TAR`] next to the prepared directory, plus a `.digest` file
 /// holding the manifest digest. Returns the tar and the digest.
 pub fn pack_oci(variant: &Variant, rootfs: &Path, prepared_dir: &Path) -> Result<Packed> {
     let layout = prepared_dir.join("container-layout");
@@ -135,20 +157,17 @@ pub fn pack_oci(variant: &Variant, rootfs: &Path, prepared_dir: &Path) -> Result
     let mut labels = BTreeMap::new();
     labels.insert(
         "org.opencontainers.image.title".to_string(),
-        format!("{} container base", identity.os_name),
+        NAME.to_string(),
     );
     labels.insert(
         "org.opencontainers.image.description".to_string(),
         format!(
-            "{}, minimal base built from Alpine packages; single root, no A/B, no boot.",
+            "{NAME}: musl, busybox and Recipe for container engines, built from Alpine packages and the {} base; single root, no A/B, no boot.",
             identity.os_name
         ),
     );
     labels.insert("org.opencontainers.image.vendor".to_string(), "LevitateOS".to_string());
-    labels.insert(
-        "org.opencontainers.image.url".to_string(),
-        identity.home_url.clone().unwrap_or_else(|| "https://levitateos.org".to_string()),
-    );
+    labels.insert("org.opencontainers.image.url".to_string(), HOME_URL.to_string());
     labels.insert("org.opencontainers.image.version".to_string(), identity.os_version.clone());
     labels.insert(
         "org.levitateos.release-serial".to_string(),
@@ -212,8 +231,7 @@ pub fn pack_oci(variant: &Variant, rootfs: &Path, prepared_dir: &Path) -> Result
     let mut names = vec![layer_digest.clone(), config_digest, manifest_digest.clone()];
     names.sort();
     names.dedup();
-    let tar_name = layout_tar_name(variant);
-    let tar_path = prepared_dir.join(&tar_name);
+    let tar_path = prepared_dir.join(LAYOUT_TAR);
     if fs::symlink_metadata(&tar_path).is_ok() {
         fs::remove_file(&tar_path)?;
     }
@@ -243,7 +261,7 @@ pub fn pack_oci(variant: &Variant, rootfs: &Path, prepared_dir: &Path) -> Result
         }
         builder.into_inner()?.flush()?;
     }
-    let digest_path = prepared_dir.join(format!("{tar_name}.digest"));
+    let digest_path = prepared_dir.join(format!("{LAYOUT_TAR}.digest"));
     fs::write(&digest_path, format!("{manifest_digest}\n"))
         .with_context(|| format!("writing {}", digest_path.display()))?;
     Ok(Packed { tar: tar_path, digest: manifest_digest, layer_bytes })

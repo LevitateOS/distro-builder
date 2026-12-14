@@ -29,6 +29,9 @@ const NAME: &str = "AcornOCI";
 /// The system's page on the website.
 const HOME_URL: &str = "https://levitateos.org/acornoci/";
 
+/// Where to find help with it.
+const SUPPORT_URL: &str = "https://levitateos.org/acornoci/docs/";
+
 /// The uncompressed OCI layout tar beside the layout.
 const LAYOUT_TAR: &str = "acornoci.oci.tar";
 
@@ -42,6 +45,10 @@ const WORK: &str = "work";
 /// The end of `PATH`, after every system folder, so that root never runs a
 /// program of the account's in place of a system one.
 const ACCOUNT_BIN: &str = "/var/home/acorn/.local/share/recipe/profile/bin";
+/// Where `recipe --system` puts programs, first on `PATH` and in the order of
+/// /etc/profile.d/recipe.sh: an engine's `exec` reads no profile. Only root
+/// writes to them.
+const SYSTEM_BINS: &str = "/var/lib/recipe/profile/bin:/usr/lib/recipe/profile/bin";
 
 /// Tree members a container must not carry, relative to the rootfs.
 /// Missing members are left alone.
@@ -239,8 +246,10 @@ fn add_account(rootfs: &Path) -> Result<()> {
     target::save(rootfs, &manifest)
 }
 
-/// Set `NAME` and `PRETTY_NAME` of the tree's os-release to [`NAME`]. `ID` stays
-/// `acornos`: recipes (`ABOUT.systems`) and package pins are keyed by it.
+/// Set `NAME` and `PRETTY_NAME` of the tree's os-release to [`NAME`], `HOME_URL`
+/// and `SUPPORT_URL` to their constants, and `REC_DESKTOP` to `none` (a container
+/// has no desktop). Each only where its line exists. `ID` stays `acornos`:
+/// recipes (`ABOUT.systems`) and package pins are keyed by it.
 fn name_os_release(rootfs: &Path) -> Result<()> {
     let path = rootfs.join("usr/lib/os-release");
     let text = fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
@@ -248,6 +257,9 @@ fn name_os_release(rootfs: &Path) -> Result<()> {
         .lines()
         .map(|line| match line.split_once('=') {
             Some((key @ ("NAME" | "PRETTY_NAME"), _)) => format!("{key}=\"{NAME}\"\n"),
+            Some(("HOME_URL", _)) => format!("HOME_URL=\"{HOME_URL}\"\n"),
+            Some(("SUPPORT_URL", _)) => format!("SUPPORT_URL=\"{SUPPORT_URL}\"\n"),
+            Some(("REC_DESKTOP", _)) => "REC_DESKTOP=none\n".to_string(),
             _ => format!("{line}\n"),
         })
         .collect();
@@ -322,7 +334,7 @@ pub fn pack_oci(variant: &Variant, rootfs: &Path, prepared_dir: &Path) -> Result
         os: "linux",
         config: OciContainerConfig {
             env: vec![format!(
-                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:{ACCOUNT_BIN}"
+                "PATH={SYSTEM_BINS}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:{ACCOUNT_BIN}"
             )],
             cmd: vec!["/bin/sh".to_string()],
             // No `User`: derived images expect to start as root, and recmcp

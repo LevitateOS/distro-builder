@@ -30,9 +30,7 @@ const ASSETS = #{
     },
     ember: #{
         repo: "LevitateOS/EmberOS",
-        // Not published yet: `cargo xtask kernel publish ember --upload`
-        // rewrites this digest. Until then, build the kernel from source.
-        sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+        sha256: "8b7ad4958def4d6cc803a19daeeb7098953418cb35a291828b547570dc610857",
     },
 };
 

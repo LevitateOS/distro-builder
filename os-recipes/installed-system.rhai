@@ -51,7 +51,7 @@ fn openrc_runlevel(service) {
         "udev-settle": "sysinit", "dm-change": "sysinit",
         modules: "boot", sysctl: "boot", hostname: "boot", bootmisc: "boot", loopback: "boot", syslog: "boot",
         hwclock: "boot", seedrng: "boot", loadkeys: "boot",
-        "mount-ro": "shutdown", killprocs: "shutdown", savecache: "shutdown"
+        "mount-ro": "shutdown", killprocs: "shutdown", savecache: "shutdown", "unmount-settings": "shutdown"
     };
     let level = levels[service];
     if type_of(level) == "()" { "default" } else { level }
@@ -526,6 +526,39 @@ fn dm_change(root, init) {
     enable(root, init, "dm-change");
 }
 
+// Unmount /etc at the end of a shutdown. On an A/B root /etc is an overlay
+// whose upper is on /var, and an overlay keeps /var's filesystem in use after
+// /var is unmounted, so /var would stay unclean at every shutdown. No init
+// unmounts it: systemd-shutdown tries, but from glibc 2.44 on every process,
+// itself included, keeps /etc/ld.so.cache mapped; OpenRC's localmount leaves
+// /etc out, and its mount-ro only sees the overlay. This service detaches the
+// overlay after every other service stopped; the overlay and /var's
+// filesystem then go with the last process that uses them. A soft reboot
+// keeps /etc.
+fn unmount_settings(root, init) {
+    check_init(init);
+    if init == "openrc" {
+        let service = "#!/sbin/openrc-run\ndescription=\"Unmount the settings from /etc\"\n\n";
+        service += "depend() {\n    after killprocs savecache\n    before mount-ro\n}\n\n";
+        service += "start() {\n    mountinfo -q /etc || return 0\n    ebegin \"Unmounting the settings from /etc\"\n";
+        service += "    umount -l /etc\n    eend $?\n}\n";
+        put(root, "etc/init.d/unmount-settings", service, 0o755);
+        enable(root, init, "unmount-settings");
+        return;
+    }
+    // Enabled from /usr/lib, a base path: every update carries the links.
+    let name = "unmount-settings.service";
+    let units = "usr/lib/systemd/system/";
+    let unit = "[Unit]\nDescription=Unmount the settings from /etc\nDefaultDependencies=no\n";
+    unit += "ConditionPathIsMountPoint=/etc\nAfter=shutdown.target umount.target\n";
+    unit += "Before=final.target systemd-reboot.service systemd-poweroff.service systemd-halt.service systemd-kexec.service\n\n";
+    unit += "[Service]\nType=oneshot\nExecStart=/usr/bin/umount --lazy /etc\n";
+    put(root, units + name, unit, 0o644);
+    for target in ["reboot", "poweroff", "halt", "kexec"] {
+        link(root, units + target + ".target.wants/" + name, "/" + units + name);
+    }
+}
+
 // Apply the installed-system policy to the tree at `root`, whose init is `init`.
 fn apply(root, init) {
     check_init(init);
@@ -564,6 +597,7 @@ fn apply(root, init) {
     zram_swap(root, init);
     trim_timer(root, init);
     dm_change(root, init);
+    unmount_settings(root, init);
     branding(root);
     if init == "openrc" {
         // D-Bus cannot initialize an existing empty machine-id, and /var/log

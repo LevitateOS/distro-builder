@@ -32,6 +32,17 @@ const HOME_URL: &str = "https://levitateos.org/acornoci/";
 /// The uncompressed OCI layout tar beside the layout.
 const LAYOUT_TAR: &str = "acornoci.oci.tar";
 
+/// The container's account: the ordinary one `recmcp` and Recipe's per-account
+/// store run as. Its home is a volume's worth of state (software, files, runs).
+const ACCOUNT: &str = "acorn";
+const ACCOUNT_ID: u32 = 1000;
+const ACCOUNT_HOME: &str = "var/home/acorn";
+/// The working folder, owned by the account (`WorkingDir` of the image).
+const WORK: &str = "work";
+/// The end of `PATH`, after every system folder, so that root never runs a
+/// program of the account's in place of a system one.
+const ACCOUNT_BIN: &str = "/var/home/acorn/.local/share/recipe/profile/bin";
+
 /// Tree members a container must not carry, relative to the rootfs.
 /// Missing members are left alone.
 const REMOVE: &[&str] = &[
@@ -66,11 +77,50 @@ const REMOVE: &[&str] = &[
     "usr/share/recipe/runtime/compiler.oci.tar",
 ];
 
+/// Also not carried: the update tools and what they start (`recupdate`,
+/// `recboot`, `recguest`, on either init system, with their enable links),
+/// Recipe's root effects recipe (it needs Ginux, and a container root has no
+/// whole-root caches to rebuild), the desktop wallpapers and the keyboard maps
+/// with the console services that load them. Their links are listed too, so
+/// nothing dangles. `usr/share/levitate/release-keys` stays: it is Recipe's own
+/// check of a release.
+const REMOVE_TOOLS: &[&str] = &[
+    "usr/bin/recupdate",
+    "etc/init.d/recupdate-after-update",
+    "etc/runlevels/default/recupdate-after-update",
+    "etc/periodic/daily/recupdate-notice",
+    "etc/xdg/autostart/recupdate-notify.desktop",
+    "usr/lib/systemd/system/recupdate-notice.service",
+    "usr/lib/systemd/system/recupdate-notice.timer",
+    "usr/lib/systemd/system/recupdate-after-update.service",
+    "etc/systemd/system/timers.target.wants/recupdate-notice.timer",
+    "usr/lib/systemd/system/multi-user.target.wants/recupdate-after-update.service",
+    "var/lib/recupdate",
+    "usr/bin/recboot",
+    "etc/init.d/recboot-refresh",
+    "etc/runlevels/default/recboot-refresh",
+    "usr/lib/systemd/system/recboot-refresh.service",
+    "usr/lib/systemd/system/multi-user.target.wants/recboot-refresh.service",
+    "usr/bin/recguest",
+    "etc/init.d/vm-guest-agents",
+    "etc/runlevels/default/vm-guest-agents",
+    "usr/lib/systemd/system/recguest.service",
+    "usr/lib/systemd/system/multi-user.target.wants/recguest.service",
+    "usr/lib/recipe/effects.rhai",
+    "usr/share/wallpapers",
+    "usr/share/keymaps",
+    "etc/init.d/loadkeys",
+    "etc/init.d/loadkmap",
+    "etc/init.d/save-keymaps",
+    "etc/conf.d/loadkeys",
+    "etc/conf.d/loadkmap",
+];
+
 /// Strip what a container must not carry from the prepared `rootfs` tree and
 /// give it its own name, then re-finalize its target metadata from what is on
 /// disk.
 pub(crate) fn filter_tree(rootfs: &Path) -> Result<()> {
-    for member in REMOVE {
+    for member in REMOVE.iter().chain(REMOVE_TOOLS) {
         let path = rootfs.join(member);
         match fs::symlink_metadata(&path) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
@@ -88,6 +138,8 @@ pub(crate) fn filter_tree(rootfs: &Path) -> Result<()> {
     for parent in [
         "etc/systemd/system/sysinit.target.wants",
         "etc/runlevels/boot",
+        "etc/systemd/system/timers.target.wants",
+        "etc/xdg/autostart",
         "usr/lib/systemd/boot/efi",
         "usr/lib/systemd/boot",
     ] {
@@ -96,9 +148,95 @@ pub(crate) fn filter_tree(rootfs: &Path) -> Result<()> {
             fs::remove_dir(&path).with_context(|| format!("removing {}", path.display()))?;
         }
     }
+    prune_base_record(rootfs)?;
     name_os_release(rootfs)?;
+    add_account(rootfs)?;
     levitate_recipe::target::finalize(rootfs).context("finalizing the filtered container tree")?;
     Ok(())
+}
+
+/// Make Recipe's record of the base (`usr/lib/recipe/system.json`, written by
+/// `record-base` on the whole system) name only what is still in the tree.
+/// `recipe --system installed` reads the record alone, so it keeps listing the
+/// base either way; the record is pruned so that it does not claim firmware,
+/// modules and the tools removed above (a later `apply-release` or a check of
+/// the base would otherwise look for them).
+fn prune_base_record(rootfs: &Path) -> Result<()> {
+    use levitate_recipe::{system, target};
+    let mut receipt = system::read_receipt(rootfs).context("reading the base record of the container tree")?;
+    for package in receipt.packages.values_mut() {
+        package.files.retain(|path, _| match target::resolve_member(rootfs, Path::new(path)) {
+            Ok(resolved) => fs::symlink_metadata(resolved).is_ok(),
+            Err(_) => true,
+        });
+    }
+    let path = rootfs.join(system::RECEIPT);
+    fs::write(&path, serde_json::to_vec(&receipt)?).with_context(|| format!("writing {}", path.display()))
+}
+
+/// Add the account [`ACCOUNT`] (uid and gid 1000, locked password, no extra
+/// groups) with its home and the working folder, both `0755` and owned by it.
+///
+/// The layer takes owners from the tree's target metadata, never from the disk
+/// (the build is not root), so the two folders get entries there; `finalize`
+/// keeps entries it already has, and the tar writer emits their numeric uid and
+/// gid, mode `0755` (no setuid, setgid or sticky bit: Recipe refuses a package
+/// output folder that has one).
+fn add_account(rootfs: &Path) -> Result<()> {
+    use levitate_recipe::target::{self, Entry};
+    let append = |file: &str, line: String| -> Result<()> {
+        let path = rootfs.join(file);
+        let mut text = fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+        if !text.is_empty() && !text.ends_with('\n') {
+            text.push('\n');
+        }
+        text.push_str(&line);
+        text.push('\n');
+        fs::write(&path, text).with_context(|| format!("writing {}", path.display()))
+    };
+    let taken = |file: &str, column: usize, value: &str| -> Result<bool> {
+        let path = rootfs.join(file);
+        let text = fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+        Ok(text.lines().any(|line| line.split(':').nth(column) == Some(value)))
+    };
+    let id = ACCOUNT_ID.to_string();
+    anyhow::ensure!(
+        !taken("etc/passwd", 0, ACCOUNT)? && !taken("etc/passwd", 2, &id)? && !taken("etc/group", 0, ACCOUNT)? && !taken("etc/group", 2, &id)?,
+        "the container tree already has an account named {ACCOUNT} or the id {ACCOUNT_ID}"
+    );
+    append("etc/passwd", format!("{ACCOUNT}:x:{id}:{id}:{ACCOUNT}:/{ACCOUNT_HOME}:/bin/sh"))?;
+    append("etc/group", format!("{ACCOUNT}:x:{id}:"))?;
+    // Locked: no password can match `!`; the account is reached by id, not by login.
+    append("etc/shadow", format!("{ACCOUNT}:!:20000:0:99999:7:::"))?;
+    for file in ["etc/subuid", "etc/subgid"] {
+        if rootfs.join(file).exists() {
+            append(file, format!("{ACCOUNT}:100000:65536"))?;
+        }
+    }
+    let mut manifest = target::load(rootfs)?;
+    for folder in [ACCOUNT_HOME, WORK] {
+        let path = rootfs.join(folder);
+        fs::create_dir_all(&path).with_context(|| format!("creating {}", path.display()))?;
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755))?;
+        }
+        manifest.entries.insert(
+            folder.to_string(),
+            Entry {
+                kind: "dir".into(),
+                mode: 0o755,
+                uid: ACCOUNT_ID,
+                gid: ACCOUNT_ID,
+                user: None,
+                group: None,
+                xattrs: BTreeMap::new(),
+                link: None,
+                sha256: None,
+            },
+        );
+    }
+    target::save(rootfs, &manifest)
 }
 
 /// Set `NAME` and `PRETTY_NAME` of the tree's os-release to [`NAME`]. `ID` stays
@@ -183,8 +321,13 @@ pub fn pack_oci(variant: &Variant, rootfs: &Path, prepared_dir: &Path) -> Result
         architecture: "amd64",
         os: "linux",
         config: OciContainerConfig {
-            env: vec!["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".to_string()],
+            env: vec![format!(
+                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:{ACCOUNT_BIN}"
+            )],
             cmd: vec!["/bin/sh".to_string()],
+            // No `User`: derived images expect to start as root, and recmcp
+            // changes to the account itself.
+            working_dir: format!("/{WORK}"),
             labels,
         },
         rootfs: OciRootfs {
@@ -307,6 +450,7 @@ struct OciConfig {
 struct OciContainerConfig {
     env: Vec<String>,
     cmd: Vec<String>,
+    working_dir: String,
     labels: BTreeMap<String, String>,
 }
 

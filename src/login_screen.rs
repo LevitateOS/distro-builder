@@ -61,6 +61,7 @@ pub(crate) fn prepare_source(repo: &Path, variant: &Variant) -> Result<tempfile:
             ),
             "the Rust standard library they link is listed below as the project's pinned Rust gives it.".into(),
         ],
+        components: Vec::new(),
     };
     crate::recipe::tools::prepare_crate_source(repo, Path::new(CRATE_DIR), &installed_sources(os_id, init), &notice)
 }

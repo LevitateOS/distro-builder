@@ -33,6 +33,71 @@ const TOOLS: &[(&str, &str, &[&str])] = &[
     ),
 ];
 
+/// Files a tool's prebuilt carries beside its programs and notice, as paths in
+/// the prepared source: a file of the crate (`tools/<crate>/...`) or of the
+/// source's `notice/` folder. The archive holds each flat, under its file name.
+/// They are part of the source closure, so they count towards the key. recweb's
+/// are what the `web-console` recipe installs besides the program.
+const TOOL_EXTRAS: &[(&str, &[&str])] = &[(
+    "recweb",
+    &[
+        "tools/recweb/data/recweb.service",
+        "tools/recweb/data/recweb.socket",
+        "tools/recweb/data/recweb.sysusers",
+        "tools/recweb/data/recweb.firewalld.xml",
+        "notice/LICENSE-MIT",
+        "notice/LICENSE-APACHE",
+    ],
+)];
+
+fn tool_extras(package: &str) -> &'static [&'static str] {
+    TOOL_EXTRAS.iter().find(|(name, _)| *name == package).map_or(&[], |(_, files)| *files)
+}
+
+/// The file name an extra has in the prebuilt.
+fn extra_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+/// Licence texts a tool embeds that are not crates (`NoticeSpec::components`).
+fn tool_components(repo: &Path, package: &str) -> Result<Vec<crate::notices::Entry>> {
+    if package != "recweb" {
+        return Ok(Vec::new());
+    }
+    let text = |file: &str, from: &str| -> Result<crate::notices::Text> {
+        let path = repo.join("tools/recweb/web").join(from);
+        let body = fs::read_to_string(&path).with_context(|| format!("reading '{}'", path.display()))?;
+        Ok(crate::notices::Text { file: file.into(), body })
+    };
+    let xterm = "https://github.com/xtermjs/xterm.js";
+    Ok(vec![
+        crate::notices::Entry {
+            name: "Noto Sans and Noto Sans Mono (fonts, tools/recweb/web/fonts)".into(),
+            version: "variable weight, Latin, Greek and Cyrillic cut".into(),
+            licence: "OFL-1.1".into(),
+            repository: "https://github.com/google/fonts".into(),
+            notes: vec!["Embedded in the program as woff2 files and served to the browser.".into()],
+            texts: vec![text("OFL.txt", "fonts/OFL.txt")?],
+        },
+        crate::notices::Entry {
+            name: "@xterm/xterm (tools/recweb/web/vendor)".into(),
+            version: "6.0.0".into(),
+            licence: "MIT".into(),
+            repository: xterm.into(),
+            notes: vec!["Embedded in the program and served to the browser.".into()],
+            texts: vec![text("LICENSE-xterm", "vendor/LICENSE-xterm")?],
+        },
+        crate::notices::Entry {
+            name: "@xterm/addon-fit (tools/recweb/web/vendor)".into(),
+            version: "0.11.0".into(),
+            licence: "MIT".into(),
+            repository: xterm.into(),
+            notes: vec!["Embedded in the program and served to the browser.".into()],
+            texts: vec![text("LICENSE-addon-fit", "vendor/LICENSE-addon-fit")?],
+        },
+    ])
+}
+
 /// Every tool package with a prebuilt (`prebuilt list`).
 pub fn tool_packages() -> Vec<&'static str> {
     TOOLS.iter().map(|(name, _, _)| *name).collect()
@@ -92,8 +157,14 @@ fn prepare_tool_source_at(repo: &Path, package: &str, source: &Path) -> Result<(
         title: format!("{package} ({})", binaries.join(", ")),
         static_musl: true,
         preface: Vec::new(),
+        components: tool_components(repo, package)?,
     };
-    prepare_crate_source_at(repo, Path::new(relative), &[], source, &notice)
+    let extra: Vec<String> = tool_extras(package)
+        .iter()
+        .filter_map(|path| Path::new(path).strip_prefix(relative).ok())
+        .map(|path| path.display().to_string())
+        .collect();
+    prepare_crate_source_at(repo, Path::new(relative), &extra, source, &notice)
         .with_context(|| format!("preparing the offline source closure for {package}"))
 }
 
@@ -106,6 +177,8 @@ pub(crate) struct NoticeSpec {
     pub(crate) static_musl: bool,
     /// Lines under the title.
     pub(crate) preface: Vec<String>,
+    /// Components that are not crates (fonts, scripts the program embeds).
+    pub(crate) components: Vec<crate::notices::Entry>,
 }
 
 /// The crates.io crates the binaries of `package` (the crate of the prepared
@@ -272,6 +345,9 @@ fn prepare_crate_source_at(
     let mut written = closure_notice(&repo, source, package, &notice.title)?;
     for line in &notice.preface {
         written.note(line);
+    }
+    for entry in &notice.components {
+        written.add_fixed(entry.clone());
     }
     written.add_rust_std(&repo)?;
     if notice.static_musl {
@@ -930,7 +1006,13 @@ pub(crate) fn compile_crate_with_origin(repo: &Path, package: &str) -> Result<(P
         .join("distro/builder/os-recipes")
         .join("tool-crate.rhai");
     // The local cache, then a download, then this compile (see `crate::prebuilt`).
-    let files: Vec<&str> = binaries.iter().copied().chain([crate::notices::NOTICE_FILE]).collect();
+    let extras = tool_extras(package);
+    let files: Vec<&str> = binaries
+        .iter()
+        .copied()
+        .chain([crate::notices::NOTICE_FILE])
+        .chain(extras.iter().map(|path| extra_name(path)))
+        .collect();
     let obtained = prebuilt::obtain(
         repo,
         Family::Tools,
@@ -950,10 +1032,14 @@ pub(crate) fn compile_crate_with_origin(repo: &Path, package: &str) -> Result<(P
                 .discard_superseded()
                 .run()?;
             let bins = result.directory("bins")?;
-            Ok(files
+            let mut compiled: Vec<(String, PathBuf)> = binaries
                 .iter()
+                .copied()
+                .chain([crate::notices::NOTICE_FILE])
                 .map(|name| (name.to_string(), bins.join(name)))
-                .collect())
+                .collect();
+            compiled.extend(extras.iter().map(|path| (extra_name(path).to_string(), source.path().join(path))));
+            Ok(compiled)
         },
     )?;
     // Every program of the crate is in one directory, as the recipe published it
@@ -983,6 +1069,10 @@ fn tool_key(repo: &Path, package: &str, source: &Path) -> Result<crate::prebuilt
         ("source_closure", crate::prebuilt::dir_digest(source)?),
         ("tool_crate_recipe", crate::prebuilt::file_digest(&recipe)?),
     ];
+    let extras = tool_extras(package);
+    if !extras.is_empty() {
+        fields.push(("extra_files", extras.join(",")));
+    }
     fields.extend(super::RunImages::of(repo, &[&recipe])?.key_fields(repo, "compiler_image", "minimal_image")?);
     fields.push(("behaviour", crate::prebuilt::behaviour()));
     Ok(crate::prebuilt::Key::new(&fields))
@@ -995,12 +1085,13 @@ pub fn prebuilt_key(repo: &Path, package: &str) -> Result<crate::prebuilt::Key> 
     tool_key(repo, package, source.path())
 }
 
-/// The files of `package`'s prebuilt: the binaries it builds and their
+/// The files of `package`'s prebuilt: the binaries it builds, their
 /// third-party notice (`THIRD-PARTY-LICENSES.txt`, which tool-crate.rhai copies
-/// from the source closure's `notice/`).
+/// from the source closure's `notice/`) and the package's [`TOOL_EXTRAS`].
 pub fn tool_prebuilt_files(package: &str) -> Result<Vec<String>> {
     let mut files: Vec<String> = tool(package)?.2.iter().map(|name| name.to_string()).collect();
     files.push(crate::notices::NOTICE_FILE.to_string());
+    files.extend(tool_extras(package).iter().map(|path| extra_name(path).to_string()));
     Ok(files)
 }
 
@@ -1032,8 +1123,8 @@ pub(crate) fn build_system_tool_tree(
     let recipe = repo
         .join("distro/builder/os-recipes")
         .join("install-tools.rhai");
-    // recupdate, recboot and recweb carry services, so their trees are made per init system.
-    let init_name = if package == "recupdate" || package == "recboot" || package == "recweb" {
+    // recupdate and recboot carry services, so their trees are made per init system.
+    let init_name = if package == "recupdate" || package == "recboot" {
         Some(
             init.with_context(|| format!("{package}'s tree is made for one init system; name it"))?
                 .as_str(),
@@ -1057,10 +1148,6 @@ pub(crate) fn build_system_tool_tree(
         invocation = invocation
             .define("INIT", init)
             .input("dist", &repo.join("tools/recboot/dist"));
-    } else if let (Some(init), "recweb") = (init_name, package) {
-        invocation = invocation
-            .define("INIT", init)
-            .input("dist", &repo.join("tools/recweb/data"));
     } else if let Some(init) = init_name {
         let found = copy_release_keys(repo, keys.path())?;
         if found == 0 {

@@ -387,7 +387,7 @@ Every line the builder prints starts with the local time (`HH:MM:SS`; `tprintln!
 
 ## Prebuilt programs
 
-Our own tools (`recpart`, `recstrap`, `recab`, `recguest`, `recupdate`, `recipe`, `install-split`), the TUI
+Our own tools (`recpart`, `recstrap`, `recab`, `recguest`, `recupdate`, `recweb`, `recipe`, `install-split`), the TUI
 binary (`install-tui`), the Qt desktop apps (family `desktop-apps`, one whole tree per distro: programs, menu entries, polkit actions, Recipe's metadata, kept with exact modes and links) the display server (family `display-server`, AcornOS only) and the login screen (family `login-screen`, reclogin, one tree per distro) are identified by a **key**, the SHA-256 of
 everything their compile depends on (`src/prebuilt.rs`): the prepared source closure,
 the compile recipe, the target, the runtime images its recipes run in (the compiler image,
@@ -422,6 +422,13 @@ program says which: `[prebuilt] recab: local|downloaded|compiled <key16>`.
   image, Recipe's declared versions, the distro and its libc. `prebuilt build login-screen <distro>`
   (elevated) fills the cache; no image carries the tree: the `login-screen` group recipe
   (`recipes/login-screen.rhai`) pins its published release.
+- recweb is a tool of the `tools` family that no image carries: the `web-console` group recipe
+  (`recipes/web-console.rhai`) pins its published release. Its archive holds, besides the
+  program and `THIRD-PARTY-LICENSES.txt`, `LICENSE-MIT`, `LICENSE-APACHE` and the four files of
+  `tools/recweb/data` (`TOOL_EXTRAS` in `src/recipe/tools.rs`). They are taken from the prepared
+  source closure, so they count towards the key; the notice also carries the licence texts of
+  the fonts and xterm.js that recweb embeds. Other tools have no extras and their keys do not
+  include the field.
 - `distro-builder prebuilt get tools <package>` (also `cargo xtask prebuilt get`) takes a tool package the way an
   image build does and prints its key, the cache directory and one line saying where it came from: `from the local
   cache`, `downloaded tools-<key16>` or `compiled here`. `prebuilt build` always compiles; `get` compiles only when

@@ -122,9 +122,16 @@ fn gsettings_schemas(job) {
     let schemas = "usr/share/glib-2.0/schemas";
     let tool = program(job, ["glib-compile-schemas"]);
     if tool == "" || !is_dir(join_path(job.root, schemas)) { return; }
+    // A schemas directory with no schema files (Rocky's glib2 ships an empty
+    // one) gives glib-compile-schemas nothing to compile: it writes no cache.
+    let mut any = false;
+    for entry in entries(join_path(job.root, schemas)) {
+        if entry.ends_with(".gschema.xml") { any = true; }
+    }
+    if !any { return; }
     let out = join_path(job.scratch, "schemas");
     mkdir(out);
-    run(job, tool, ["--targetdir=" + out, join_path(job.root, schemas)]);
+    run(job, tool, ["--targetdir=" + out, join_path(job.root, "usr/share/glib-2.0/schemas")]);
     keep(job, join_path(out, "gschemas.compiled"), schemas + "/gschemas.compiled");
 }
 

@@ -110,7 +110,7 @@ pub fn prepare_product(
     // container must not carry (no A/B, no boot, no kernel, no recab), so the
     // part cache stays shared with the ISO products.
     if product == ProductId::Container {
-        crate::container::filter_tree(&rootfs)
+        crate::container::filter_tree(variant, &rootfs)
             .with_context(|| format!("filtering the container tree in {}", rootfs.display()))?;
     }
     let overlay_tree = create_empty_overlay_dir(dir, build.overlay_dir)?;

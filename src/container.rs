@@ -123,10 +123,31 @@ const REMOVE_TOOLS: &[&str] = &[
     "etc/conf.d/loadkmap",
 ];
 
+/// Compile recmcp, the container's MCP server, through its recipe
+/// (`os-recipes/recmcp.rhai`, a pinned commit of LevitateOS/recmcp) and add
+/// its payload to the container tree: `/usr/bin/recmcp` and its licence files.
+/// It belongs to AcornOCI only, not to any ISO's base.
+fn install_recmcp(variant: &Variant, rootfs: &Path) -> Result<()> {
+    let repo = &variant.repo_root;
+    let recipe = repo.join("distro/builder/os-recipes/recmcp.rhai");
+    let work = crate::recipe::recipe_work_dir(repo, &variant.id)?.join("container-recmcp");
+    let payload = crate::recipe::Invocation::new(repo, "install", &recipe, work)
+        .discard_superseded()
+        .run()
+        .context("compiling recmcp for AcornOCI")?
+        .directory("payload")?;
+    anyhow::ensure!(
+        payload.join("usr/bin/recmcp").is_file(),
+        "the recmcp recipe built no usr/bin/recmcp"
+    );
+    levitate_recipe::target::merge_tree(&payload, rootfs)
+        .context("adding recmcp to the AcornOCI tree")
+}
+
 /// Strip what a container must not carry from the prepared `rootfs` tree and
 /// give it its own name, then re-finalize its target metadata from what is on
 /// disk.
-pub(crate) fn filter_tree(rootfs: &Path) -> Result<()> {
+pub(crate) fn filter_tree(variant: &Variant, rootfs: &Path) -> Result<()> {
     for member in REMOVE.iter().chain(REMOVE_TOOLS) {
         let path = rootfs.join(member);
         match fs::symlink_metadata(&path) {
@@ -158,6 +179,7 @@ pub(crate) fn filter_tree(rootfs: &Path) -> Result<()> {
     prune_base_record(rootfs)?;
     name_os_release(rootfs)?;
     add_account(rootfs)?;
+    install_recmcp(variant, rootfs)?;
     levitate_recipe::target::finalize(rootfs).context("finalizing the filtered container tree")?;
     Ok(())
 }

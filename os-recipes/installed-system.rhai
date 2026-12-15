@@ -316,7 +316,7 @@ fn root_effects(root) {
 // inputs).
 fn admin_rule(root) {
     let file = read_file(INPUTS.admin_rule_file).trim();
-    let mut rule = read_file(INPUTS.admin_rule).trim() + "\n";
+    let rule = read_file(INPUTS.admin_rule).trim() + "\n";
     // AcornOS's doas reads this one file; give the wheel group the same
     // passwordless rule for Recipe's restricted guard that sudoers gets from
     // `recipe runtime stage --sudoers wheel`. The guard itself allows only

@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "v3.25" }
-fn locked_on() { "2026-12-14" }
+fn locked_on() { "2026-12-15" }
 fn mirror() { "https://dl-cdn.alpinelinux.org/alpine/v3.25" }
 
 // The key Alpine signs the release's packages with: [file name, PEM].

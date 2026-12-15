@@ -5,7 +5,7 @@
 // command.
 
 fn release() { 45 }
-fn locked_on() { "2026-12-14" }
+fn locked_on() { "2026-12-15" }
 
 // [name, NEVRA, URL, SHA256]
 fn packages() {
@@ -128,7 +128,7 @@ fn packages() {
         ["rhash", "rhash-1.4.5-5.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/r/rhash-1.4.5-5.fc45.x86_64.rpm", "b5af3f599abc526ec82ded9534985d608b89ae9be744c46029ed36f51325740f"],
         ["rust", "rust-1.100.0-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/rust/1.100.0/1.fc45/data/signed/f577861e/x86_64/rust-1.100.0-1.fc45.x86_64.rpm", "6bb4cd8cd465247798db605268c191fb274c103e316dc06c7a4728a94b1485e3"],
         ["rust-std-static", "rust-std-static-1.100.0-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/rust/1.100.0/1.fc45/data/signed/f577861e/x86_64/rust-std-static-1.100.0-1.fc45.x86_64.rpm", "35f58252e68cedeefffc3e6833195dcf18e70b28c54c3f490a3cf51d528eeb34"],
-        ["sdl2-compat", "sdl2-compat-2.32.74-1.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/s/sdl2-compat-2.32.74-1.fc45.x86_64.rpm", "fbbc2f45bc3fe31b61049a5c2d3d2f2c83828474962417e09ad0b1840b2ac43a"],
+        ["sdl2-compat", "sdl2-compat-2.32.76-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/sdl2-compat/2.32.76/1.fc45/data/signed/f577861e/x86_64/sdl2-compat-2.32.76-1.fc45.x86_64.rpm", "f83b414adefde705525bf4db76e163602dd8d2b69cabfc534d378ab2fec9ced9"],
         ["spirv-tools-libs", "spirv-tools-libs-2026.4-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/spirv-tools/2026.4/1.fc45/data/signed/f577861e/x86_64/spirv-tools-libs-2026.4-1.fc45.x86_64.rpm", "6993b8d10f88c45457ac49a3ab891043fd733370c83dd0f3890a33188c455d5d"],
         ["systemd-devel", "systemd-devel-262.2-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/systemd/262.2/1.fc45/data/signed/f577861e/x86_64/systemd-devel-262.2-1.fc45.x86_64.rpm", "4a8cd51194e3bf4b632b70f956310184cd2f1785bc4e62caf24dc5a4739a272f"],
         ["tslib", "tslib-1.24-3.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/t/tslib-1.24-3.fc45.x86_64.rpm", "ca449804f17254f87fee8e3345d6e006e18156bbb1187684bc2c239223a936ab"],

@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "v3.25" }
-fn locked_on() { "2026-12-14" }
+fn locked_on() { "2026-12-15" }
 fn mirror() { "https://dl-cdn.alpinelinux.org/alpine/v3.25" }
 
 // The key Alpine signs the release's packages with: [file name, PEM].
@@ -73,6 +73,8 @@ fn packages() {
         ["cjson", "cjson-1.7.19-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/cjson-1.7.19-r1.apk", "556c49b26d77b3ae5c2fccc2dcf489b33b1767da4a7ddeb03b885a706720eb3a"],
         ["clucene", "clucene-2.3.3.4-r22", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/clucene-2.3.3.4-r22.apk", "506398e16d6a0459c42379ad2a26626b59df0dcab9b04c1bb0b8fab38d39f661"],
         ["clucene-contribs", "clucene-contribs-2.3.3.4-r22", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/clucene-contribs-2.3.3.4-r22.apk", "3137d1d70da8927462d5a4c4bc3d8dfb251a81cb66731a91db07da967b5e54ec"],
+        ["cmake", "cmake-4.3.4-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/cmake-4.3.4-r0.apk", "3561d1fe41c2c20e47fff35c162fb21cb80c5df6ff40d97001d0c24d952a6787"],
+        ["cmake-bash-completion", "cmake-bash-completion-4.3.4-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/cmake-bash-completion-4.3.4-r0.apk", "b546a57e17db8b8cb46a147eeec7188018cbd2ee108bc8277a48c1160d2dc669"],
         ["crc32c", "crc32c-1.1.2-r3", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/crc32c-1.1.2-r3.apk", "ecada211f5d3765997bcd82918b9bee2093d05273a4ea54ed0cca908f8ca28b2"],
         ["cups", "cups-2.4.21-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/cups-2.4.21-r0.apk", "a60f194b95a869fa143dae97f54210f4c30e8d893a4a8e9fa1a5d91a1d8389a0"],
         ["cups-client", "cups-client-2.4.21-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/cups-client-2.4.21-r0.apk", "f7484f9d9016f01bfce594ba719185b4dc5d90b38d2ba74695ff8a65ae2112fb"],
@@ -684,6 +686,7 @@ fn packages() {
         ["redland", "redland-1.0.17-r3", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/redland-1.0.17-r3.apk", "514fe8feaecbf12a8efb512c9c8c11762d88fb363c8a4cf108b52577e7b87565"],
         ["resources", "resources-51.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/resources-51.0-r0.apk", "20310178cd0f8b573531e736e60f806f5aef2f880d5df7c5bccb3c768db382d0"],
         ["rest1", "rest1-0.9.1-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/rest1-0.9.1-r1.apk", "4a7b26a409e42bc14a5869affacf1c9d066bcf2d44f8d935d94780881f3870ec"],
+        ["rhash-libs", "rhash-libs-1.4.6-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/rhash-libs-1.4.6-r1.apk", "a69782237f878cd7f967a5cffc40d2b8e5e46f03a9c98c0add29cccc803d05f7"],
         ["roc-toolkit-libs", "roc-toolkit-libs-0.4.0-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/roc-toolkit-libs-0.4.0-r1.apk", "1bc8ec4f1dbc882909d5bb1ad7855d98fb0a17799f4891e4ec8b74e6fe3387d1"],
         ["rsync", "rsync-3.5.2-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/rsync-3.5.2-r1.apk", "56068c317dbb2fa189c60569046323f3113fb54d0121aff67b7317a8ac0d6036"],
         ["rsync-openrc", "rsync-openrc-3.5.2-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/rsync-openrc-3.5.2-r1.apk", "fae0d6176b682847a6a45c0db9fb688cecd7aa616c6496faf1f5becec4ded05a"],
@@ -981,10 +984,15 @@ fn commands() {
         "chromium-browser",
         "clear",
         "clippy-driver",
+        "cmake",
+        "cmake3.5",
         "compton",
         "compton-trans",
+        "cpack",
         "cpp",
         "createfp",
+        "ctest",
+        "ctest3.5",
         "cups-browsed",
         "cupsaccept",
         "cupsctl",

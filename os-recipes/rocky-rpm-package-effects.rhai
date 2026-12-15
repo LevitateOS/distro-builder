@@ -17,8 +17,23 @@ const NEEDS = #{ inputs: #{ composed: "directory", coreutils: "directory", coreu
 const PACKAGE = #{ name: "rocky-rpm-package-effects", description: "The locked Rocky Linux 10 RPM set with its packages' effects" };
 import "sources/ember-rpm-lock.rhai" as lock;
 import "rpm-effects.rhai" as rpm;
+import "system-files.rhai" as system;
 import "core-utilities.rhai" as utilities;
 import "sudo.rhai" as sudo;
+
+// Rocky Linux accounts created by package scriptlets rather than sysusers.d:
+// libutempter's preinstall creates group utempter (gid 35); systemd's creates
+// the systemd-oom user and group. The build never runs scriptlets, so declare
+// them in a temporary sysusers file for rpm-effects to install, then remove it
+// so the tree carries only the real package files.
+fn scriptlet_accounts(root) {
+    let file = "usr/lib/sysusers.d/zz-rocky-scriptlet-accounts.conf";
+    system::put(root, file,
+        "g utempter 35 -\n" +
+        "g systemd-oom - -\n" +
+        "u systemd-oom - systemd-oom / /sbin/nologin\n", 0o644);
+    file
+}
 
 fn verify_inputs() {
     verify_composed(lock::packages());
@@ -30,7 +45,9 @@ fn unpack(root) {
 }
 
 fn package_effects(root) {
+    let accounts = scriptlet_accounts(root);
     rpm::package_effects(root);
+    rm(join_path(root, accounts));
     progress(0, 0, "package effects: core utilities");
     utilities::make_default(root, INPUTS.coreutils, INPUTS.coreutils_notice, utilities::rpm_paths(read_file(composed_file("owners.txt"))));
     progress(0, 0, "package effects: sudo");

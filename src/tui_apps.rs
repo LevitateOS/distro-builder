@@ -176,6 +176,10 @@ pub struct StoryStep {
     /// setup budget for its text instead of the short step wait.
     #[serde(default)]
     pub long: bool,
+    /// Text on a failure screen that ends the wait early instead of waiting for
+    /// `expect` until the long budget runs out.
+    #[serde(default)]
+    pub fail_on: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

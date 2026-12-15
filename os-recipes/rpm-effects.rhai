@@ -28,6 +28,7 @@ fn package_effects(root) {
     // and /sys into the new root and gives up without them, so a slot recab
     // stages from this image must carry them.
     for dir in ["proc", "sys"] { system::directory(root, dir, 0o555); }
+    runtime_links(root);
     progress(0, 0, "package effects: accounts (sysusers)");
     sysusers(root);
     // dbus-broker's preset: it is the system bus, started from its socket.
@@ -58,6 +59,23 @@ fn package_effects(root) {
     locale_archive(root);
     progress(0, 0, "package effects: audit rules (augenrules)");
     audit_rules(root);
+}
+
+// The filesystem package's %pretrans script makes /var/run -> ../run and
+// /var/lock -> ../run/lock. The package payload does not carry those links,
+// and the packages whose members sit below /var/run (pam's faillock and
+// sepermit directories) make a real /var/run directory when composed. Move
+// those entries to /run and put the links back, as a real RPM install has
+// them: systemd and auditd write /run/auditd.pid through /var/run.
+fn runtime_links(root) {
+    let run = join_path(root, "run");
+    let var_run = join_path(root, "var/run");
+    if exists(var_run) && shell_status("[ -L '" + var_run + "' ]") != 0 && is_dir(var_run) {
+        shell("set -e; mkdir -p '" + run + "'; for entry in '" + var_run + "'/* '" + var_run + "'/.[!.]* '" + var_run + "'/..?*; do [ -e \"$entry\" ] || continue; name=${entry##*/}; if [ -e '" + run + "/'\"$name\" ]; then echo \"/run/$name and /var/run/$name both exist\" >&2; exit 1; fi; mv \"$entry\" '" + run + "/'\"$name\"; done");
+        rm(var_run);
+    }
+    if !exists(var_run) { ln_force("../run", var_run); }
+    if !exists(join_path(root, "var/lock")) { ln_force("../run/lock", join_path(root, "var/lock")); }
 }
 
 // The units Fedora's and systemd's presets enable (`systemctl preset-all` in

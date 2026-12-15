@@ -315,8 +315,16 @@ fn root_effects(root) {
 // the distro profile names (the builder's `admin_rule_file` and `admin_rule`
 // inputs).
 fn admin_rule(root) {
-    put(root, read_file(INPUTS.admin_rule_file).trim(),
-        read_file(INPUTS.admin_rule).trim() + "\n", 0o440);
+    let file = read_file(INPUTS.admin_rule_file).trim();
+    let mut rule = read_file(INPUTS.admin_rule).trim() + "\n";
+    // AcornOS's doas reads this one file; give the wheel group the same
+    // passwordless rule for Recipe's restricted guard that sudoers gets from
+    // `recipe runtime stage --sudoers wheel`. The guard itself allows only
+    // Recipe's instance verbs on its own roots.
+    if file == "etc/doas.conf" {
+        rule += "permit nopass :wheel cmd /usr/libexec/recipe/recipe-ginux-guard\n";
+    }
+    put(root, file, rule, 0o440);
 }
 
 // Root's login shell is bash, which recsetup also gives new users, and

@@ -124,7 +124,7 @@ fn gsettings_schemas(job) {
     if tool == "" || !is_dir(join_path(job.root, schemas)) { return; }
     // A schemas directory with no schema files (Rocky's glib2 ships an empty
     // one) gives glib-compile-schemas nothing to compile: it writes no cache.
-    let mut any = false;
+    let any = false;
     for entry in entries(join_path(job.root, schemas)) {
         if entry.ends_with(".gschema.xml") { any = true; }
     }

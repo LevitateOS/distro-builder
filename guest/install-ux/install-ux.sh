@@ -26,8 +26,17 @@ if [ "${1:-}" != "--here" ]; then
     console=$(tty)
     for serial in @SERIAL_CONSOLES@; do
         if [ "$console" = "$serial" ]; then
-            [ -f @BOOT_INJECTION_ENV@ ] && grep -qx '@SERIAL_KEY@=1' @BOOT_INJECTION_ENV@ ||
+            if [ -f @BOOT_INJECTION_ENV@ ] && grep -qx '@SERIAL_KEY@=1' @BOOT_INJECTION_ENV@; then
+                :
+            else
+                # OpenRC's getty runs with -n, so it prints no /etc/issue. Show the
+                # live console's hint here, as systemd's getty does on the other systems.
+                if [ -r /etc/issue ]; then
+                    sed "s|\\\\l|${console#/dev/}|g" /etc/issue
+                    echo
+                fi
                 exec "$SHELL" -l
+            fi
         fi
     done
 fi

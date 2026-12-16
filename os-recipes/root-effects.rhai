@@ -357,7 +357,18 @@ fn hardware_database(job) {
     if exists(work) { rm(work); }
     mkdir(join_path(work, sources));
     shell("cp -R '" + join_path(job.root, sources) + "/.' '" + join_path(work, sources) + "'");
-    run(job, tool, ["update", "--usr", "--root=" + work]);
+    try {
+        run(job, tool, ["update", "--usr", "--root=" + work]);
+    } catch (error) {
+        // An older Ginux runtime (a published 1.0 or 1.1 system applying this
+        // base) refuses the newer systemd-hwdb's statx probe with ENOPROTOOPT.
+        // The base ships its own hwdb.bin; keep it rather than fail the whole
+        // system change, and the new base's next change rebuilds the cache.
+        let text = "" + error;
+        if !text.contains("Protocol driver not attached") { throw error; }
+        log("  systemd-hwdb did not complete under the older runtime; keeping the base hardware database");
+        return;
+    }
     keep(job, join_path(work, "usr/lib/udev/hwdb.bin"), "usr/lib/systemd/hwdb/hwdb.bin");
 }
 

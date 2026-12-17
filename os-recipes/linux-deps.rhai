@@ -28,28 +28,38 @@ fn build(src, out) {
     }
 
     for rpm in glob_list(join_path(rpms, "*.rpm")) {
-        // Extract to a temp file first so rpm2cpio failures aren't swallowed by the pipe.
-        // Only `usr/` is taken: the tree is build tools, and the system
-        // skeleton some packages also ship (`tmp`, `var/spool`, …) has
+        // One shell per package. The payload goes to a temp file first, so an
+        // rpm2cpio failure is not swallowed by a pipe: `|| exit 1` stops the
+        // build. Only `usr/` is taken: the tree is build tools, and the system
+        // skeleton some packages also ship (`tmp`, `var/spool`, ...) has
         // owners and modes the domain cannot restore.
         let cpio_file = rpm + ".cpio";
-        shell("rpm2cpio '" + rpm + "' > '" + cpio_file + "'");
-        // Some payloads carry setuid binaries (passwd, chage); the domain
-        // refuses to restore those modes, which makes cpio exit nonzero
-        // after writing the file's contents without the special bits --
-        // exactly what a build-tools tree wants. The RPM itself was
-        // SHA-256 verified on download, and the tools are checked below,
-        // so this one exit status is checked by its results.
-        //
-        // The workload is unprivileged (access.uid), while RPM payloads
-        // carry the distribution's directory modes: `filesystem` makes
-        // usr/bin and usr/lib 0555 and root's ACLs are not restored. cpio
-        // then cannot create the next package's files in them. The tree is
-        // this recipe's own build output, so give the workload back write
-        // permission after each package; the executable bits are kept.
-        shell_in(out, "cpio -idmu --quiet --no-preserve-owner './usr/*' < '" + cpio_file + "'; chmod -R u+w .; true");
-        shell("rm -f '" + cpio_file + "'");
+        let script = "rpm2cpio '" + rpm + "' > '" + cpio_file + "' || exit 1\n"
+            // Some payloads carry setuid binaries (passwd, chage); the domain
+            // refuses to restore those modes, which makes cpio exit nonzero
+            // after writing the file's contents without the special bits --
+            // exactly what a build-tools tree wants. The RPM itself was
+            // SHA-256 verified on download, and the tools are checked below,
+            // so this one exit status is checked by its results.
+            + "cpio -idmu --quiet --no-preserve-owner './usr/*' < '" + cpio_file + "'\n"
+            // The workload is unprivileged (access.uid), while RPM payloads
+            // carry the distribution's directory modes: `filesystem` makes
+            // usr/bin and usr/lib 0555 and root's ACLs are not restored. cpio
+            // then cannot create the next package's files in them. The tree is
+            // this recipe's own build output, so give the workload back write
+            // permission on this package's own directories that lack it (the
+            // executable bits are kept). Walking only the package's own names
+            // keeps this cheap; a recursive chmod over the whole tree after
+            // every package is quadratic. One `chmod -R u+w .` runs after the
+            // last package, so the final modes are the same.
+            + "cpio -it --quiet './usr/*' < '" + cpio_file + "' | while IFS= read -r p; do\n"
+            + "  if [ -d \"$p\" ] && [ ! -L \"$p\" ] && [ ! -w \"$p\" ]; then chmod u+w -- \"$p\"; fi\n"
+            + "done\n"
+            + "rm -f '" + cpio_file + "'\n"
+            + "true\n";
+        shell_in(out, script);
     }
+    shell_in(out, "chmod -R u+w .");
 
     // Documentation is dead weight in a build-tools tree, and its examples
     // ship a sample private key (perl-Net-SSLeay's server_key.pem) that

@@ -367,7 +367,10 @@ fn verify(out) {
                 throw "recmcp is missing /usr/lib/systemd/user";
             }
             for unit in ["recmcp-connect.service", "recmcp-connect.path"] {
-                if !is_file(join_path(out.rootfs, "usr/lib/systemd/user/default.target.wants/" + unit)) {
+                if !is_file(join_path(out.rootfs, "usr/lib/systemd/user/" + unit)) {
+                    throw "recmcp's user unit /usr/lib/systemd/user/" + unit + " is missing";
+                }
+                if !exists(join_path(out.rootfs, "usr/lib/systemd/user/default.target.wants/" + unit)) {
                     throw "recmcp's user unit " + unit + " is not enabled for every user in /usr/lib/systemd/user/default.target.wants";
                 }
             }

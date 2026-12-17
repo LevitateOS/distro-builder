@@ -43,6 +43,12 @@ fn build(src, out) {
     put(out, "etc/sysctl.d/50-live-sysrq.conf", "kernel.sysrq = 1\n", 0o644);
     put(out, "etc/fstab",
         "tmpfs /var/log tmpfs nosuid,nodev,noexec,size=64M,mode=0755 0 0\n", 0o644);
+    // The live medium's log stays in memory: override the installed system's
+    // persistent journal drop-in.
+    if c.init == "systemd" {
+        put(out, "usr/lib/systemd/journald.conf.d/60-live.conf",
+            "[Journal]\nStorage=volatile\n", 0o644);
+    }
     // No services of its own: sshd is installed but off (live-help says how to
     // start it). Test media enable it through their test tree
     // (test-hooks.rhai), which only a test initramfs copies in.

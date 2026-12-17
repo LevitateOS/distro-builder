@@ -204,6 +204,28 @@ fn sshd_runtime_dir(root, init) {
     }
 }
 
+// Installed systemd systems keep the system journal across restarts: a
+// journald drop-in makes it persistent under /var/log/journal, the shared
+// /var on A/B systems, so both roots see one log. The limits suit a small
+// disk. The directory is owned root:systemd-journal with mode 2755, as
+// systemd wants it, and a tmpfiles.d line keeps it so at boot; the live
+// medium mounts tmpfs on /var/log and its overlay sets Storage=volatile.
+fn persistent_journal(root, init) {
+    check_init(init);
+    if init != "systemd" { return; }
+    let found = false;
+    for line in read_file(join_path(root, "etc/group")).split("\n") {
+        if line.starts_with("systemd-journal:") { found = true; }
+    }
+    if !found { throw "the installed system lacks the systemd-journal group"; }
+    put(root, "usr/lib/systemd/journald.conf.d/50-keep.conf",
+        "[Journal]\nStorage=persistent\nSystemMaxUse=500M\nSystemKeepFree=1G\n", 0o644);
+    put(root, "usr/lib/tmpfiles.d/journald-keep.conf",
+        "d /var/log/journal 2755 root systemd-journal -\n", 0o644);
+    directory(root, "var/log/journal", 0o2755);
+    target_owner(root, "var/log/journal", "root", "systemd-journal");
+}
+
 // Run `script` (the text of a shell script) at shutdown, before the init
 // unmounts filesystems and before `mount` (a mount point) is unmounted.
 fn shutdown_hook(root, init, name, script, mount) {
@@ -578,6 +600,7 @@ fn apply(root, init) {
     if is_file(join_path(root, "etc/motd")) { put(root, "etc/motd", "Welcome to " + pretty_name() + ".\n", 0o644); }
     put(root, "etc/locale.conf", "LANG=C.UTF-8\n", 0o644);
     locale_env(root, init);
+    persistent_journal(root, init);
     // sshd's privilege-separation directories and its runtime directory, so
     // sshd starts wherever it is enabled or started by hand.
     for path in ["var/empty/sshd", "usr/share/empty.sshd"] { directory(root, path, 0o755); }

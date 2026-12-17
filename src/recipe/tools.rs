@@ -64,6 +64,37 @@ fn tool_features(package: &str) -> &'static [&'static str] {
     TOOL_FEATURES.iter().find(|(name, _)| *name == package).map_or(&[], |(_, features)| *features)
 }
 
+/// Tracked source files of a crate that are not copied into its prebuilt
+/// archive but must be in its prepared source closure and key: files read at
+/// compile time through a `macro_rules!` expansion the source scanner cannot
+/// expand (recmcp's `skills/` tree). Keyed by a crate directory relative to
+/// the repository, so it also covers the crate as a dependency of another
+/// tool (recweb's closure contains tools/recmcp).
+const SOURCE_EXTRAS: &[(&str, &[&str])] = &[("tools/recmcp", &["skills"])];
+
+fn source_extras(repo: &Path, relative: &Path) -> Result<Vec<String>> {
+    let Some((_, paths)) = SOURCE_EXTRAS.iter().find(|(dir, _)| Path::new(dir) == relative) else {
+        return Ok(Vec::new());
+    };
+    let crate_root = repo.join(relative);
+    let mut files = Vec::new();
+    for path in *paths {
+        let listing = Cmd::new("git")
+            .arg("-C")
+            .arg(&crate_root)
+            .args(["ls-files", "-z", "--"])
+            .arg(path)
+            .error_msg(format!("listing source files under '{}' of {}", path, relative.display()))
+            .run()?;
+        for name in listing.stdout.split('\0').filter(|name| !name.is_empty()) {
+            if fs::symlink_metadata(crate_root.join(name)).is_ok() {
+                files.push(name.to_string());
+            }
+        }
+    }
+    Ok(files)
+}
+
 /// The file name an extra has in the prebuilt.
 fn extra_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
@@ -278,7 +309,9 @@ fn prepare_crate_source_at(
     let closure = resolve_closure(&repo, &relative, workspace_dependencies, features)?;
     for (dir, manifest) in &closure {
         let output = source.join(dir);
-        copy_crate_files(&repo.join(dir), &output, if *dir == relative { extra } else { &[] })?;
+        let mut crate_extra: Vec<String> = if *dir == relative { extra.to_vec() } else { Vec::new() };
+        crate_extra.extend(source_extras(&repo, dir)?);
+        copy_crate_files(&repo.join(dir), &output, &crate_extra)?;
         fs::write(output.join("Cargo.toml"), toml::to_string(manifest)?)?;
     }
     let mut workspace = toml::map::Map::new();
@@ -900,6 +933,11 @@ fn embedded_paths(text: &str, file: &Path) -> Result<Vec<PathBuf>> {
                 let Some(argument) = after.strip_prefix('(').map(str::trim_start) else { continue };
                 if let Some(literal) = string_literal(argument) {
                     found.push(dir.join(literal));
+                    continue;
+                }
+                // A macro_rules! metavariable (`$folder`, `$name`) is not a
+                // compile-time path here; TOOL_SOURCE_EXTRAS names the files.
+                if argument.contains('$') {
                     continue;
                 }
                 let compact: String = argument.chars().filter(|c| !c.is_whitespace()).collect();

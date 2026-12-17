@@ -26,11 +26,11 @@ const ASSETS = #{
     },
     acorn: #{
         repo: "LevitateOS/AcornOS",
-        sha256: "4b82b0040de13ebafae779e9b0b909eb5b170b62f0ab5505a235e244ba2afb95",
+        sha256: "2cb2b360d15fc9a0f5d5344e9f7821f8644f4b8f7e24219f3a2baccd9089b97d",
     },
     ember: #{
         repo: "LevitateOS/EmberOS",
-        sha256: "8b7ad4958def4d6cc803a19daeeb7098953418cb35a291828b547570dc610857",
+        sha256: "efe11186b152a15c53839e1c10f959e682c1b3823bce9a3a31d5c8f2511ada23",
     },
 };
 

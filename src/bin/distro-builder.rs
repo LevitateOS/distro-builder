@@ -10,7 +10,7 @@ use std::process::ExitCode;
 
 mod workflows;
 
-use workflows::{artifacts, build, prebuilt};
+use workflows::{artifacts, build, busybox, prebuilt};
 
 /// Ginux reserves one descriptor per storage object a recipe may create, plus a
 /// few (the desktop steps declare up to 262,144 objects), and refuses to start
@@ -146,6 +146,13 @@ fn run(repo: &Path, command: Command) -> Result<()> {
         Command::PrebuiltPublish { family, name, distro } => {
             prebuilt::publish_cmd(repo, &family, &name, distro.as_deref())
         }
+        Command::BusyboxBuild {
+            tree,
+            work,
+            output,
+            cache,
+            log,
+        } => busybox::build_cmd(repo, &tree, &work, &output, cache.as_deref(), log.as_deref()),
         Command::ProductPrepare {
             product,
             distro,

@@ -94,6 +94,15 @@ pub enum Command {
         name: String,
         distro: Option<String>,
     },
+    /// Build the initramfs busybox-static from `tree` in `work`, through Recipe in
+    /// Ginux (needs root, like every build), and copy the binary to `output`.
+    BusyboxBuild {
+        tree: PathBuf,
+        work: PathBuf,
+        output: PathBuf,
+        cache: Option<PathBuf>,
+        log: Option<PathBuf>,
+    },
     /// Print every prebuilt part the builder knows, one `<family> <name> [--distro <id>]`
     /// per line.
     PrebuiltList,
@@ -147,6 +156,7 @@ pub fn usage() -> String {
          sources collect <distro>                           collect a distro's sources into .artifacts/store and write .artifacts/sources/<distro>/sources.json\n  \
          sources backfill <distro> --serial <n> --list <SOURCES.txt> --base <base.tar.zst> --tree <checkout> --output <dir>  collect the sources an older release's six-column SOURCES.txt names (and its runtime images' from its base part), reading its variant and runtime pins from <checkout>, a checkout of that release's commit with its submodules; write sources.json and SOURCES-MIRROR.txt to <dir>\n  \
          product prepare <product> <distro> <dir>           prepare a product's rootfs and overlay ({products})\n  \
+         busybox build <tree> <work> <output> [--cache <dir>] [--log <file>]  build busybox-static through Recipe in Ginux (needs root) and copy the binary to <output>\n  \
          transform build product-erofs <prepared_dir>       write a prepared product's EROFS images\n  \
          container pack <prepared_dir>                      pack a prepared container product's tree as an OCI layout tar\n  \
          artifact prepare-tool-source <package> <dir>       write a tool's offline source tree\n  \
@@ -257,6 +267,21 @@ impl Command {
                 push(&[&"prebuilt", &verb, family, name]);
                 if let Some(distro) = distro {
                     push(&[&"--distro", distro]);
+                }
+            }
+            Self::BusyboxBuild {
+                tree,
+                work,
+                output,
+                cache,
+                log,
+            } => {
+                push(&[&"busybox", &"build", tree, work, output]);
+                if let Some(cache) = cache {
+                    push(&[&"--cache", cache]);
+                }
+                if let Some(log) = log {
+                    push(&[&"--log", log]);
                 }
             }
             Self::ProductPrepare {
@@ -395,6 +420,29 @@ pub fn parse(args: &[String]) -> Result<(PathBuf, Command), Usage> {
                 "build" => Command::PrebuiltBuild { family, name, distro: selected },
                 "get" => Command::PrebuiltGet { family, name, distro: selected },
                 _ => Command::PrebuiltPublish { family, name, distro: selected },
+            }
+        }
+        ["busybox", "build", tree, work, output, flags @ ..] => {
+            let mut cache = None;
+            let mut log = None;
+            let mut flags = flags.iter();
+            while let Some(flag) = flags.next() {
+                match *flag {
+                    "--cache" => {
+                        cache = Some(flags.next().ok_or_else(|| Usage("--cache takes a folder".into()))?.into());
+                    }
+                    "--log" => {
+                        log = Some(flags.next().ok_or_else(|| Usage("--log takes a file".into()))?.into());
+                    }
+                    other => return usage(format!("unknown busybox build flag '{other}'")),
+                }
+            }
+            Command::BusyboxBuild {
+                tree: tree.into(),
+                work: work.into(),
+                output: output.into(),
+                cache,
+                log,
             }
         }
         ["product", "prepare", name, id, output] => Command::ProductPrepare {

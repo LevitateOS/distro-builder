@@ -43,7 +43,7 @@ const NEEDS = #{
                runtime_layout: "file?", runtime_reference: "file?", minimal_layout: "file?",
                minimal_reference: "file?", program: "file?", dist: "directory?", keys: "directory?",
                licences: "directory?" },
-    defines: #{ BIN: "recstrap", INSTALL_PATH: "", INIT: "" },
+    defines: #{ BIN: "recstrap", INSTALL_PATH: "", INIT: "", SYSTEM_NAME: "" },
     outputs: #{ program: "file", rootfs: "directory" },
     // Packaging Recipe retains compiler outputs while copying its selected
     // runtime image layout (the current compiler image is about 1.3 GiB).
@@ -95,6 +95,7 @@ fn build(src, out) {
     }
     if bin == "recupdate" { install_recupdate(out.rootfs); }
     if bin == "recboot" { install_recboot(out.rootfs); }
+    if bin == "recmcp" { install_recmcp(out.rootfs); }
 }
 
 // Where the program goes in the package tree.
@@ -300,6 +301,33 @@ fn install_recboot(root) {
     }
 }
 
+// recmcp's system files for the INIT define, from recmcp's `system/` folder
+// at the pinned commit (`dist` input): the user units and Codex's config on
+// systemd systems (LevitateOS, EmberOS), the profile script and Codex's
+// config on OpenRC (AcornOS). Every file under the folder is copied by tree,
+// so the unit files are not named here.
+fn install_recmcp(root) {
+    if INPUTS.dist == () { throw "recmcp packaging requires the dist input (tools/recmcp/system)"; }
+    let dist = INPUTS.dist;
+    if DEFINES.SYSTEM_NAME == "" { throw "recmcp packaging requires SYSTEM_NAME (levitate, ember or acorn)"; }
+    let config = read_file(join_path(dist, "etc/codex/config.toml.in"));
+    if !config.contains("@SYSTEM@") { throw "recmcp's etc/codex/config.toml.in does not name @SYSTEM@"; }
+    put(root, "etc/codex/config.toml", config.replace("@SYSTEM@", DEFINES.SYSTEM_NAME), 0o644);
+    if DEFINES.INIT == "systemd" {
+        let usr = join_path(dist, "usr");
+        if !is_dir(usr) { throw "recmcp's system/ folder lacks usr/"; }
+        mkdir(join_path(root, "usr"));
+        copy_tree_contents(usr, join_path(root, "usr"));
+    } else if DEFINES.INIT == "openrc" {
+        let profile = join_path(dist, "etc/profile.d");
+        if !is_dir(profile) { throw "recmcp's system/ folder lacks etc/profile.d/"; }
+        mkdir(join_path(root, "etc/profile.d"));
+        copy_tree_contents(profile, join_path(root, "etc/profile.d"));
+    } else {
+        throw "recmcp packaging requires INIT (systemd or openrc), not '" + DEFINES.INIT + "'";
+    }
+}
+
 fn verify(out) {
     if !is_file(out.program) { throw DEFINES.BIN + " program is missing"; }
     if !is_file(join_path(out.rootfs, install_path())) { throw "the installed package tree lacks /" + install_path(); }
@@ -328,6 +356,15 @@ fn verify(out) {
     if DEFINES.BIN == "recupdate" {
         for file in recupdate_files() {
             if !is_file(join_path(out.rootfs, file[1])) { throw "recupdate is missing /" + file[1]; }
+        }
+    }
+    if DEFINES.BIN == "recmcp" {
+        if !is_file(join_path(out.rootfs, "etc/codex/config.toml")) { throw "recmcp is missing /etc/codex/config.toml"; }
+        if DEFINES.INIT == "systemd" && !is_dir(join_path(out.rootfs, "usr/lib/systemd/user")) {
+            throw "recmcp is missing /usr/lib/systemd/user";
+        }
+        if DEFINES.INIT == "openrc" && !is_dir(join_path(out.rootfs, "etc/profile.d")) {
+            throw "recmcp is missing /etc/profile.d";
         }
     }
 }

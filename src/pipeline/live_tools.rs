@@ -53,16 +53,16 @@ pub(crate) const LIVE_TOOLS: &[LiveTool] = &[
     tool("recguest", None, ToolLayer::Rootfs),
     tool("levitate-recipe", None, ToolLayer::Rootfs),
     tool("recupdate", None, ToolLayer::Rootfs),
+    tool("recmcp", None, ToolLayer::Rootfs),
     tool("install-split-pane", Some("install-split"), ToolLayer::Overlay),
 ];
 
 /// Builds the tools of `layer` into `root`, the layer's tree: test-base-rootfs
 /// takes the rootfs tools, test-install-base' overlay the others.
 pub(crate) fn add_tools(variant: &Variant, root: &Path, layer: ToolLayer) -> Result<()> {
-    let (repo, distro_id) = (&variant.repo_root, &variant.id);
-    let init = variant.contract.profile.init;
+    let distro_id = &variant.id;
     for tool in LIVE_TOOLS.iter().filter(|tool| tool.layer == layer) {
-        let tree = crate::recipe::tools::build_system_tool_tree(repo, tool.package, tool.binary, Some(init))
+        let tree = crate::recipe::tools::build_system_tool_tree(variant, tool.package, tool.binary)
             .with_context(|| format!("preparing {} for {distro_id}", tool.package))?;
         levitate_recipe::target::merge_tree(&tree, root)?;
     }

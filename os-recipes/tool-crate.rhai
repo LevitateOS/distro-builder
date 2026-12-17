@@ -13,7 +13,7 @@ const RECIPE_API = 1;
 // prebuilt's key, and it travels with the programs.
 const NEEDS = #{
     inputs: #{ source: "directory" },
-    defines: #{ BINS: "recstrap" },
+    defines: #{ BINS: "recstrap", FEATURES: "" },
     outputs: #{ bins: "directory" },
     // Same budget as install-tools.rhai, which compiled one binary the same way.
     memory_mib: 8192,
@@ -38,6 +38,10 @@ fn build(src, out) {
     progress(0, 0, "compiling " + bins.len() + " binaries (cargo build)");
     let args = ["build", "--release", "--locked", "--offline"];
     for name in bins { args.push("--bin"); args.push(name); }
+    if DEFINES.FEATURES != "" {
+        args.push("--features");
+        args.push(DEFINES.FEATURES);
+    }
     for extra in ["--target", RUST_TARGET,
         "--manifest-path", join_path(INPUTS.source, "Cargo.toml"), "--target-dir", join_path(WORK, "target")] {
         args.push(extra);

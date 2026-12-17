@@ -1,5 +1,6 @@
 //! Explicit offline source preparation and managed producers for live tools.
 use anyhow::{bail, Context, Result};
+use distro_contract::Variant;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -22,6 +23,7 @@ const TOOLS: &[(&str, &str, &[&str])] = &[
     ("recboot", "tools/recboot", &["recboot"]),
     ("recguest", "tools/recguest", &["recguest"]),
     ("recupdate", "tools/recupdate", &["recupdate"]),
+    ("recmcp", "tools/recmcp", &["recmcp"]),
     ("recweb", "tools/recweb", &["recweb"]),
     // The guard is the one program Recipe's sudoers rule names; it ships in
     // the same package (`install-tools.rhai`, input `recipe_guard`).
@@ -52,6 +54,14 @@ const TOOL_EXTRAS: &[(&str, &[&str])] = &[(
 
 fn tool_extras(package: &str) -> &'static [&'static str] {
     TOOL_EXTRAS.iter().find(|(name, _)| *name == package).map_or(&[], |(_, files)| *files)
+}
+
+/// Cargo features of a tool's build. recmcp in a full system is built with
+/// its `system` operations; AcornOCI's own recipe builds it without them.
+const TOOL_FEATURES: &[(&str, &[&str])] = &[("recmcp", &["system"])];
+
+fn tool_features(package: &str) -> &'static [&'static str] {
+    TOOL_FEATURES.iter().find(|(name, _)| *name == package).map_or(&[], |(_, features)| *features)
 }
 
 /// The file name an extra has in the prebuilt.
@@ -164,7 +174,8 @@ fn prepare_tool_source_at(repo: &Path, package: &str, source: &Path) -> Result<(
         .filter_map(|path| Path::new(path).strip_prefix(relative).ok())
         .map(|path| path.display().to_string())
         .collect();
-    prepare_crate_source_at(repo, Path::new(relative), &extra, source, &notice)
+    let features: Vec<String> = tool_features(package).iter().map(|feature| feature.to_string()).collect();
+    prepare_crate_source_at(repo, Path::new(relative), &extra, source, &notice, &features)
         .with_context(|| format!("preparing the offline source closure for {package}"))
 }
 
@@ -239,7 +250,7 @@ pub(crate) fn prepare_crate_source(
     let source = tempfile::Builder::new()
         .prefix("recipe-crate-source-")
         .tempdir()?;
-    prepare_crate_source_at(repo, relative, extra, source.path(), notice)
+    prepare_crate_source_at(repo, relative, extra, source.path(), notice, &[])
         .with_context(|| format!("preparing the offline source closure of {}", relative.display()))?;
     Ok(source)
 }
@@ -250,6 +261,7 @@ fn prepare_crate_source_at(
     extra: &[String],
     source: &Path,
     notice: &NoticeSpec,
+    features: &[String],
 ) -> Result<()> {
     let repo = repo.canonicalize()?;
     let relative = repo
@@ -263,7 +275,7 @@ fn prepare_crate_source_at(
     let workspace_dependencies = root_workspace
         .and_then(|w| w.get("dependencies"))
         .and_then(toml::Value::as_table);
-    let closure = resolve_closure(&repo, &relative, workspace_dependencies)?;
+    let closure = resolve_closure(&repo, &relative, workspace_dependencies, features)?;
     for (dir, manifest) in &closure {
         let output = source.join(dir);
         copy_crate_files(&repo.join(dir), &output, if *dir == relative { extra } else { &[] })?;
@@ -580,10 +592,14 @@ fn resolve_closure(
     repo: &Path,
     relative: &Path,
     workspace_dependencies: Option<&toml::map::Map<String, toml::Value>>,
+    features: &[String],
 ) -> Result<BTreeMap<PathBuf, toml::map::Map<String, toml::Value>>> {
     let mut manifests: BTreeMap<PathBuf, (toml::map::Map<String, toml::Value>, Vec<Dependency>)> = BTreeMap::new();
     let mut requests: BTreeMap<PathBuf, Request> = BTreeMap::new();
-    requests.insert(relative.to_path_buf(), Request { default: true, features: BTreeSet::new() });
+    requests.insert(
+        relative.to_path_buf(),
+        Request { default: true, features: features.iter().cloned().collect() },
+    );
     loop {
         let mut changed = false;
         for dir in requests.keys().cloned().collect::<Vec<_>>() {
@@ -1028,6 +1044,7 @@ pub(crate) fn compile_crate_with_origin(repo: &Path, package: &str) -> Result<(P
         || {
             let result = super::Invocation::new(repo, "install", &recipe, crates.join(package))
                 .define("BINS", &binaries.join(","))
+                .define("FEATURES", &tool_features(package).join(","))
                 .input("source", source.path())
                 .discard_superseded()
                 .run()?;
@@ -1073,6 +1090,10 @@ fn tool_key(repo: &Path, package: &str, source: &Path) -> Result<crate::prebuilt
     if !extras.is_empty() {
         fields.push(("extra_files", extras.join(",")));
     }
+    let features = tool_features(package);
+    if !features.is_empty() {
+        fields.push(("features", features.join(",")));
+    }
     fields.extend(super::RunImages::of(repo, &[&recipe])?.key_fields(repo, "compiler_image", "minimal_image")?);
     fields.push(("behaviour", crate::prebuilt::behaviour()));
     Ok(crate::prebuilt::Key::new(&fields))
@@ -1109,11 +1130,12 @@ const REVOCATION_FILE: &str = "revoked.json";
 /// and the release public keys from [`RELEASE_KEYS_DIR`] (a build without one
 /// says so). The levitate-recipe tree also ships both runtime images.
 pub(crate) fn build_system_tool_tree(
-    repo: &Path,
+    variant: &Variant,
     package: &str,
     binary: Option<&str>,
-    init: Option<distro_profile::InitSystem>,
 ) -> Result<PathBuf> {
+    let repo = &variant.repo_root;
+    let init = variant.contract.profile.init;
     let (_, _, binaries) = tool(package)?;
     let binary = binary.unwrap_or(binaries[0]);
     if !binaries.contains(&binary) {
@@ -1123,16 +1145,15 @@ pub(crate) fn build_system_tool_tree(
     let recipe = repo
         .join("distro/builder/os-recipes")
         .join("install-tools.rhai");
-    // recupdate and recboot carry services, so their trees are made per init system.
-    let init_name = if package == "recupdate" || package == "recboot" {
-        Some(
-            init.with_context(|| format!("{package}'s tree is made for one init system; name it"))?
-                .as_str(),
-        )
+    // recupdate, recboot and recmcp carry files chosen by the init system, so
+    // their trees are made per init system; recmcp's also names this system.
+    let init_name = if matches!(package, "recupdate" | "recboot" | "recmcp") {
+        Some(init.as_str())
     } else {
         None
     };
     let work = repo.join(".artifacts/work/recipe-tools").join(match init_name {
+        Some(init) if package == "recmcp" => format!("{binary}-{init}-{}", variant.id),
         Some(init) => format!("{binary}-{init}"),
         None => binary.to_string(),
     });
@@ -1144,11 +1165,16 @@ pub(crate) fn build_system_tool_tree(
         .input("source", source.path())
         .input("program", &bins.join(binary));
     let keys = tempfile::Builder::new().prefix("release-keys-").tempdir()?;
-    if let (Some(init), "recboot") = (init_name, package) {
+    if package == "recboot" {
         invocation = invocation
-            .define("INIT", init)
+            .define("INIT", init.as_str())
             .input("dist", &repo.join("tools/recboot/dist"));
-    } else if let Some(init) = init_name {
+    } else if package == "recmcp" {
+        invocation = invocation
+            .define("INIT", init.as_str())
+            .define("SYSTEM_NAME", recmcp_system_name(&variant.id)?)
+            .input("dist", &repo.join("tools/recmcp/system"));
+    } else if package == "recupdate" {
         let found = copy_release_keys(repo, keys.path())?;
         if found == 0 {
             crate::tprintln!(
@@ -1157,7 +1183,7 @@ pub(crate) fn build_system_tool_tree(
             );
         }
         invocation = invocation
-            .define("INIT", init)
+            .define("INIT", init.as_str())
             .input("dist", &repo.join("tools/recupdate/dist"))
             .input("keys", keys.path());
     }
@@ -1196,6 +1222,17 @@ pub(crate) fn build_system_tool_tree(
     drop(keys);
     drop(licences);
     Ok(tree)
+}
+
+/// The name recmcp gives this system's server in the people's settings:
+/// `/etc/os-release`'s ID without its `os`, as `docs/recmcp/HOSTS.md` says.
+fn recmcp_system_name(distro: &str) -> Result<&'static str> {
+    match distro {
+        "levitate" => Ok("levitate"),
+        "ember" => Ok("ember"),
+        "acorn" => Ok("acorn"),
+        other => bail!("recmcp has no server name for distro '{other}'"),
+    }
 }
 
 /// The folder install-tools.rhai copies under `usr/share/licenses/` with recipe:

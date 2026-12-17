@@ -164,7 +164,7 @@ pub struct Story {
     pub real: bool,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StoryStep {
     /// Keys to type (printf escapes), empty for the screen as it is.
@@ -172,6 +172,10 @@ pub struct StoryStep {
     pub keys: String,
     /// Text the screen must show afterwards.
     pub expect: Option<String>,
+    /// Type the keys although the app still runs a command: the story is about not having
+    /// to wait for it. Otherwise `cargo xtask check tui` types them once the app is idle.
+    #[serde(default)]
+    pub while_running: bool,
     /// A real story's slow step (an apply, a copy): the install scenario waits the
     /// setup budget for its text instead of the short step wait.
     #[serde(default)]

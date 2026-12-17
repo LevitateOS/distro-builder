@@ -98,7 +98,7 @@ variable alone is refused. A run's done stamp, the unpack
 store, the configured tree, the system part and every prebuilt key name the images its
 recipes run in and no other (`recipe::RunImages`), so a new compiler image leaves the
 keys of runs in the minimal image alone, and the other way round. The installed Recipe
-ships the minimal image too, for the root effects recipe.
+ships the minimal image too, for recipes with `NEEDS.runtime: "minimal"`.
 
 Each release records `system-sources.sha256` beside its rootfs: the digest of
 every source its system rootfs is built from (the builder, contract, profile,
@@ -310,7 +310,8 @@ sections 1 and 2; `src/compose.rs`), each a timeline step:
    applies `installed-system.rhai` with the builder's configuration inputs
    (the base policy, the variant's branding, and the root effects recipe
    `os-recipes/root-effects.rhai` at `/usr/lib/recipe/effects.rhai`, which
-   Recipe runs after each system change to rebuild the whole-root caches),
+   Recipe runs after each system change, with the root's own programs, to rebuild the
+   whole-root caches),
    completes the tree and runs the capability check. The desktop's shipped
    choices (Firefox's one bookmark, the Recipe launcher on the Plasma panel,
    the login screen, the look) are the group recipes' own configuration.

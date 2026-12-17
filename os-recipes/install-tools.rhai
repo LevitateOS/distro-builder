@@ -9,8 +9,8 @@ const RECIPE_API = 1;
 // tools the builder runs (the CLI, helper, image tool, runtime and allocator), Recipe's
 // guard (recipe-ginux-guard, the one program the sudoers rule names) with the
 // sudoers rule that lets the wheel group run the guard, the pinned runtime image
-// layout the builder selected, and the minimal runtime image layout the root
-// effects recipe runs in (NEEDS.runtime "minimal"), supplied as typed inputs.
+// layout the builder selected, and the minimal runtime image layout for recipes
+// with NEEDS.runtime "minimal", supplied as typed inputs.
 // Input `program`, when given, is the already compiled binary: it is
 // installed as it is and nothing compiles.
 // recupdate (the release checker every installed system has) also installs its

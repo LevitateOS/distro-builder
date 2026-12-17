@@ -1163,8 +1163,8 @@ pub(crate) fn build_system_tool_tree(
     }
     // The package manager ships the same pinned runtime the builder uses (the
     // checkout's five Ginux tools and the compiler image layout), and the
-    // minimal image the root effects recipe runs in. Explicit inputs give the
-    // recipe no ambient access to the host images.
+    // minimal image. Explicit inputs give the recipe no ambient access to the
+    // host images.
     let reference_file = tempfile::NamedTempFile::new()?;
     let minimal_reference_file = tempfile::NamedTempFile::new()?;
     let licences = tempfile::Builder::new().prefix("tool-licences-").tempdir()?;

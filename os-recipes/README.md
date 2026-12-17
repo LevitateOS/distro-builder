@@ -24,14 +24,14 @@ when it was built from the same kconfig. `kernel/make.rhai` holds the `make`
 environment the last two share. recab owns the two roots of an A/B
 installation.
 
-The builder runs every recipe here in Ginux. One that needs no compiler declares
+The builder runs every recipe here in Ginux (all but `root-effects.rhai`, which the
+installed Recipe runs). One that needs no compiler declares
 `NEEDS.runtime: "minimal"` and runs in Recipe's minimal runtime image (a shell,
 coreutils, findutils, sed, grep and what the Recipe worker needs, a few megabytes;
 `tools/recipe/bootstrap/ginux-minimal-image.json`) instead of the 1.3 GB compiler
 image: the preseeds, the unpack and base-tree steps, the APK package effects, the
 rootfs recipes, both apps-build roots, the live overlay, the release medium,
-`prebuilt-fetch`, `linux-prebuilt`, `linux-source`, `bun-toolchain`, `uutils-coreutils`, `sudo-rs`, `tui-binary`
-and `root-effects`. What they start is a Recipe helper, a program of a root they
+`prebuilt-fetch`, `linux-prebuilt`, `linux-source`, `bun-toolchain`, `uutils-coreutils`, `sudo-rs` and `tui-binary`. What they start is a Recipe helper, a program of a root they
 are given (through that root's loader), a downloaded static or glibc program
 (`apk.static`, Bun) or those tools. The others stay in the compiler image for a
 program only it has: `fedora-rpm-package-effects` and `rocky-rpm-package-effects` (python3), `linux-deps`
@@ -114,7 +114,8 @@ step to the next as one archive (`target_pack_tree`, `target_unpack_tree`).
 `installed-system.rhai` without importing it.
 
 Only the base system is image-owned here: no image carries software above it.
-`root-effects.rhai` is the root effects recipe the base ships for Recipe, and
+`root-effects.rhai` is the root effects recipe the base ships for Recipe, which runs
+it on the host with the root's own programs, not in Ginux, and
 `release-medium.rhai` assembles the default software set's recipes and list
 for the release medium and the package cache the builder cuts into the
 release's category parts (the cache is not on the medium). The workspace's top-level

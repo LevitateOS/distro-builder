@@ -86,8 +86,8 @@ const REMOVE: &[&str] = &[
 
 /// Also not carried: the update tools and what they start (`recupdate`,
 /// `recboot`, `recguest`, on either init system, with their enable links),
-/// Recipe's root effects recipe (it needs Ginux, and a container root has no
-/// whole-root caches to rebuild), the desktop wallpapers and the keyboard maps
+/// Recipe's root effects recipe (a container root has no whole-root caches to
+/// rebuild), the desktop wallpapers and the keyboard maps
 /// with the console services that load them. Their links are listed too, so
 /// nothing dangles. `usr/share/levitate/release-keys` stays: it is Recipe's own
 /// check of a release.

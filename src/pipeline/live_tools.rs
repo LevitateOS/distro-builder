@@ -36,7 +36,10 @@ const fn tool(package: &'static str, binary: Option<&'static str>, layer: ToolLa
 /// package manager of every system), recguest and recupdate (the release
 /// checker, with its daily notice, its after-update check and the release
 /// public keys) in the rootfs, so every system's base carries them and every
-/// update replaces them. recab is in the base of both install modes; only an
+/// update replaces them. recmcp comes in that same rootfs layer for every
+/// system, built with its `system` feature and the system files its init uses;
+/// AcornOCI filters the base's recmcp out and installs its own container-only
+/// build. recab is in the base of both install modes; only an
 /// A/B install's boot step (`recsetup --boot ab`) writes and enables its
 /// `recab-started` service, and on a mutable system every A/B command
 /// refuses. recboot (the loader on the ESP, its fallback copy and the

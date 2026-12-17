@@ -359,12 +359,24 @@ fn verify(out) {
         }
     }
     if DEFINES.BIN == "recmcp" {
-        if !is_file(join_path(out.rootfs, "etc/codex/config.toml")) { throw "recmcp is missing /etc/codex/config.toml"; }
-        if DEFINES.INIT == "systemd" && !is_dir(join_path(out.rootfs, "usr/lib/systemd/user")) {
-            throw "recmcp is missing /usr/lib/systemd/user";
+        let config = join_path(out.rootfs, "etc/codex/config.toml");
+        if !is_file(config) { throw "recmcp is missing /etc/codex/config.toml"; }
+        if read_file(config).contains("@SYSTEM@") { throw "recmcp's /etc/codex/config.toml still names @SYSTEM@"; }
+        if DEFINES.INIT == "systemd" {
+            if !is_dir(join_path(out.rootfs, "usr/lib/systemd/user")) {
+                throw "recmcp is missing /usr/lib/systemd/user";
+            }
+            for unit in ["recmcp-connect.service", "recmcp-connect.path"] {
+                if !is_file(join_path(out.rootfs, "usr/lib/systemd/user/default.target.wants/" + unit)) {
+                    throw "recmcp's user unit " + unit + " is not enabled for every user in /usr/lib/systemd/user/default.target.wants";
+                }
+            }
         }
-        if DEFINES.INIT == "openrc" && !is_dir(join_path(out.rootfs, "etc/profile.d")) {
-            throw "recmcp is missing /etc/profile.d";
+        if DEFINES.INIT == "openrc" {
+            if !is_dir(join_path(out.rootfs, "etc/profile.d")) { throw "recmcp is missing /etc/profile.d"; }
+            if !is_file(join_path(out.rootfs, "etc/profile.d/recmcp-connect.sh")) {
+                throw "recmcp is missing /etc/profile.d/recmcp-connect.sh";
+            }
         }
     }
 }

@@ -68,6 +68,12 @@ const REMOVE: &[&str] = &[
     "etc/systemd/system/sysinit.target.wants/recab-started.service",
     "etc/init.d/recab-started",
     "etc/runlevels/boot/recab-started",
+    // Full systems carry recmcp with its `system` feature and its system
+    // files; the container has its own container-only recmcp (without the
+    // feature), installed by `install_recmcp` after this filter.
+    "usr/bin/recmcp",
+    "etc/codex/config.toml",
+    "etc/profile.d/recmcp-connect.sh",
     // No kernel to boot: modules (plus Acorn's legacy `/lib` view of them).
     "usr/lib/modules",
     "lib/modules",
@@ -126,7 +132,9 @@ const REMOVE_TOOLS: &[&str] = &[
 /// Compile recmcp, the container's MCP server, through its recipe
 /// (`os-recipes/recmcp.rhai`, a pinned commit of LevitateOS/recmcp) and add
 /// its payload to the container tree: `/usr/bin/recmcp` and its licence files.
-/// It belongs to AcornOCI only, not to any ISO's base.
+/// It is built without the `system` feature: the container's recmcp is the
+/// container's program, not a full system's server. The base's full-system
+/// recmcp and its system files were removed by [`filter_tree`] before this.
 fn install_recmcp(variant: &Variant, rootfs: &Path) -> Result<()> {
     let repo = &variant.repo_root;
     let recipe = repo.join("distro/builder/os-recipes/recmcp.rhai");
@@ -170,6 +178,8 @@ pub(crate) fn filter_tree(variant: &Variant, rootfs: &Path) -> Result<()> {
         "etc/xdg/autostart",
         "usr/lib/systemd/boot/efi",
         "usr/lib/systemd/boot",
+        "etc/codex",
+        "etc/profile.d",
     ] {
         let path = rootfs.join(parent);
         if path.is_dir() && fs::read_dir(&path)?.next().is_none() {

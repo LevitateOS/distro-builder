@@ -176,6 +176,11 @@ pub struct StoryStep {
     /// to wait for it. Otherwise `cargo xtask check tui` types them once the app is idle.
     #[serde(default)]
     pub while_running: bool,
+    /// A secret that, after these keys and the commands they started, no file in the
+    /// story's folder (`{tmp}`) may hold. Checked by `cargo xtask check tui`, so for
+    /// stand-in stories only.
+    #[serde(default)]
+    pub no_file_holds: Option<String>,
     /// A real story's slow step (an apply, a copy): the install scenario waits the
     /// setup budget for its text instead of the short step wait.
     #[serde(default)]

@@ -17,13 +17,13 @@ fn pins() {
         },
         acorn: #{
             line: "lts",
-            version: "6.18.63",
-            sha256: "81764a545072d160748beff4d9de2e7d95aa9f16e8261110288f067a2cc61d71",
+            version: "6.18.68",
+            sha256: "9d7f704852de64d324b3583de3c639762895dfb4a00ef788a7109ac6591e340b",
         },
         ember: #{
             line: "lts",
-            version: "6.18.63",
-            sha256: "81764a545072d160748beff4d9de2e7d95aa9f16e8261110288f067a2cc61d71",
+            version: "6.18.68",
+            sha256: "9d7f704852de64d324b3583de3c639762895dfb4a00ef788a7109ac6591e340b",
         },
     }
 }

@@ -9,7 +9,7 @@ const RECIPE_API = 1;
 //   usr/share/X11/xorg.conf.d/{10-quirks,40-libinput}.conf; var/lib/xkb (empty).
 // Alpine has no XLibre package. Keeping it current is this project's job:
 // XLibre announces fixes only in its release notes, so treat every point
-// release of the 25.1 line as a security release and move both pins below.
+// release of the 25.x line as a security release and move both pins below.
 //
 // This recipe does not run in Recipe's usual root. The builder runs it in the
 // variant's apps-build root (as for desktop-apps.rhai), so meson, the compiler
@@ -24,12 +24,12 @@ const NEEDS = #{
     storage_max_objects: 262144,
     timeout_secs: 10800,
 };
-const PACKAGE = #{ name: "xlibre", version: "25.1.11", description: "The XLibre X server and its libinput driver for AcornOS" };
+const PACKAGE = #{ name: "xlibre", version: "25.2.4", description: "The XLibre X server and its libinput driver for AcornOS" };
 const SOURCES = #{
     xserver: #{
         git: "https://github.com/X11Libre/xserver",
-        tag: "xlibre-xserver-25.1.11",
-        commit: "ec1f2d37daa1450d8452abb547de4546321d7bb9",
+        tag: "xlibre-xserver-25.2.4",
+        commit: "2c8d442e113324e03f849ed8bc466157fe70aac2",
     },
     libinput: #{
         git: "https://github.com/X11Libre/xf86-input-libinput",

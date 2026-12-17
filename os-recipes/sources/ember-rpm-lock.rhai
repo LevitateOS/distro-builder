@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "10.3" }
-fn locked_on() { "2026-12-14" }
+fn locked_on() { "2026-12-17" }
 
 // [name, NEVRA, URL, SHA256]
 fn packages() {
@@ -32,12 +32,12 @@ fn packages() {
         ["cryptsetup-libs", "cryptsetup-libs-2.8.6-2.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/c/cryptsetup-libs-2.8.6-2.el10.x86_64.rpm", "072c63d9a83b9189e12b4e98d732672d8fac05af294c9334e16cc70f8a84d8f3"],
         ["curl", "curl-8.12.1-9.el10_3.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/c/curl-8.12.1-9.el10_3.x86_64.rpm", "dc9f6c110fd0dce57e34b5024841618e9aabb75971768f0bddcd19eb1a8744c0"],
         ["cyrus-sasl-lib", "cyrus-sasl-lib-2.1.28-30.el10_2.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/c/cyrus-sasl-lib-2.1.28-30.el10_2.x86_64.rpm", "2c60ba981d7c6c0d49c46c13ec0c59bafceb19ad8882249a64b67e25efeae8b0"],
-        ["dbus", "dbus-1.14.10-6.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/d/dbus-1.14.10-6.el10.x86_64.rpm", "ad5302d89a936a1b722eec4a1635e390ea6441574b63c6e0c85a67784f8f29d6"],
+        ["dbus", "dbus-1.14.10-6.el10_3.1.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/d/dbus-1.14.10-6.el10_3.1.x86_64.rpm", "06a098c121bbd48a9e708f0938f67b8aae6e8d5375db2ced2a9f9703f76aed61"],
         ["dbus-broker", "dbus-broker-36-5.el10_3.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/d/dbus-broker-36-5.el10_3.x86_64.rpm", "abb2fe7911bc566237bd203833d646599401fc745eb2db18e9d82400634710ff"],
-        ["dbus-common", "dbus-common-1.14.10-6.el10.noarch", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/d/dbus-common-1.14.10-6.el10.noarch.rpm", "60b502622ea8f28e83b343d7a5fb5d433ca713e5a8eeaa8af9c04a30f5c712a7"],
-        ["dbus-daemon", "dbus-daemon-1.14.10-6.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/AppStream/x86_64/os/Packages/d/dbus-daemon-1.14.10-6.el10.x86_64.rpm", "88c178defe209efb5b227a8c6dee004066325840adbfac7080f26953b44e1775"],
-        ["dbus-libs", "dbus-libs-1.14.10-6.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/d/dbus-libs-1.14.10-6.el10.x86_64.rpm", "e4cb8ebc0a17f107b287f2643b1741e6e688e36b6903c15f9fa37bd50921ae9a"],
-        ["dbus-tools", "dbus-tools-1.14.10-6.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/d/dbus-tools-1.14.10-6.el10.x86_64.rpm", "ea12f8f9ce3de9b15d781c80052cdf7ccdec9dc90a6305f0e5903f124137bb2a"],
+        ["dbus-common", "dbus-common-1.14.10-6.el10_3.1.noarch", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/d/dbus-common-1.14.10-6.el10_3.1.noarch.rpm", "d7902b096b8e8b18b613dba642a400aa664d83b15faecfeead75d2f0d17a93ad"],
+        ["dbus-daemon", "dbus-daemon-1.14.10-6.el10_3.1.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/AppStream/x86_64/os/Packages/d/dbus-daemon-1.14.10-6.el10_3.1.x86_64.rpm", "961e761825e7c4722642b86c1078f12be06650c0ecc5bd113a2acf66e07de09f"],
+        ["dbus-libs", "dbus-libs-1.14.10-6.el10_3.1.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/d/dbus-libs-1.14.10-6.el10_3.1.x86_64.rpm", "ba3498fbc091c5d80c28c73f15cafeb0df04c3a876720410e8f82caad4a9ad17"],
+        ["dbus-tools", "dbus-tools-1.14.10-6.el10_3.1.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/d/dbus-tools-1.14.10-6.el10_3.1.x86_64.rpm", "2095f00c438e0e877cda41ce5b57b10446555089ca159c9431a56a3140698be6"],
         ["device-mapper", "device-mapper-1.02.215-3.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/d/device-mapper-1.02.215-3.el10.x86_64.rpm", "5805eab7e37d103e80d651609b919bb475ef13c6f6573b433048bcd2d51d6b43"],
         ["device-mapper-libs", "device-mapper-libs-1.02.215-3.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/d/device-mapper-libs-1.02.215-3.el10.x86_64.rpm", "624a01062dcc891fdb5e22fb9a150ac619b4345614b56fc6bb0bf66fec3b1e6d"],
         ["diffutils", "diffutils-3.10-8.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/d/diffutils-3.10-8.el10.x86_64.rpm", "32bfb2c9581634d73ffc53c20ad86f1b6656f8b4a93017a25ac0c7f67a5919c0"],
@@ -46,7 +46,7 @@ fn packages() {
         ["e2fsprogs", "e2fsprogs-1.47.1-5.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/e/e2fsprogs-1.47.1-5.el10.x86_64.rpm", "af51bfb4e9929f6b7c97e830d2eb95e9cd822bb8a8cb059207013e2b5688fe2d"],
         ["e2fsprogs-libs", "e2fsprogs-libs-1.47.1-5.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/e/e2fsprogs-libs-1.47.1-5.el10.x86_64.rpm", "c67507639d7bed62658f9872774e684ad905743aba69495f7bb3426f84a6e541"],
         ["elfutils-libelf", "elfutils-libelf-0.195-1.el10.rocky.0.1.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/e/elfutils-libelf-0.195-1.el10.rocky.0.1.x86_64.rpm", "7559557c631658cca7d1e65c477dfe7b1cea9a3f2482b35d121bd704b29c8a37"],
-        ["expat", "expat-2.7.3-2.el10_3.8.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/e/expat-2.7.3-2.el10_3.8.x86_64.rpm", "a86d5c6f249fdc248c57c40bb677f81edcc61402fb67375e4d4ec5a186177461"],
+        ["expat", "expat-2.7.3-2.el10_3.11.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/e/expat-2.7.3-2.el10_3.11.x86_64.rpm", "dbfb9cc6b0cfb7ebb9c0510c5fe1ad5f67494a2c351fb874153fb9ee6edc19d9"],
         ["filesystem", "filesystem-3.18-17.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/f/filesystem-3.18-17.el10.x86_64.rpm", "cc8b303041adc1c9834a1eb961b262e86b03d6050f8ec2d11ded7d5c47d60152"],
         ["findutils", "findutils-4.10.0-5.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/f/findutils-4.10.0-5.el10.x86_64.rpm", "bf7897bd9a7966c0a80d2d6eb221653994f9955d1a1ec333e894cd901db2d8c0"],
         ["fips-provider-next", "fips-provider-next-1.5.2-5.el10_2.rocky.0.1.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/AppStream/x86_64/os/Packages/f/fips-provider-next-1.5.2-5.el10_2.rocky.0.1.x86_64.rpm", "ccf9f9aeef056cecbcb5bc18e08180fde8df8a1978a77c47ada4d1998826cff1"],

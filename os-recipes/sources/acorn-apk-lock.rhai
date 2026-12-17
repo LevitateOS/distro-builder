@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "v3.25" }
-fn locked_on() { "2026-12-14" }
+fn locked_on() { "2026-12-17" }
 fn mirror() { "https://dl-cdn.alpinelinux.org/alpine/v3.25" }
 
 // The key Alpine signs the release's packages with: [file name, PEM].
@@ -27,7 +27,7 @@ fn packages() {
         ["alpine-baselayout", "alpine-baselayout-3.8.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/alpine-baselayout-3.8.0-r0.apk", "63b5c249fa89dbcbe29a0aa1f01d963678b7002de4c00906b1c18f2c48eb30ab"],
         ["alpine-baselayout-data", "alpine-baselayout-data-3.8.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/alpine-baselayout-data-3.8.0-r0.apk", "3dbb28771844818821ac22a1fc99ebd5fcb99ce2ebc39a5e931773ecde8061c8"],
         ["alpine-keys", "alpine-keys-2.6-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/alpine-keys-2.6-r0.apk", "7da53029da16114e6879e074b59ef3f5a8aab42c01865b91c35f3715d3fd6afb"],
-        ["alpine-release", "alpine-release-3.25.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/alpine-release-3.25.0-r0.apk", "161b920240ee6f63336eff2b4e24def9ed9509a56e12e37c0f0d4cc759b75399"],
+        ["alpine-release", "alpine-release-3.25.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/alpine-release-3.25.1-r0.apk", "85ecb85cb10062c771184dbc3065f1c859df97ccf1de851188ca50d5ca618bfa"],
         ["audit", "audit-4.2.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/audit-4.2.1-r0.apk", "eda48b1395cc27ea87773234b620e3d13278730f43840d99643f9f366aadd3bb"],
         ["audit-bash-completion", "audit-bash-completion-4.2.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/audit-bash-completion-4.2.1-r0.apk", "ee4a9442f790a1c8351fc71b5a8ab9292ed668dddda9dba19a2325b4bd0837f8"],
         ["audit-libs", "audit-libs-4.2.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/audit-libs-4.2.1-r0.apk", "44f7fef2335831ae87608db5e2f6d752001280308969bf8aff315df6cc050287"],
@@ -38,10 +38,10 @@ fn packages() {
         ["bridge", "bridge-1.5-r5", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/bridge-1.5-r5.apk", "5d41534fa32eb9effab7f19ae1b8a2bd6ae85dadb71aa8fe20ffefd681aeae4f"],
         ["brotli-libs", "brotli-libs-1.2.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/brotli-libs-1.2.1-r0.apk", "c67ba30081a2718359e979d9985e5c2cc361eab02ec050d8a24e74ead74e44e4"],
         ["busctl", "busctl-255.24-r2", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/busctl-255.24-r2.apk", "d0fd6fdd93686177a68f3080f63f1acfaccf72b5340529a277846c9476f8b4ad"],
-        ["busybox", "busybox-1.38.0-r9", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/busybox-1.38.0-r9.apk", "85d189f5943ad2fb852731b1f45342faffde89d923eac22a07ddbe91f5c0134a"],
-        ["busybox-binsh", "busybox-binsh-1.38.0-r9", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/busybox-binsh-1.38.0-r9.apk", "43e6574cbee075d6192da79e68a43fe0c6a49a16c9597126ec6c3dda8463e9cd"],
-        ["busybox-openrc", "busybox-openrc-1.38.0-r9", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/busybox-openrc-1.38.0-r9.apk", "51cee101d1c1618c7c3b158bcf1aa3b6706b51decff01abd3eeb54720a043f70"],
-        ["busybox-suid", "busybox-suid-1.38.0-r9", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/busybox-suid-1.38.0-r9.apk", "cb6caae9bf11158cafe31de8936b58d425e04845cfd01c0bca5daa194e3da24d"],
+        ["busybox", "busybox-1.38.0-r10", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/busybox-1.38.0-r10.apk", "eaf3ec35aed92b50fc0bf697a48106cec855502dd8907f1e1ba07a4c0e1f4cf1"],
+        ["busybox-binsh", "busybox-binsh-1.38.0-r10", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/busybox-binsh-1.38.0-r10.apk", "318c149ef2a5595a7c84a2ee7f0757d1f1845bd129fc875de795fad867ee8529"],
+        ["busybox-openrc", "busybox-openrc-1.38.0-r10", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/busybox-openrc-1.38.0-r10.apk", "e4094aeff1d2199f92bfaa0867f9d04001daffccd1d20576a4c0598113d9adc0"],
+        ["busybox-suid", "busybox-suid-1.38.0-r10", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/busybox-suid-1.38.0-r10.apk", "854520f904ab92606c133a76a324c9a6f45b7caf0339353a2c6748cd86677978"],
         ["c-ares", "c-ares-1.34.9-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/c-ares-1.34.9-r0.apk", "704193543b3545becd01384efb4f0fea7daf6ee4a636d4120f27e4f904bd9a51"],
         ["ca-certificates-bundle", "ca-certificates-bundle-20261020-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/ca-certificates-bundle-20261020-r0.apk", "71e9b0df65600594dd5d68b623990ac5fee3612d586baefbe77bdd71e9f91248"],
         ["cfdisk", "cfdisk-2.42.4-r3", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/cfdisk-2.42.4-r3.apk", "0f11bb0d68f35d07852921d3897c47297c7b307686d16fea36203ce9453bb226"],
@@ -55,7 +55,7 @@ fn packages() {
         ["cryptsetup", "cryptsetup-2.8.8-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/cryptsetup-2.8.8-r0.apk", "40d01818c32c96ca79f4dafc540a6fe45bb2f3324da759c1d682235ab699d3e8"],
         ["cryptsetup-libs", "cryptsetup-libs-2.8.8-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/cryptsetup-libs-2.8.8-r0.apk", "e74f5c087957bedfa6d79aba3e16ad19610bc8ae5ef75884fd565d9757f5f1f7"],
         ["cryptsetup-openrc", "cryptsetup-openrc-2.8.8-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/cryptsetup-openrc-2.8.8-r0.apk", "ec9b80c1aca9e88fc27bce5e9395aa8497c69de63dfa8154ed1e7f01324579bc"],
-        ["curl", "curl-8.23.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/curl-8.23.0-r0.apk", "992fc37eda1cba79263c7850599ac94e19fd4dceec9cfdebef710256e04d60a4"],
+        ["curl", "curl-8.24.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/curl-8.24.0-r0.apk", "dc66b6240d4878c049f0fd0a3badca726d7da20ada1d7d775dec253675c4a345"],
         ["dbus", "dbus-1.16.6-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/dbus-1.16.6-r0.apk", "028bcf053d8bf6320d6486cfc5fd59a47f4cfedc7a435a68981528fbc83861e4"],
         ["dbus-daemon-launch-helper", "dbus-daemon-launch-helper-1.16.6-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/dbus-daemon-launch-helper-1.16.6-r0.apk", "9d62d1adfb485aeb921bd32d8372bf922fb54e3f4794fb5ce28cc28049b36b3f"],
         ["dbus-libs", "dbus-libs-1.16.6-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/dbus-libs-1.16.6-r0.apk", "41fa189a17d46879003cdebc02ac881c9c86ad95a89f2ab25d587783eb677304"],
@@ -119,7 +119,7 @@ fn packages() {
         ["libcap2", "libcap2-2.78-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libcap2-2.78-r1.apk", "8631839ce731173f4071578c685abfe175d71045a2aa48b359905b5f08e63192"],
         ["libcom_err", "libcom_err-1.47.4-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libcom_err-1.47.4-r0.apk", "cabba48c794d9cf74f74b6d2455c3337ccda190aa328e3ddc51f3c920b72a1cf"],
         ["libcrypto3", "libcrypto3-3.5.10-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libcrypto3-3.5.10-r0.apk", "9c3030ec11ed1e93de79ed2075e2621d3f40595581df91fe75935d70b68a7b1a"],
-        ["libcurl", "libcurl-8.23.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libcurl-8.23.0-r0.apk", "8a7602f4625610c858a4583d9a731cb236a60f9fd0dd972b32dbb63a4eb94f1f"],
+        ["libcurl", "libcurl-8.24.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libcurl-8.24.0-r0.apk", "9d5fac45f2cf4828a57a82f92abd01af839316e1060d1e1ed3178648100f4281"],
         ["libeconf", "libeconf-0.8.8-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libeconf-0.8.8-r0.apk", "fc55659af035ee48370ec45d60e14d4c5d4aa332fd9836663216e96663fce587"],
         ["libedit", "libedit-20260512.3.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libedit-20260512.3.1-r0.apk", "cd33045f0cfe152db2a32ca01e3ebba5416110586b5da48feb743b58558cc417"],
         ["libelf", "libelf-0.195-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libelf-0.195-r0.apk", "3a4d6cc35d04d7bc671c0d95aff95d128849a2928fd437eff0d149a1ecaafe66"],
@@ -220,7 +220,7 @@ fn packages() {
         ["smartmontools", "smartmontools-7.5-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/smartmontools-7.5-r0.apk", "ea1edfbf17fd8629a5183724f604d97013c2108b57aea39377823f384f3b16d2"],
         ["smartmontools-openrc", "smartmontools-openrc-7.5-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/smartmontools-openrc-7.5-r0.apk", "db12ef19eb324dd7ea1d0f5fee1524c56a8014f2198b0439f4f6488233eee19a"],
         ["sof-firmware", "sof-firmware-2026.09.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/sof-firmware-2026.09.2-r0.apk", "34ec5bd0cd4b30fe6e1212a39711f59c01b5427fa908defb920c33082460fc26"],
-        ["ssl_client", "ssl_client-1.38.0-r9", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/ssl_client-1.38.0-r9.apk", "59374ac1411f93a840427ac37d6e1efc4aaadd31ec7ae908784cad1a02d29c75"],
+        ["ssl_client", "ssl_client-1.38.0-r10", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/ssl_client-1.38.0-r10.apk", "c6abb0d7667fe97bc2fad9be05356e66d82a9667f397c90d94f1cacc14d51201"],
         ["systemd-boot", "systemd-boot-262.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/systemd-boot-262.2-r0.apk", "0263d948974d1b56dc17eb4f9a57c4f5151863953403088bba5ad7909ea5c03f"],
         ["systemd-efistub", "systemd-efistub-262.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/systemd-efistub-262.2-r0.apk", "87a6c56b40b650734cb4c49918f37a4c9b75c2abe3f8f8d4f5bd9563afa032b7"],
         ["tar", "tar-1.35-r5", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/tar-1.35-r5.apk", "9e0d7979506f3ffb878fd2d668b530e97ba8f1a8683830e4c46d6a9483426c13"],

@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "v3.25" }
-fn locked_on() { "2026-12-15" }
+fn locked_on() { "2026-12-17" }
 fn mirror() { "https://dl-cdn.alpinelinux.org/alpine/v3.25" }
 
 // The key Alpine signs the release's packages with: [file name, PEM].
@@ -244,7 +244,7 @@ fn packages() {
         ["keyutils-libs", "keyutils-libs-1.6.3-r4", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/keyutils-libs-1.6.3-r4.apk", "2903e61638a85c603ede1a9941b3b4b9a8f378e8fcc6209a0ec6459e72eeab6c"],
         ["kidletime", "kidletime-6.32.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/kidletime-6.32.0-r0.apk", "8a2d4e4e847b557d0133adce5b3b85e593c66107b29acf81afd381a20d03e9fe"],
         ["krb5-conf", "krb5-conf-1.0-r2", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/krb5-conf-1.0-r2.apk", "26fb32bfc93e7bb335a8048b1b42fadd16eccff985434140c2fc505111ff2975"],
-        ["krb5-libs", "krb5-libs-1.22.3-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/krb5-libs-1.22.3-r0.apk", "87e6334b0f63da4508d7b0ddf77afbbef02854a5f761ec6146420cc045942ff3"],
+        ["krb5-libs", "krb5-libs-1.22.4-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/krb5-libs-1.22.4-r0.apk", "4ac6a8ed9cd8d4e4c5fd6eb030885d9da8e77b015e07840d9e3d9ebb8652c05e"],
         ["kwindowsystem", "kwindowsystem-6.32.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/kwindowsystem-6.32.0-r0.apk", "8da8ea929cae78351d448653d1dbcb5c4c3fdc42f63fde7e848717ccf9ba8233"],
         ["lame-libs", "lame-libs-3.100-r5", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/lame-libs-3.100-r5.apk", "a6b11d8bcd0d1beffb9013c2f1124fc9e0e0ab9558867200bb838de41b20c9f9"],
         ["layer-shell-qt", "layer-shell-qt-6.8.4-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/layer-shell-qt-6.8.4-r0.apk", "56ca6e5d29d4801ff5b18849ecc30f66abfd599fa1581706ccc00ea4ef29c946"],
@@ -434,7 +434,7 @@ fn packages() {
         ["libstdc++-dev", "libstdc++-dev-15.2.0-r9", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libstdc++-dev-15.2.0-r9.apk", "08637b567639953254e8082f557113bf21b30490fb021fbfed17ec62fa69c83b"],
         ["libsysstat", "libsysstat-1.1.0-r2", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/libsysstat-1.1.0-r2.apk", "2af53d512235dc6c7284e5d78720ef4b0e7f0828a9d7e44bd8ee5544c5df2b9a"],
         ["libtag", "libtag-2.2.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/libtag-2.2.1-r0.apk", "52a0ea13f3082bdac92f777bb3a99f6bd69ff61e767b4f7c684ccf865237f045"],
-        ["libtasn1", "libtasn1-4.21.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libtasn1-4.21.0-r0.apk", "91c8e08dc5deb7f8b5134d48be1d2d0c63d75e0e3986307013c3cad28f2eb725"],
+        ["libtasn1", "libtasn1-4.21.0-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libtasn1-4.21.0-r1.apk", "79cd7384a0cb528865f03f7a34d411f44fa588e7da5533fe22a3fedbb303726f"],
         ["libtheora", "libtheora-1.2.0-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libtheora-1.2.0-r1.apk", "c4313dcce32f5ac49ea7550ebeeccf9f7cae545af30461a4d10f8cf7fdfbeb94"],
         ["libudfread", "libudfread-1.2.0-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/libudfread-1.2.0-r1.apk", "c568387951927a8bb2d6dda0e324b7c8fc8e55b3777a90396de3a9d91e91f88b"],
         ["libunibreak", "libunibreak-6.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/libunibreak-6.1-r0.apk", "e3e1c913fdef33c23da78474d177f79b0060325d2a0dffa61e99030e536605a8"],
@@ -588,10 +588,10 @@ fn packages() {
         ["openbox", "openbox-3.6.1-r8", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/openbox-3.6.1-r8.apk", "eeaef2561688d5fb2e70db53d04c1f08cf10bfcde9f2da774f220d2d2e445033"],
         ["openbox-libs", "openbox-libs-3.6.1-r8", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/openbox-libs-3.6.1-r8.apk", "aa3785b461717ef30991eba43dbb7ea6865789295d0f23c36491f12edb62f672"],
         ["opencore-amr", "opencore-amr-0.1.6-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/opencore-amr-0.1.6-r1.apk", "f4120203d8ab5afcc3f85c8a0fcc251236b0cce41d3ea8d5a4b4a35b03a07b36"],
-        ["openexr-libiex", "openexr-libiex-3.4.15-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/openexr-libiex-3.4.15-r0.apk", "2ab54b4f9790f6b916c25d6995d9b52d1fc5e932c9934d0a09ce7456bfb00230"],
-        ["openexr-libilmthread", "openexr-libilmthread-3.4.15-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/openexr-libilmthread-3.4.15-r0.apk", "9eb80698e27f4dbc2d60552103d8c33c327e324bb540cd00801cd97644f7e4d4"],
-        ["openexr-libopenexr", "openexr-libopenexr-3.4.15-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/openexr-libopenexr-3.4.15-r0.apk", "7e07e7ad267908c9025ec1bda7d78a920225876f317aa01cc727fb0d56e73add"],
-        ["openexr-libopenexrcore", "openexr-libopenexrcore-3.4.15-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/openexr-libopenexrcore-3.4.15-r0.apk", "4dd5666e617fcb1b7a397213afac007e44bdfe9185b2e6ca93ab42ed0a0bf00c"],
+        ["openexr-libiex", "openexr-libiex-3.4.19-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/openexr-libiex-3.4.19-r0.apk", "5d33e156a4f75aaa1396162767226022e1d7cefb99d2be882665098d8496ce57"],
+        ["openexr-libilmthread", "openexr-libilmthread-3.4.19-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/openexr-libilmthread-3.4.19-r0.apk", "b2c4da85950d88a951b767cc012cc240a1b80db25cdd8b74efd15cdaf70052b2"],
+        ["openexr-libopenexr", "openexr-libopenexr-3.4.19-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/openexr-libopenexr-3.4.19-r0.apk", "61116d49c7fc68a71223af3c4dd399eeba327fd6fbba60ec389725acffaf7a4d"],
+        ["openexr-libopenexrcore", "openexr-libopenexrcore-3.4.19-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/openexr-libopenexrcore-3.4.19-r0.apk", "230c84187a6c137bd21eb4db4410798af4762533c75df05cfe139688ba174afc"],
         ["openh264", "openh264-2.6.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/openh264-2.6.0-r0.apk", "2bc1233ec83095cb26d31e5bca6d07e7ed765dcd837308ca3853d20199af2e58"],
         ["openjpeg", "openjpeg-2.5.4-r2", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/openjpeg-2.5.4-r2.apk", "4e2874e7fa578ab9ad58038c1894df2a6e0df540adad81a92f085c526e70074d"],
         ["openssl", "openssl-3.5.10-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/openssl-3.5.10-r0.apk", "40819d892e70710bf458c42c9d53acefd942c2a1dd72bd413cd9a328c0599c03"],
@@ -816,7 +816,7 @@ fn packages() {
         ["spice-vdagent", "spice-vdagent-0.23.0-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/spice-vdagent-0.23.0-r1.apk", "944647aa39d5252849f3518f3989ee697b7dc6e9501ce0329228fec23a1eb27e"],
         ["spice-vdagent-openrc", "spice-vdagent-openrc-0.23.0-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/spice-vdagent-openrc-0.23.0-r1.apk", "f446dc601c17d0c7fb394843cbab6badbc4654bec1be3e0c09d7d0e850fabeef"],
         ["spirv-tools", "spirv-tools-1.4.357.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/spirv-tools-1.4.357.0-r0.apk", "d907a6a2ffdb29b5cc145d6712e5e0a2f0a1b7ec0ec950a269ba245f158e6a58"],
-        ["sqlite-libs", "sqlite-libs-3.54.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/sqlite-libs-3.54.1-r0.apk", "5dfd76936e795efd988d6bad4949b8d20c410d6dc9dd256da884111f668f3915"],
+        ["sqlite-libs", "sqlite-libs-3.54.1-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/sqlite-libs-3.54.1-r1.apk", "043c7afb6f3397f4d21f11cb5ddcd00de36a9b2d82477c73dee37b46b9bad236"],
         ["sratom", "sratom-0.6.22-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/sratom-0.6.22-r0.apk", "1f5db77757fd6c9e7729cdc174f4a8e807f2f6df65595ab25fa4ca9c708f8866"],
         ["startup-notification", "startup-notification-0.12-r8", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/startup-notification-0.12-r8.apk", "dafecb62d76cef59023355de96f4d2ccf7ed2592792d5c7456856c1dc9a42b86"],
         ["strace", "strace-7.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/strace-7.2-r0.apk", "0b2b7cc3e57d82383f6743ff6f209a03f51ee58fe13e9efb7ac92def4d09444e"],

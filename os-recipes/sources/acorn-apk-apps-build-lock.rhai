@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "v3.25" }
-fn locked_on() { "2026-12-14" }
+fn locked_on() { "2026-12-17" }
 fn mirror() { "https://dl-cdn.alpinelinux.org/alpine/v3.25" }
 
 // The key Alpine signs the release's packages with: [file name, PEM].
@@ -153,9 +153,9 @@ fn packages() {
         ["libsm", "libsm-1.2.6-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libsm-1.2.6-r0.apk", "1accdd6d8678bb734e8875eac23f4035756cd6db8f0aae5c21eb83b91f94d6a9"],
         ["libssh2", "libssh2-1.11.1-r4", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libssh2-1.11.1-r4.apk", "32a42b4982ba21fef531ed9cc53d5cd1c06078435f7fa118f1ad1f63345c12e1"],
         ["libstdc++-dev", "libstdc++-dev-15.2.0-r9", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libstdc++-dev-15.2.0-r9.apk", "08637b567639953254e8082f557113bf21b30490fb021fbfed17ec62fa69c83b"],
-        ["libtasn1", "libtasn1-4.21.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libtasn1-4.21.0-r0.apk", "91c8e08dc5deb7f8b5134d48be1d2d0c63d75e0e3986307013c3cad28f2eb725"],
-        ["libtasn1-dev", "libtasn1-dev-4.21.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libtasn1-dev-4.21.0-r0.apk", "ce14bfa1539677eee5a717d6512b1ea43c910a769b05d7a061693a6277a912d6"],
-        ["libtasn1-progs", "libtasn1-progs-4.21.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libtasn1-progs-4.21.0-r0.apk", "46a90873fa381c4cf15d264758e88d1554a60ff63aa4ee5ab70ec49f75dc3d82"],
+        ["libtasn1", "libtasn1-4.21.0-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libtasn1-4.21.0-r1.apk", "79cd7384a0cb528865f03f7a34d411f44fa588e7da5533fe22a3fedbb303726f"],
+        ["libtasn1-dev", "libtasn1-dev-4.21.0-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libtasn1-dev-4.21.0-r1.apk", "dfcd797d3df4790c06e6ba264ce10d3dc5fe1a68eee6db14fe661b8945605f0b"],
+        ["libtasn1-progs", "libtasn1-progs-4.21.0-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libtasn1-progs-4.21.0-r1.apk", "88b7935a37c03a7f0bcc5ddad45e0e0ffaf62938f0de25b63ea9d50996fd9034"],
         ["libturbojpeg", "libturbojpeg-3.1.3-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libturbojpeg-3.1.3-r0.apk", "1d8899674e27f2a8d75df0d5c5dd8c45fe50f4e7b331784136d2c6ae61c20fc2"],
         ["libuv", "libuv-1.52.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libuv-1.52.1-r0.apk", "087f2b89e42a305cb126e87c41c26a5525ab6d2b82d1f6d6318116ec3edcd23d"],
         ["libx11", "libx11-1.8.14-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libx11-1.8.14-r0.apk", "72b12f1a2b00d1741ee61de41abbb4e48bb890d72a3e41448c78eb530d84adb6"],
@@ -259,9 +259,9 @@ fn packages() {
         ["scudo-malloc", "scudo-malloc-23.1.6-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/scudo-malloc-23.1.6-r0.apk", "bb0e1acf36a6c59c8247dc76c99b7f810ef71628fcc21c0be6bea5cf7dad50fc"],
         ["spirv-llvm-translator-libs", "spirv-llvm-translator-libs-23.1.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/spirv-llvm-translator-libs-23.1.1-r0.apk", "ab57fc9307f88df2d15868af857780d596ab3310825c7f4df12d7dbfb226dea6"],
         ["spirv-tools", "spirv-tools-1.4.357.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/spirv-tools-1.4.357.0-r0.apk", "d907a6a2ffdb29b5cc145d6712e5e0a2f0a1b7ec0ec950a269ba245f158e6a58"],
-        ["sqlite", "sqlite-3.54.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/sqlite-3.54.1-r0.apk", "e8f8146b20722ddf18abf6f03178282d3f0073c9b9052bc6651a4558077999ae"],
-        ["sqlite-dev", "sqlite-dev-3.54.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/sqlite-dev-3.54.1-r0.apk", "7429aa71c7194e79d88a49345bc1a15686a06efdaaaf407a47d08ab4fc402ad7"],
-        ["sqlite-libs", "sqlite-libs-3.54.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/sqlite-libs-3.54.1-r0.apk", "5dfd76936e795efd988d6bad4949b8d20c410d6dc9dd256da884111f668f3915"],
+        ["sqlite", "sqlite-3.54.1-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/sqlite-3.54.1-r1.apk", "6f6d6fbb5ce1c86d2341937de4c87427afbc20b9c93bbed5e65372f4e9bad27b"],
+        ["sqlite-dev", "sqlite-dev-3.54.1-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/sqlite-dev-3.54.1-r1.apk", "d9ed3f152d1317bc56c6711e501fc10d31007dba4f3666a183ebbe51803c24da"],
+        ["sqlite-libs", "sqlite-libs-3.54.1-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/sqlite-libs-3.54.1-r1.apk", "043c7afb6f3397f4d21f11cb5ddcd00de36a9b2d82477c73dee37b46b9bad236"],
         ["tslib", "tslib-1.24-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/tslib-1.24-r0.apk", "c91d7e4b307200a505ca2cee3231fd5b06ae0b4172f7c190952ba428c3212598"],
         ["tslib-dev", "tslib-dev-1.24-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/tslib-dev-1.24-r0.apk", "ca73f2e5fdbfd81e07110c2bf2e485ee03caf9c1523e28787569fa0177d1a25a"],
         ["unixodbc", "unixodbc-2.3.14-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/unixodbc-2.3.14-r1.apk", "83cd390bcb6146dc842ce781fc76648b79e1325588681763b098f62a8a891649"],

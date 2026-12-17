@@ -5,7 +5,7 @@
 // command.
 
 fn release() { 45 }
-fn locked_on() { "2026-12-14" }
+fn locked_on() { "2026-12-17" }
 
 // [name, NEVRA, URL, SHA256]
 fn packages() {
@@ -56,9 +56,9 @@ fn packages() {
         ["gawk", "gawk-5.4.1-1.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/g/gawk-5.4.1-1.fc45.x86_64.rpm", "99745fc23887a69dd516ce3903f61d4d71992a4817d1d31e54337d532beeca7e"],
         ["gdbm", "gdbm-1.23-12.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/g/gdbm-1.23-12.fc45.x86_64.rpm", "03f4940788382467ec5ee9af3962dc6cfe6082d24f4b29713eded06f3fc80c2c"],
         ["gdbm-libs", "gdbm-libs-1.23-12.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/g/gdbm-libs-1.23-12.fc45.x86_64.rpm", "59e0f495ad41dee439f4cbaf192d00a195aead6cfc4ff2524730fec050f7c46e"],
-        ["glibc", "glibc-2.44-2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/glibc/2.44/2.fc45/data/signed/f577861e/x86_64/glibc-2.44-2.fc45.x86_64.rpm", "8d6ec366a92f423acdc112c722b6ee9f81723fbcc6d60615401a09ec7fd0b007"],
-        ["glibc-all-langpacks", "glibc-all-langpacks-2.44-2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/glibc/2.44/2.fc45/data/signed/f577861e/x86_64/glibc-all-langpacks-2.44-2.fc45.x86_64.rpm", "48e6e323ef9d6b11b2c1954d62988a4719df101b09debe4a1cbcd74a1bccb2a6"],
-        ["glibc-common", "glibc-common-2.44-2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/glibc/2.44/2.fc45/data/signed/f577861e/x86_64/glibc-common-2.44-2.fc45.x86_64.rpm", "df314456af481691c0212028dfd000a51a8ee9c51a3ef2fc4e67d136ec457e5c"],
+        ["glibc", "glibc-2.44-3.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/glibc/2.44/3.fc45/data/signed/f577861e/x86_64/glibc-2.44-3.fc45.x86_64.rpm", "3697d887f28f2b33099ca22b59191d9e6f630cc0fc8e784be7d68f9493e02162"],
+        ["glibc-all-langpacks", "glibc-all-langpacks-2.44-3.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/glibc/2.44/3.fc45/data/signed/f577861e/x86_64/glibc-all-langpacks-2.44-3.fc45.x86_64.rpm", "3707a96b7a8bdb9ea99bbc214145a0525d1ff04e8d495199a791557ffa70b3c4"],
+        ["glibc-common", "glibc-common-2.44-3.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/glibc/2.44/3.fc45/data/signed/f577861e/x86_64/glibc-common-2.44-3.fc45.x86_64.rpm", "f3d37a4c3ca3f85fd474765b2e175222e03115f99fc8dbc44a542546756903f0"],
         ["gmp", "gmp-6.3.0-6.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/g/gmp-6.3.0-6.fc45.x86_64.rpm", "434884021f2e95f464950b6af962c79e7b3e9f3a89a17bc6a3e6307a555746f7"],
         ["gnulib-l10n", "gnulib-l10n-20241231-4.fc45.noarch", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/g/gnulib-l10n-20241231-4.fc45.noarch.rpm", "ee3eb3c4666d0f9ace378dd9dd7c90c9a78e0c4628974dbd2576ca4b5a9e6345"],
         ["gnutls", "gnutls-3.8.14-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/gnutls/3.8.14/1.fc45/data/signed/f577861e/x86_64/gnutls-3.8.14-1.fc45.x86_64.rpm", "867a08c43e07eb13e00e9b402965d2e3cb7acb994377037531342e5597374ee0"],
@@ -171,8 +171,8 @@ fn packages() {
         ["psmisc", "psmisc-23.7-9.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/p/psmisc-23.7-9.fc45.x86_64.rpm", "38e7d282eca68917e81eea8ab25268a7558e06831df0d1339a82701e5498096e"],
         ["publicsuffix-list-dafsa", "publicsuffix-list-dafsa-20260624-2.fc45.noarch", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/p/publicsuffix-list-dafsa-20260624-2.fc45.noarch.rpm", "74fd5f90860a2bc3edd5feb4b97628c6beeab9d480ad0b72dcc4acf9f5c5df0a"],
         ["python-pip-wheel", "python-pip-wheel-26.1.2-5.fc45.noarch", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/p/python-pip-wheel-26.1.2-5.fc45.noarch.rpm", "f93313670cd7a8116c52a828bffff6ff40a8861695ec53893e492155c08bbe2f"],
-        ["python3", "python3-3.15.2-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/python3.15/3.15.2/1.fc45/data/signed/f577861e/x86_64/python3-3.15.2-1.fc45.x86_64.rpm", "95c4a51c0e68cebadc5905ecf684eafb1f2c357615e5a37bc903cec414458709"],
-        ["python3-libs", "python3-libs-3.15.2-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/python3.15/3.15.2/1.fc45/data/signed/f577861e/x86_64/python3-libs-3.15.2-1.fc45.x86_64.rpm", "cf21fa8f6d54c0d596fb973b0e810b7147de4e6864a721f96e74c0e5fa3dc6d2"],
+        ["python3", "python3-3.15.3-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/python3.15/3.15.3/1.fc45/data/signed/f577861e/x86_64/python3-3.15.3-1.fc45.x86_64.rpm", "5b08d90fae6120b895d4e7444b5015f3ff7095741b5671359ea3dbff31e22c3f"],
+        ["python3-libs", "python3-libs-3.15.3-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/python3.15/3.15.3/1.fc45/data/signed/f577861e/x86_64/python3-libs-3.15.3-1.fc45.x86_64.rpm", "1e2e81ba45996217587c2a787ce2a47de874f1db61514553223d018ed9a79bc4"],
         ["readline", "readline-8.3-6.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/r/readline-8.3-6.fc45.x86_64.rpm", "f47c0a94e9f775fa5711bada265880af7dc7d3de6404b817c94bc4bf9a8522ea"],
         ["realtek-firmware", "realtek-firmware-20261124-1.fc45.noarch", "https://kojipkgs.fedoraproject.org/packages/linux-firmware/20261124/1.fc45/data/signed/f577861e/noarch/realtek-firmware-20261124-1.fc45.noarch.rpm", "d0a3b96a5d32d829f7314571bda035ebb9f074ecc7de20d55f4f73d4c869dee2"],
         ["sed", "sed-4.10-2.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/s/sed-4.10-2.fc45.x86_64.rpm", "0081c2c0aac4d0ab284b103eb7f36af331089cc087c2119172079f097c06c24b"],
@@ -200,7 +200,7 @@ fn packages() {
         ["vim-enhanced", "vim-enhanced-9.2.1514-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/vim/9.2.1514/1.fc45/data/signed/f577861e/x86_64/vim-enhanced-9.2.1514-1.fc45.x86_64.rpm", "a47161fed87aa85fe48d76c287544ddd2175e8b463ebbeed6e65cc632d7493e2"],
         ["vim-filesystem", "vim-filesystem-9.2.1514-1.fc45.noarch", "https://kojipkgs.fedoraproject.org/packages/vim/9.2.1514/1.fc45/data/signed/f577861e/noarch/vim-filesystem-9.2.1514-1.fc45.noarch.rpm", "be539da6e12117c4c98b1a03a6b0335382184f95cbb1d3dfae5371e835be2186"],
         ["vim-minimal", "vim-minimal-9.2.1514-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/vim/9.2.1514/1.fc45/data/signed/f577861e/x86_64/vim-minimal-9.2.1514-1.fc45.x86_64.rpm", "ce160a68b6559c842dc03a08e2ea3ce44f9146a7dc1dee4554f331c036ad4cb4"],
-        ["which", "which-2.25-2.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/w/which-2.25-2.fc45.x86_64.rpm", "49452e8afb6a31368610447a3ec5f78dbe3bcadfaa7af6b56e6a24ed1ab2e160"],
+        ["which", "which-2.26-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/which/2.26/1.fc45/data/signed/f577861e/x86_64/which-2.26-1.fc45.x86_64.rpm", "e2b874c628056601e48862c201c30aeab868bfb7acd48086f6b07fc44e4f7697"],
         ["wireless-regdb", "wireless-regdb-2026.09.03-1.fc45.noarch", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/w/wireless-regdb-2026.09.03-1.fc45.noarch.rpm", "6052a5e29dab65e41017347aeab60a654a1705e56f6456c5ed17a3b62362a282"],
         ["xkeyboard-config", "xkeyboard-config-2.48-4.fc45.noarch", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/x/xkeyboard-config-2.48-4.fc45.noarch.rpm", "6df60e3254b44d4470e0ffdcdd2db52fb83a5e0e1d151a52c21b36bee779c092"],
         ["xxd", "xxd-9.2.1514-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/vim/9.2.1514/1.fc45/data/signed/f577861e/x86_64/xxd-9.2.1514-1.fc45.x86_64.rpm", "de340cc2fba2875c19621b033676a2ded06297086e69d5238f36d3741043c892"],

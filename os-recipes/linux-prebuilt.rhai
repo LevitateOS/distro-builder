@@ -62,11 +62,20 @@ fn _check_config(kernel_root) {
     }
 }
 
+// Whether the bundle already has the requested configuration (a bundle without
+// its .config passes, as _check_config warns).
+fn _config_ok(kernel_root) {
+    if INPUTS.kconfig == () { return true; }
+    let config = join_path(kernel_root, "kernel-build/.config");
+    if !is_file(config) { return true; }
+    return kernel::kconfig_dropped(INPUTS.kconfig, config) == "";
+}
+
 // `out` starts as a copy of the `target` input when one is given.
 fn build(src, out) {
     let target = DEFINES.KERNEL_TARGET;
     let spec = kernel::source_spec(target);
-    if kernel::bundle_mismatch(out, spec) == "" {
+    if kernel::bundle_mismatch(out, spec) == "" && _config_ok(out) {
         _check_config(out);
         log("The prebuilt kernel " + spec.release + " is already in place");
         return;

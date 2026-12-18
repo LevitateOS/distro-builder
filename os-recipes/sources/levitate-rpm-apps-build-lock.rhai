@@ -5,7 +5,7 @@
 // command.
 
 fn release() { 45 }
-fn locked_on() { "2026-12-17" }
+fn locked_on() { "2026-12-18" }
 
 // [name, NEVRA, URL, SHA256]
 fn packages() {
@@ -70,8 +70,8 @@ fn packages() {
         ["libgomp", "libgomp-16.2.1-3.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/gcc/16.2.1/3.fc45/data/signed/f577861e/x86_64/libgomp-16.2.1-3.fc45.x86_64.rpm", "33fb75d8b41fe17386154e07ce4e1d181ef16ea59edef254e90a69ecfaf911e1"],
         ["libgudev", "libgudev-238-10.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libgudev-238-10.fc45.x86_64.rpm", "087f655d202d2dcf9d97a47244105df3b524d57f21c131e2425c76aa3c5b5f19"],
         ["libicu", "libicu-78.3-9.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/icu/78.3/9.fc45/data/signed/f577861e/x86_64/libicu-78.3-9.fc45.x86_64.rpm", "0d9a97887c37d0a635679f38731f4973d034c188f0d5aa13c0b88397ce1603dd"],
-        ["libinput", "libinput-1.32.0-1.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libinput-1.32.0-1.fc45.x86_64.rpm", "c6dfd5f37bbe91e40ac2b68d6c9ae06a8ea0d77607449376c878a1f7149bb6b9"],
-        ["libinput-devel", "libinput-devel-1.32.0-1.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libinput-devel-1.32.0-1.fc45.x86_64.rpm", "06e6945287af508322425bf908401999de73a6b99945567abebe2afc2a8e54c5"],
+        ["libinput", "libinput-1.33.1-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/libinput/1.33.1/1.fc45/data/signed/f577861e/x86_64/libinput-1.33.1-1.fc45.x86_64.rpm", "4d9f036b9691bb4df9d94e01d860f778df677bcd4dba95a816005c95b935c49a"],
+        ["libinput-devel", "libinput-devel-1.33.1-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/libinput/1.33.1/1.fc45/data/signed/f577861e/x86_64/libinput-devel-1.33.1-1.fc45.x86_64.rpm", "f7e532515099b08849565c75958e258e26bcf65fb4bcc7ea4421282babafde1e"],
         ["libjpeg-turbo", "libjpeg-turbo-3.1.4.1-2.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libjpeg-turbo-3.1.4.1-2.fc45.x86_64.rpm", "2450cb5857f0304265c30a908669c93199cc9457b34fc3d8381563d813932e7c"],
         ["libmpc", "libmpc-1.4.1-2.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libmpc-1.4.1-2.fc45.x86_64.rpm", "471e69c1cd9be651804a376ecee3cc3e1140da0c71ace50d4b5ab436a1f2923f"],
         ["libpciaccess", "libpciaccess-0.16-18.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libpciaccess-0.16-18.fc45.x86_64.rpm", "1992e2f0336e4c3b9b7d7f442b58ea527fc9d65d879b18790d58206fe5e2c49b"],

@@ -5,7 +5,7 @@
 // command.
 
 fn release() { 45 }
-fn locked_on() { "2026-12-17" }
+fn locked_on() { "2026-12-18" }
 
 // [name, NEVRA, URL, SHA256]
 fn packages() {
@@ -169,7 +169,7 @@ fn packages() {
         ["popt", "popt-1.19-11.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/p/popt-1.19-11.fc45.x86_64.rpm", "0babd1d4fa19b3a5d68c71c2962e0f57345126ee42d7e02acc3b5def7399fd76"],
         ["procps-ng", "procps-ng-4.0.6-2.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/p/procps-ng-4.0.6-2.fc45.x86_64.rpm", "aab3a268f588b61ad8ac7fd6d777b91f55ebc6b59796cec7859c19db9d7f5777"],
         ["psmisc", "psmisc-23.7-9.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/p/psmisc-23.7-9.fc45.x86_64.rpm", "38e7d282eca68917e81eea8ab25268a7558e06831df0d1339a82701e5498096e"],
-        ["publicsuffix-list-dafsa", "publicsuffix-list-dafsa-20260624-2.fc45.noarch", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/p/publicsuffix-list-dafsa-20260624-2.fc45.noarch.rpm", "74fd5f90860a2bc3edd5feb4b97628c6beeab9d480ad0b72dcc4acf9f5c5df0a"],
+        ["publicsuffix-list-dafsa", "publicsuffix-list-dafsa-20261213-1.fc45.noarch", "https://kojipkgs.fedoraproject.org/packages/publicsuffix-list/20261213/1.fc45/data/signed/f577861e/noarch/publicsuffix-list-dafsa-20261213-1.fc45.noarch.rpm", "d18830a641481f71fe55b258640bac516a031db8b9ce276bbeec3c6316b4beef"],
         ["python-pip-wheel", "python-pip-wheel-26.1.2-5.fc45.noarch", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/p/python-pip-wheel-26.1.2-5.fc45.noarch.rpm", "f93313670cd7a8116c52a828bffff6ff40a8861695ec53893e492155c08bbe2f"],
         ["python3", "python3-3.15.3-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/python3.15/3.15.3/1.fc45/data/signed/f577861e/x86_64/python3-3.15.3-1.fc45.x86_64.rpm", "5b08d90fae6120b895d4e7444b5015f3ff7095741b5671359ea3dbff31e22c3f"],
         ["python3-libs", "python3-libs-3.15.3-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/python3.15/3.15.3/1.fc45/data/signed/f577861e/x86_64/python3-libs-3.15.3-1.fc45.x86_64.rpm", "1e2e81ba45996217587c2a787ce2a47de874f1db61514553223d018ed9a79bc4"],
@@ -177,10 +177,10 @@ fn packages() {
         ["realtek-firmware", "realtek-firmware-20261124-1.fc45.noarch", "https://kojipkgs.fedoraproject.org/packages/linux-firmware/20261124/1.fc45/data/signed/f577861e/noarch/realtek-firmware-20261124-1.fc45.noarch.rpm", "d0a3b96a5d32d829f7314571bda035ebb9f074ecc7de20d55f4f73d4c869dee2"],
         ["sed", "sed-4.10-2.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/s/sed-4.10-2.fc45.x86_64.rpm", "0081c2c0aac4d0ab284b103eb7f36af331089cc087c2119172079f097c06c24b"],
         ["setup", "setup-2.15.1-2.fc45.noarch", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/s/setup-2.15.1-2.fc45.noarch.rpm", "80aa3968208e0d221e2481e02266a741ff853933afb4a89795ca49433b9bd92c"],
-        ["shadow-utils", "shadow-utils-4.20.0-2.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/s/shadow-utils-4.20.0-2.fc45.x86_64.rpm", "4639e163b9f144ddfe647e5f76d63de36353eea025c08c77ba3133e4b0ea6320"],
+        ["shadow-utils", "shadow-utils-4.20.5-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/shadow-utils/4.20.5/1.fc45/data/signed/f577861e/x86_64/shadow-utils-4.20.5-1.fc45.x86_64.rpm", "0e32334727c7bdc73bee18c02adaa88323012fefc197a2cf5939fa5536009f45"],
         ["smartmontools", "smartmontools-7.5-11.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/smartmontools/7.5/11.fc45/data/signed/f577861e/x86_64/smartmontools-7.5-11.fc45.x86_64.rpm", "3fdae639f0fee040faf888b440347a5653d6a4a5717dd7725f3a7b8e92aa4886"],
         ["sqlite-libs", "sqlite-libs-3.54.1-2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/sqlite/3.54.1/2.fc45/data/signed/f577861e/x86_64/sqlite-libs-3.54.1-2.fc45.x86_64.rpm", "5bc6fb8d9a70a52c4392c95e0f4f47ad900c03260e6437230ccb8d56605be17b"],
-        ["sudo", "sudo-1.9.17-18.p2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/sudo/1.9.17/18.p2.fc45/data/signed/f577861e/x86_64/sudo-1.9.17-18.p2.fc45.x86_64.rpm", "58914d7bf11a263cb29dce4306c935d58838e705025799dc61eb152f49a6a9fd"],
+        ["sudo", "sudo-1.9.17-19.p2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/sudo/1.9.17/19.p2.fc45/data/signed/f577861e/x86_64/sudo-1.9.17-19.p2.fc45.x86_64.rpm", "a2ba4206bc9f08fc972e91219b6bdd278941376a5616d475489937c71a5ccf4a"],
         ["systemd", "systemd-262.2-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/systemd/262.2/1.fc45/data/signed/f577861e/x86_64/systemd-262.2-1.fc45.x86_64.rpm", "d11e0c6e73894bc42c04c22f608ad14b58bb191583523814b8505ff7f32f9170"],
         ["systemd-boot-unsigned", "systemd-boot-unsigned-262.2-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/systemd/262.2/1.fc45/data/signed/f577861e/x86_64/systemd-boot-unsigned-262.2-1.fc45.x86_64.rpm", "812f650f28a9d3527e36884f5422a43bbeb2f858d411a837af5dc1f17434c4c0"],
         ["systemd-libs", "systemd-libs-262.2-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/systemd/262.2/1.fc45/data/signed/f577861e/x86_64/systemd-libs-262.2-1.fc45.x86_64.rpm", "4bf1fbda6fb652a2fa8d55b1dab586a56a4653864fff1ed261f6ec0c7b1c0b7a"],

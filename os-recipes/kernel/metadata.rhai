@@ -127,7 +127,10 @@ fn kconfig_dropped(kconfig, config) {
             have[line.sub_string(0, eq)] = line.sub_string(eq + 1);
         }
     }
-    let dropped = "";
+    // Later lines in the concatenated kconfig (variant-specific overrides after
+    // _shared/kconfig) win, matching olddefconfig semantics.
+    let wanted = #{};
+    let order = [];
     for line in read_file(kconfig).split("\n") {
         let line = trim(line);
         if !line.starts_with("CONFIG_") { continue; }
@@ -135,9 +138,15 @@ fn kconfig_dropped(kconfig, config) {
         if eq < 0 { throw "kconfig line is not CONFIG_X=value: '" + line + "'"; }
         let name = line.sub_string(0, eq);
         let want = line.sub_string(eq + 1);
+        if !wanted.contains(name) { order.push(name); }
+        wanted[name] = want;
+    }
+    let dropped = "";
+    for name in order {
+        let want = wanted[name];
         let got = if have.contains(name) { have[name] } else { "unset" };
         let ok = if have.contains(name) { got == want } else { want == "n" };
-        if !ok { dropped += "\n  " + line + " (got " + got + ")"; }
+        if !ok { dropped += "\n  " + name + "=" + want + " (got " + got + ")"; }
     }
     dropped
 }

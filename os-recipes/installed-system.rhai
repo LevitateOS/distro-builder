@@ -112,6 +112,18 @@ fn boot_target(root, init) {
             "/usr/lib/systemd/system/graphical.target"
         };
         link(root, "etc/systemd/system/default.target", target);
+    } else {
+        // Enable parallel OpenRC service startup on AcornOS.
+        let rc_conf = join_path(root, "etc/rc.conf");
+        let existing = if is_file(rc_conf) { read_file(rc_conf) } else { "" };
+        if !existing.contains("\nrc_parallel=\"YES\"") && !existing.starts_with("rc_parallel=\"YES\"") {
+            let updated = if existing.contains("#rc_parallel=\"NO\"") {
+                existing.replace("#rc_parallel=\"NO\"", "rc_parallel=\"YES\"")
+            } else {
+                existing + "\nrc_parallel=\"YES\"\n"
+            };
+            write_file(rc_conf, updated);
+        }
     }
 }
 

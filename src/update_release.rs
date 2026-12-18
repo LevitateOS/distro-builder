@@ -516,11 +516,17 @@ pub(crate) fn write(variant: &Variant, rootfs: &Path, kernel: &Path, initramfs: 
     }
 
     let empty = || serde_json::json!({ "url": "", "sha256": "", "size": 0 });
+    // Write optional per-segment base-manifest.json beside base.tar.zst for
+    // 1.1 -> 1.2+ wire-delta publishing (monolithic base.tar.zst stays intact
+    // for 1.0 -> 1.1 compatibility).
+    let _ = write_base_manifest(rootfs, &dir.join("base-manifest.json"));
     // The image's own record, so the manifest names the same release (and
     // date) as the base it carries, also when the system part was reused.
     let mut manifest = installed.clone();
     let object = manifest.as_object_mut().context("the image's release record is an object")?;
     object.insert("base".into(), empty());
+    object.insert("base_manifest".into(), empty());
+    object.insert("base_segments".into(), serde_json::Value::Array(Vec::new()));
     object.insert("boot".into(), empty());
     object.insert("iso".into(), empty());
     object.insert("sources".into(), empty());
@@ -608,4 +614,64 @@ fn base_archive_cache_key(rootfs: &Path) -> Result<Option<String>> {
     hasher.update([0u8]);
     hasher.update(fs::read(&release)?);
     Ok(Some(format!("{:x}", hasher.finalize())))
+}
+
+/// Write a deterministic per-segment `base-manifest.json` summarizing the base
+/// paths recorded in `rootfs/usr/lib/recipe/system.json` by logical prefix
+/// (`usr-lib`, `usr-share`, `usr-bin`, `etc`, `other`) for 1.1 -> 1.2+ wire deltas.
+fn write_base_manifest(rootfs: &Path, dest: &Path) -> Result<()> {
+    use sha2::Digest;
+    let receipt_path = rootfs.join("usr/lib/recipe/system.json");
+    if !receipt_path.is_file() {
+        return Ok(());
+    }
+    let receipt: serde_json::Value = serde_json::from_slice(&fs::read(&receipt_path)?)?;
+    let Some(base_files) = receipt
+        .get("packages")
+        .and_then(|p| p.get("base"))
+        .and_then(|b| b.get("files"))
+        .and_then(|f| f.as_object())
+    else {
+        return Ok(());
+    };
+    let mut by_segment: std::collections::BTreeMap<&'static str, Vec<(&str, &serde_json::Value)>> =
+        std::collections::BTreeMap::new();
+    for (rel, entry) in base_files {
+        let seg = if rel.starts_with("usr/lib/") || rel.starts_with("usr/lib64/") {
+            "usr-lib"
+        } else if rel.starts_with("usr/share/") {
+            "usr-share"
+        } else if rel.starts_with("usr/bin/") || rel.starts_with("usr/sbin/") {
+            "usr-bin"
+        } else if rel.starts_with("etc/") {
+            "etc"
+        } else {
+            "other"
+        };
+        by_segment.entry(seg).or_default().push((rel.as_str(), entry));
+    }
+    let mut segments = Vec::new();
+    for (name, mut entries) in by_segment {
+        entries.sort_by_key(|(rel, _)| *rel);
+        let mut hasher = sha2::Sha256::new();
+        for (rel, entry) in &entries {
+            hasher.update(rel.as_bytes());
+            hasher.update([0u8]);
+            hasher.update(entry.to_string().as_bytes());
+            hasher.update([0u8]);
+        }
+        segments.push(serde_json::json!({
+            "name": name,
+            "files": entries.len(),
+            "digest": format!("{:x}", hasher.finalize()),
+        }));
+    }
+    let doc = serde_json::json!({
+        "schema": 1,
+        "segments": segments,
+    });
+    let mut text = serde_json::to_string_pretty(&doc)?;
+    text.push('\n');
+    distro_contract::runs::write_atomic(dest, text.as_bytes())?;
+    Ok(())
 }

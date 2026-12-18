@@ -96,17 +96,46 @@ pub(crate) fn roots_digest(repo: &Path, roots: &BTreeSet<PathBuf>) -> Result<Str
 
 fn hash_roots(hasher: &mut Sha256, repo: &Path, roots: &BTreeSet<PathBuf>) -> Result<()> {
     for root in roots {
+        let path = repo.join(root);
+        if path.is_file() || path.is_symlink() {
+            // A single file: list it from the checkout that holds it (it may
+            // live inside a submodule), then hash it under its repository path.
+            let mut checkout = path.parent().map(Path::to_path_buf).unwrap_or_else(|| repo.to_path_buf());
+            while !checkout.join(".git").exists() && checkout != repo {
+                match checkout.parent() {
+                    Some(parent) => checkout = parent.to_path_buf(),
+                    None => break,
+                }
+            }
+            if !checkout.join(".git").exists() {
+                hash_file(hasher, repo, root)?;
+                continue;
+            }
+            let relative = path.strip_prefix(&checkout).unwrap_or(&path);
+            let listing = Cmd::new("git")
+                .arg("-C")
+                .arg(&checkout)
+                .args(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"])
+                .arg(relative)
+                .error_msg(format!("listing the files of '{}' (it must be in a git checkout)", root.display()))
+                .run()?;
+            if !listing.stdout.is_empty() {
+                hash_file(hasher, repo, root)?;
+            }
+            continue;
+        }
+        // A directory (including a submodule): list from inside it so its own
+        // files are hashed, not just the superproject's gitlink.
         let listing = Cmd::new("git")
             .arg("-C")
-            .arg(repo)
-            .args(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"])
-            .arg(root)
+            .arg(&path)
+            .args(["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
             .error_msg(format!("listing the files of '{}' (it must be in a git checkout)", root.display()))
             .run()?;
         let mut names: Vec<&str> = listing.stdout.split('\0').filter(|name| !name.is_empty()).collect();
         names.sort_unstable();
         for name in names {
-            hash_file(hasher, repo, Path::new(name))?;
+            hash_file(hasher, repo, &root.join(name))?;
         }
     }
     Ok(())

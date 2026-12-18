@@ -22,7 +22,7 @@ import "kernel/metadata.rhai" as kernel;
 const ASSETS = #{
     levitate: #{
         repo: "LevitateOS/leviso",
-        sha256: "e3600ac503d63659e416dc2603d93327dd2486a3522d127a93c20c8171f94da0",
+        sha256: "f18e9417438f48a59fd1e22c84f33a3b191348816dc1a987046a493333986cb3",
     },
     acorn: #{
         repo: "LevitateOS/AcornOS",

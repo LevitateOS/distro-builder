@@ -247,16 +247,7 @@ fn run(
         recipe_work_dir(repo_root, &variant.id)?,
     )
     .define("KERNEL_TARGET", &variant.id)
-    // `make -j$JOBS` in linux-compile; Recipe's default of 1 compiles on
-    // one core for hours. Capped at 2 for now: Ginux instances above
-    // 1 vCPU fail their native clone snapshot in linux-deps (observed
-    // at 8), so wider parallelism needs that understood first.
-    .jobs(
-        std::thread::available_parallelism()
-            .map(|n| n.get())
-            .unwrap_or(1)
-            .clamp(1, 2),
-    )
+    .jobs(crate::recipe::default_build_jobs())
     .redo(redo);
     for (name, path) in inputs {
         invocation = invocation.input(name, path);

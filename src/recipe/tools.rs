@@ -1081,6 +1081,7 @@ pub(crate) fn compile_crate_with_origin(repo: &Path, package: &str) -> Result<(P
         },
         || {
             let result = super::Invocation::new(repo, "install", &recipe, crates.join(package))
+                .jobs(super::default_build_jobs())
                 .define("BINS", &binaries.join(","))
                 .define("FEATURES", &tool_features(package).join(","))
                 .input("source", source.path())

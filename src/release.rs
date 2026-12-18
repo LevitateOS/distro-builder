@@ -484,6 +484,7 @@ pub fn busybox_build(
     )
     .with_context(|| format!("writing {}", init_applets.display()))?;
     let mut invocation = Invocation::new(repo, "install", &recipe, work)
+        .jobs(crate::recipe::default_build_jobs())
         .recipes_path(recipes)
         .input("config", &recipes.join("busybox/config"))
         .input("applets", &recipes.join("busybox/applets.expected"))

@@ -139,6 +139,9 @@ fn consoles(root, init, gettys) {
 fn systemd_getty(root, console, login) {
     let serial = console.starts_with("ttyS");
     if serial && login == "" { return; }
+    // Without autologin, systemd-logind spawns getty@tty2..6 on demand
+    // (NAutoVTs=6); only tty1 needs an eager link at boot.
+    if !serial && login == "" && console != "tty1" { return; }
     let unit = if serial { "serial-getty@" } else { "getty@" };
     let instance = "etc/systemd/system/" + unit + console + ".service";
     link(root, "etc/systemd/system/getty.target.wants/" + unit + console + ".service",
@@ -547,11 +550,11 @@ fn branding(root) {
 fn dm_change(root, init) {
     check_init(init);
     if init == "systemd" {
-        let dropin = "[Service]\nExecStartPost=-/bin/sh -c 'ls -d /sys/block/dm-* >/dev/null 2>&1 && udevadm trigger --action=change --subsystem-match=block --sysname-match=\"dm-*\" && udevadm settle'\n";
+        let dropin = "[Service]\nExecStartPost=-/bin/sh -c 'ls -d /sys/block/dm-* >/dev/null 2>&1 && udevadm trigger --settle --action=change --subsystem-match=block --sysname-match=\"dm-*\"'\n";
         put(root, "usr/lib/systemd/system/systemd-udev-trigger.service.d/50-dm-change.conf", dropin, 0o644);
         return;
     }
-    let service = "#!/sbin/openrc-run\ndescription=\"Tell udev about device-mapper devices opened before it ran\"\n\ndepend() {\n    need udev\n    after udev-trigger\n    before localmount\n}\n\nstart() {\n    ls -d /sys/block/dm-* >/dev/null 2>&1 || return 0\n    udevadm trigger --action=change --subsystem-match=block --sysname-match='dm-*'\n    udevadm settle\n}\n";
+    let service = "#!/sbin/openrc-run\ndescription=\"Tell udev about device-mapper devices opened before it ran\"\n\ndepend() {\n    need udev\n    after udev-trigger\n    before localmount\n}\n\nstart() {\n    ls -d /sys/block/dm-* >/dev/null 2>&1 || return 0\n    udevadm trigger --settle --action=change --subsystem-match=block --sysname-match='dm-*'\n}\n";
     put(root, "etc/init.d/dm-change", service, 0o755);
     enable(root, init, "dm-change");
 }

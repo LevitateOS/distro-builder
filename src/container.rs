@@ -140,6 +140,7 @@ fn install_recmcp(variant: &Variant, rootfs: &Path) -> Result<()> {
     let recipe = repo.join("distro/builder/os-recipes/recmcp.rhai");
     let work = crate::recipe::recipe_work_dir(repo, &variant.id)?.join("container-recmcp");
     let payload = crate::recipe::Invocation::new(repo, "install", &recipe, work)
+        .jobs(crate::recipe::default_build_jobs())
         .discard_superseded()
         .run()
         .context("compiling recmcp for AcornOCI")?

@@ -596,6 +596,25 @@ impl<'a> Invocation<'a> {
     pub fn jobs(self, jobs: usize) -> Self {
         self.flag("-j", jobs.to_string())
     }
+}
+
+/// Default compile parallelism for Recipe build invocations: honors
+/// `LEVITATE_BUILD_JOBS` when set to a valid number in `1..=16`, otherwise
+/// uses host CPU count clamped to `1..=16` (matching `recipe-ginux-guard`).
+pub fn default_build_jobs() -> usize {
+    if let Ok(raw) = std::env::var("LEVITATE_BUILD_JOBS") {
+        if let Ok(parsed) = raw.trim().parse::<usize>() {
+            if parsed >= 1 {
+                return parsed.clamp(1, 16);
+            }
+        }
+    }
+    std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .clamp(1, 16)
+}
+
+impl<'a> Invocation<'a> {
 
 
     /// A read-only file or tree the recipe reads as input `name`.

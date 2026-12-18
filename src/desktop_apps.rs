@@ -185,7 +185,8 @@ pub(crate) fn compile_in_build_root(
         .context("building the static Recipe that runs inside the apps-build root")?
         .join("recipe");
     fs::create_dir_all(work).with_context(|| format!("creating '{}'", work.display()))?;
-    let mut invocation = Invocation::new(repo, "install", recipe, work.join("recipe"));
+    let mut invocation = Invocation::new(repo, "install", recipe, work.join("recipe"))
+        .jobs(crate::recipe::default_build_jobs());
     for (name, path) in inputs {
         invocation = invocation.input(name, path);
     }

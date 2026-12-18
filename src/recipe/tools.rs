@@ -391,7 +391,39 @@ fn prepare_crate_source_at(
     }
     crate::notices::write_dir(&repo, &source.join(crate::notices::NOTICE_DIR), &written)?;
     // The key hashes modes: the same on every machine, whatever its umask.
-    crate::prebuilt::normalize_modes(source)?;
+    // `vendor/` is normalized before entering the shared hardlink cache so we
+    // never `chmod` shared cache inodes concurrently.
+    normalize_non_vendor_modes(source)?;
+    Ok(())
+}
+
+fn normalize_non_vendor_modes(source: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    for entry in fs::read_dir(source)? {
+        let entry = entry?;
+        if entry.file_name() == "vendor" {
+            continue;
+        }
+        let path = entry.path();
+        let metadata = fs::symlink_metadata(&path)?;
+        if metadata.is_dir() {
+            if metadata.permissions().mode() & 0o7777 != 0o755 {
+                fs::set_permissions(&path, fs::Permissions::from_mode(0o755))
+                    .with_context(|| format!("setting the mode of '{}'", path.display()))?;
+            }
+            crate::prebuilt::normalize_modes(&path)?;
+        } else if metadata.is_file() {
+            let mode = if metadata.permissions().mode() & 0o111 != 0 {
+                0o755
+            } else {
+                0o644
+            };
+            if metadata.permissions().mode() & 0o7777 != mode {
+                fs::set_permissions(&path, fs::Permissions::from_mode(mode))
+                    .with_context(|| format!("setting the mode of '{}'", path.display()))?;
+            }
+        }
+    }
     Ok(())
 }
 
@@ -440,10 +472,13 @@ fn vendor_closure_cached(
         .error_msg(format!("vendoring the crates.io dependencies of {}", relative.display()))
         .run()?;
     omit_vendor_development_files(&source.join("vendor"))?;
+    crate::prebuilt::normalize_modes(&source.join("vendor"))?;
 
     // Best-effort atomic cache population; concurrent writers race safely on rename.
+    static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     if fs::create_dir_all(&cache_root).is_ok() {
-        let stage = cache_root.join(format!(".tmp-{key}-{}", std::process::id()));
+        let seq = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let stage = cache_root.join(format!(".tmp-{key}-{}-{seq}", std::process::id()));
         let _ = fs::remove_dir_all(&stage);
         if fs::create_dir_all(&stage).is_ok()
             && copy_tree_hardlink(&source.join("vendor"), &stage.join("vendor")).is_ok()

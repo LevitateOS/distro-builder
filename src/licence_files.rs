@@ -149,6 +149,26 @@ fn apk_harvest_cache_key(variant: &Variant, state: &Path) -> Result<Option<Strin
             hasher.update([0u8]);
         }
     }
+    let common_dir = variant.repo_root.join("LICENSES");
+    if common_dir.is_dir() {
+        for entry in walkdir::WalkDir::new(&common_dir)
+            .follow_links(false)
+            .sort_by_file_name()
+            .into_iter()
+        {
+            let entry = entry?;
+            if entry.file_type().is_file() {
+                let rel = entry
+                    .path()
+                    .strip_prefix(&common_dir)
+                    .unwrap_or_else(|_| entry.path());
+                hasher.update(rel.to_string_lossy().as_bytes());
+                hasher.update([0u8]);
+                hasher.update(fs::read(entry.path())?);
+                hasher.update([0u8]);
+            }
+        }
+    }
     Ok(Some(format!("{:x}", hasher.finalize())))
 }
 

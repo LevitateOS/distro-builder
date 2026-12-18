@@ -519,7 +519,7 @@ pub(crate) fn write(variant: &Variant, rootfs: &Path, kernel: &Path, initramfs: 
     // Write optional per-segment base-manifest.json beside base.tar.zst for
     // 1.1 -> 1.2+ wire-delta publishing (monolithic base.tar.zst stays intact
     // for 1.0 -> 1.1 compatibility).
-    let _ = write_base_manifest(rootfs, &dir.join("base-manifest.json"));
+    write_base_manifest(rootfs, &dir.join("base-manifest.json"))?;
     // The image's own record, so the manifest names the same release (and
     // date) as the base it carries, also when the system part was reused.
     let mut manifest = installed.clone();
@@ -599,20 +599,61 @@ fn recipes_revision(variant: &Variant) -> Result<String> {
     git(&recipes_dir(variant), &["rev-parse", "HEAD"])
 }
 
-/// Content-addressed key for caching `base.tar.zst`: hashes the recorded
-/// `system.json` receipt (which carries the SHA-256 of every regular file,
-/// symlink, mode, and owner in `rootfs`) plus `release.json`.
+/// Content-addressed key for caching `base.tar.zst`: hashes `system.json`,
+/// `release.json`, `etc/passwd`, `etc/group`, and `var/` tree metadata/bytes
+/// so any base, account, or var-seed change invalidates cached archives.
 fn base_archive_cache_key(rootfs: &Path) -> Result<Option<String>> {
+    use sha2::Digest;
+    use std::os::unix::fs::MetadataExt;
     let receipt = rootfs.join("usr/lib/recipe/system.json");
     let release = rootfs.join("usr/lib/levitate/release.json");
     if !receipt.is_file() || !release.is_file() {
         return Ok(None);
     }
     let mut hasher = sha2::Sha256::new();
-    use sha2::Digest;
     hasher.update(fs::read(&receipt)?);
     hasher.update([0u8]);
     hasher.update(fs::read(&release)?);
+    hasher.update([0u8]);
+    for rel in ["etc/passwd", "etc/group"] {
+        hasher.update(rel.as_bytes());
+        hasher.update([0u8]);
+        let p = rootfs.join(rel);
+        if p.is_file() {
+            hasher.update(fs::read(&p)?);
+        }
+        hasher.update([0u8]);
+    }
+    let var_root = rootfs.join("var");
+    if var_root.is_dir() {
+        let mut entries: Vec<_> = walkdir::WalkDir::new(&var_root)
+            .follow_links(false)
+            .sort_by_file_name()
+            .into_iter()
+            .collect::<std::result::Result<_, _>>()?;
+        for entry in entries.drain(..) {
+            let rel = entry
+                .path()
+                .strip_prefix(&var_root)
+                .unwrap_or_else(|_| entry.path());
+            hasher.update(rel.to_string_lossy().as_bytes());
+            hasher.update([0u8]);
+            let md = entry.path().symlink_metadata()?;
+            hasher.update(md.mode().to_le_bytes());
+            hasher.update(md.uid().to_le_bytes());
+            hasher.update(md.gid().to_le_bytes());
+            if md.is_symlink() {
+                hasher.update(*b"L");
+                hasher.update(fs::read_link(entry.path())?.to_string_lossy().as_bytes());
+            } else if md.is_file() {
+                hasher.update(*b"F");
+                hasher.update(fs::read(entry.path())?);
+            } else if md.is_dir() {
+                hasher.update(*b"D");
+            }
+            hasher.update([0u8]);
+        }
+    }
     Ok(Some(format!("{:x}", hasher.finalize())))
 }
 

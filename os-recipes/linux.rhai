@@ -58,20 +58,31 @@ fn build(src, out) {
     }
 
     let source_path = join_path(DEPS["linux-source"], layout.source_dir_name);
+    let compiled_build = join_path(compiled, "kernel-build");
     let build_dir = join_path(out, "kernel-build");
     let staging = join_path(out, "staging");
-    // The bundle carries the build tree; modules_install writes into it, so
-    // it is copied out of the read-only dependency output with its times
-    // (make compares them).
+    // Only carry the 3 small metadata files from kernel-build (.config,
+    // .config.kconfig-hash, include/config/kernel.release) rather than copying
+    // the entire multi-GB object tree; `make modules_install` reads from the
+    // read-only compiled_build directly and writes only into INSTALL_MOD_PATH.
     rm(build_dir);
-    shell("cp -RP --preserve=mode,timestamps,links '" + join_path(compiled, "kernel-build") + "' '" + build_dir + "'");
+    mkdir(join_path(build_dir, "include/config"));
+    copy_file(
+        join_path(compiled_build, "include/config/kernel.release"),
+        join_path(build_dir, "include/config/kernel.release"),
+    );
+    copy_file(join_path(compiled_build, ".config"), join_path(build_dir, ".config"));
+    copy_file(
+        join_path(compiled_build, ".config.kconfig-hash"),
+        join_path(build_dir, ".config.kconfig-hash"),
+    );
     log("Installing kernel to staging...");
     rm(staging);
     mkdir(join_path(staging, "boot"));
-    copy_file(join_path(build_dir, "arch/x86/boot/bzImage"), join_path(staging, "boot/vmlinuz"));
+    copy_file(join_path(compiled_build, "arch/x86/boot/bzImage"), join_path(staging, "boot/vmlinuz"));
     log("  Installed vmlinuz");
     log("  Installing modules...");
-    _install_modules(staging, source_path, build_dir, spec.release);
+    _install_modules(staging, source_path, compiled_build, spec.release);
     log("  Modules installed");
 }
 

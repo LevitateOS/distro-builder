@@ -84,9 +84,22 @@ fn state_dir(variant: &Variant) -> PathBuf {
 
 /// Rebuilds `variant`'s licence folder and writes `licences.json`; fails
 /// when an origin yields no file and has no override (see the module).
+/// For AcornOS (APK), caches the harvested tree under `licence-files.key`
+/// so unchanged locks + sources + overrides reuse the result in milliseconds.
 pub(crate) fn harvest(variant: &Variant) -> Result<Harvest> {
     let state = state_dir(variant);
     let dir = state.join("licence-files");
+    let json = state.join("licences.json");
+    let key_file = state.join("licence-files.key");
+
+    if variant.contract.profile.packages == PackageBackend::Apk {
+        if let Some(cache_key) = apk_harvest_cache_key(variant, &state)? {
+            if let Some(cached) = try_reuse_apk_harvest(&dir, &json, &key_file, &cache_key)? {
+                return Ok(cached);
+            }
+        }
+    }
+
     if dir.exists() {
         fs::remove_dir_all(&dir).with_context(|| format!("removing {}", dir.display()))?;
     }
@@ -95,17 +108,90 @@ pub(crate) fn harvest(variant: &Variant) -> Result<Harvest> {
         PackageBackend::Rpm => Outcome { records: String::new(), complete: true, gaps: Vec::new(), failure: None },
         PackageBackend::Apk => apk(variant, &dir)?,
     };
-    let json = state.join("licences.json");
     let text = serde_json::to_string_pretty(&serde_json::json!({
         "complete": outcome.complete,
         "gaps": outcome.gaps,
     }))?;
     fs::write(&json, text + "\n").with_context(|| format!("writing {}", json.display()))?;
     if let Some(message) = outcome.failure {
+        let _ = fs::remove_file(&key_file);
         bail!(message);
     }
     let digest = digest(&dir)?;
+    if variant.contract.profile.packages == PackageBackend::Apk && outcome.complete {
+        if let Some(cache_key) = apk_harvest_cache_key(variant, &state)? {
+            let _ = fs::write(&key_file, format!("{cache_key}\n{digest}\n"));
+        }
+    }
     Ok(Harvest { records: outcome.records, dir, digest })
+}
+
+fn apk_harvest_cache_key(variant: &Variant, state: &Path) -> Result<Option<String>> {
+    use sha2::Digest;
+    let sources_json = state.join("sources.json");
+    if !sources_json.is_file() {
+        return Ok(None);
+    }
+    let mut hasher = sha2::Sha256::new();
+    hasher.update(fs::read(&sources_json)?);
+    hasher.update([0u8]);
+    let overrides = variant.path(OVERRIDES);
+    if overrides.is_file() {
+        hasher.update(fs::read(&overrides)?);
+    }
+    hasher.update([0u8]);
+    for lock in ["base-lock.toml", "desktop-lock.toml", "server-lock.toml", "package-lock.toml"] {
+        let p = variant.path(lock);
+        if p.is_file() {
+            hasher.update(lock.as_bytes());
+            hasher.update([0u8]);
+            hasher.update(fs::read(&p)?);
+            hasher.update([0u8]);
+        }
+    }
+    Ok(Some(format!("{:x}", hasher.finalize())))
+}
+
+fn try_reuse_apk_harvest(
+    dir: &Path,
+    json: &Path,
+    key_file: &Path,
+    expected_key: &str,
+) -> Result<Option<Harvest>> {
+    if !dir.is_dir() || !json.is_file() || !key_file.is_file() {
+        return Ok(None);
+    }
+    let saved = fs::read_to_string(key_file).unwrap_or_default();
+    let mut lines = saved.lines();
+    let Some(saved_key) = lines.next() else {
+        return Ok(None);
+    };
+    let Some(saved_digest) = lines.next() else {
+        return Ok(None);
+    };
+    if saved_key != expected_key || saved_digest.is_empty() {
+        return Ok(None);
+    }
+    let status: serde_json::Value = match fs::read_to_string(json)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+    {
+        Some(v) => v,
+        None => return Ok(None),
+    };
+    if status.get("complete").and_then(|v| v.as_bool()) != Some(true) {
+        return Ok(None);
+    }
+    let index_path = dir.join(INDEX);
+    if !index_path.is_file() {
+        return Ok(None);
+    }
+    let records = fs::read_to_string(&index_path)?;
+    Ok(Some(Harvest {
+        records,
+        dir: dir.to_path_buf(),
+        digest: saved_digest.to_string(),
+    }))
 }
 
 struct Outcome {

@@ -489,10 +489,21 @@ fn overlay_inputs(variant: &Variant, product: ProductId, system: &Part) -> Resul
         "overlay-tool-sources".into(),
         sources::roots_digest(repo, &crates).context("fingerprinting the overlay tools' crates")?,
     );
-    // The executable this process runs, even if its file was replaced since.
+    // Fingerprint the overlay-building sources instead of /proc/self/exe so
+    // unrelated edits to distro-builder or xtask do not invalidate the overlay.
+    let overlay_builder_roots: BTreeSet<PathBuf> = [
+        PathBuf::from("distro/builder/src/parts.rs"),
+        PathBuf::from("distro/builder/src/live"),
+        PathBuf::from("distro/builder/src/products"),
+        PathBuf::from("distro/builder/os-recipes"),
+    ]
+    .into_iter()
+    .filter(|p| repo.join(p).exists())
+    .collect();
     inputs.insert(
-        "builder-executable".into(),
-        file_sha256(Path::new("/proc/self/exe"))?.0,
+        "overlay-builder-sources".into(),
+        sources::roots_digest(repo, &overlay_builder_roots)
+            .context("fingerprinting the overlay builder sources")?,
     );
     Ok(inputs)
 }

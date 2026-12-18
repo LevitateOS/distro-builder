@@ -397,10 +397,42 @@ pub(crate) fn write(variant: &Variant, rootfs: &Path, kernel: &Path, initramfs: 
         id.release_serial
     );
 
-    crate::tprintln!("[release] writing {BASE_ARCHIVE} (the base tree, zstd -19)");
-    compress_into(&dir.join(BASE_ARCHIVE), |out| {
-        levitate_recipe::target::write_tar(rootfs, out).context("writing the base tree as tar")
-    })?;
+    let base_dest = dir.join(BASE_ARCHIVE);
+    let base_cache_key = base_archive_cache_key(rootfs)?;
+    let base_cache_dir = variant.repo_root.join(".artifacts/cache/base-archives");
+    let cached_base = base_cache_key
+        .as_ref()
+        .map(|key| base_cache_dir.join(format!("{key}.tar.zst")));
+    if let Some(cached) = cached_base.as_ref().filter(|p| p.is_file()) {
+        crate::tprintln!("[release] reusing cached {BASE_ARCHIVE}");
+        if base_dest.exists() {
+            let _ = fs::remove_file(&base_dest);
+        }
+        if fs::hard_link(cached, &base_dest).is_err() {
+            fs::copy(cached, &base_dest).with_context(|| {
+                format!(
+                    "copying cached {} to {}",
+                    cached.display(),
+                    base_dest.display()
+                )
+            })?;
+        }
+    } else {
+        crate::tprintln!("[release] writing {BASE_ARCHIVE} (the base tree, zstd -19)");
+        compress_into(&base_dest, |out| {
+            levitate_recipe::target::write_tar(rootfs, out).context("writing the base tree as tar")
+        })?;
+        if let Some(cached) = &cached_base {
+            if fs::create_dir_all(&base_cache_dir).is_ok() {
+                let tmp = base_cache_dir.join(format!(".tmp-{}.tar.zst", std::process::id()));
+                let _ = fs::remove_file(&tmp);
+                if fs::hard_link(&base_dest, &tmp).is_ok() || fs::copy(&base_dest, &tmp).is_ok() {
+                    let _ = fs::rename(&tmp, cached);
+                    let _ = fs::remove_file(&tmp);
+                }
+            }
+        }
+    }
 
     crate::tprintln!("[release] writing {BOOT_ARCHIVE}");
     compress_into(&dir.join(BOOT_ARCHIVE), |out| {
@@ -559,4 +591,21 @@ pub(crate) fn compress_into(path: &Path, write: impl FnOnce(&mut dyn Write) -> R
 /// taken from (whether it has uncommitted changes is in `source`).
 fn recipes_revision(variant: &Variant) -> Result<String> {
     git(&recipes_dir(variant), &["rev-parse", "HEAD"])
+}
+
+/// Content-addressed key for caching `base.tar.zst`: hashes the recorded
+/// `system.json` receipt (which carries the SHA-256 of every regular file,
+/// symlink, mode, and owner in `rootfs`) plus `release.json`.
+fn base_archive_cache_key(rootfs: &Path) -> Result<Option<String>> {
+    let receipt = rootfs.join("usr/lib/recipe/system.json");
+    let release = rootfs.join("usr/lib/levitate/release.json");
+    if !receipt.is_file() || !release.is_file() {
+        return Ok(None);
+    }
+    let mut hasher = sha2::Sha256::new();
+    use sha2::Digest;
+    hasher.update(fs::read(&receipt)?);
+    hasher.update([0u8]);
+    hasher.update(fs::read(&release)?);
+    Ok(Some(format!("{:x}", hasher.finalize())))
 }

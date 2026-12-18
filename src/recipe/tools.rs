@@ -352,24 +352,15 @@ fn prepare_crate_source_at(
             .context("a crate of the closure inherits [workspace.lints], which the root manifest does not declare")?;
         workspace.insert("lints".into(), value.clone());
     }
-    fs::write(
-        source.join("Cargo.toml"),
-        toml::to_string(&toml::Value::Table(
-            [("workspace".into(), toml::Value::Table(workspace))]
-                .into_iter()
-                .collect(),
-        ))?,
-    )?;
+    let workspace_toml = toml::to_string(&toml::Value::Table(
+        [("workspace".into(), toml::Value::Table(workspace))]
+            .into_iter()
+            .collect(),
+    ))?;
+    fs::write(source.join("Cargo.toml"), &workspace_toml)?;
     let original_lock = fs::read_to_string(repo.join("Cargo.lock"))?;
     fs::write(source.join("Cargo.lock"), &original_lock)?;
-    Cmd::new("cargo")
-        .args(["vendor", "--offline", "--manifest-path"])
-        .arg(source.join("Cargo.toml"))
-        .arg(source.join("vendor"))
-        .dir(&repo)
-        .error_msg(format!("vendoring the crates.io dependencies of {}", relative.display()))
-        .run()?;
-    omit_vendor_development_files(&source.join("vendor"))?;
+    vendor_closure_cached(&repo, &relative, &workspace_toml, &original_lock, &closure, source)?;
     let selected_lock = fs::read_to_string(source.join("Cargo.lock"))?;
     let unexpected: Vec<_> = locked_packages(&selected_lock)?
         .difference(&locked_packages(&original_lock)?)
@@ -401,6 +392,94 @@ fn prepare_crate_source_at(
     crate::notices::write_dir(&repo, &source.join(crate::notices::NOTICE_DIR), &written)?;
     // The key hashes modes: the same on every machine, whatever its umask.
     crate::prebuilt::normalize_modes(source)?;
+    Ok(())
+}
+
+/// Memoizes `cargo vendor --offline` + `omit_vendor_development_files` under
+/// `.artifacts/cache/cargo-vendor/<sha256>` keyed by the workspace manifest,
+/// `Cargo.lock`, and closure crate manifests so repeated tool closures reuse
+/// the vendored tree in milliseconds via hardlinks/copies.
+fn vendor_closure_cached(
+    repo: &Path,
+    relative: &Path,
+    workspace_toml: &str,
+    original_lock: &str,
+    closure: &BTreeMap<PathBuf, toml::map::Map<String, toml::Value>>,
+    source: &Path,
+) -> Result<()> {
+    use sha2::Digest;
+    let mut hasher = sha2::Sha256::new();
+    hasher.update(workspace_toml.as_bytes());
+    hasher.update([0u8]);
+    hasher.update(original_lock.as_bytes());
+    hasher.update([0u8]);
+    for (dir, manifest) in closure {
+        hasher.update(dir.to_string_lossy().as_bytes());
+        hasher.update([0u8]);
+        hasher.update(toml::to_string(manifest)?.as_bytes());
+        hasher.update([0u8]);
+    }
+    let key = format!("{:x}", hasher.finalize());
+    let cache_root = repo.join(".artifacts/cache/cargo-vendor");
+    let entry_dir = cache_root.join(&key);
+    let done_marker = entry_dir.join(".done");
+    let cached_vendor = entry_dir.join("vendor");
+    let cached_lock = entry_dir.join("Cargo.lock");
+
+    if done_marker.is_file() && cached_vendor.is_dir() && cached_lock.is_file() {
+        copy_tree_hardlink(&cached_vendor, &source.join("vendor"))?;
+        fs::copy(&cached_lock, source.join("Cargo.lock"))?;
+        return Ok(());
+    }
+
+    Cmd::new("cargo")
+        .args(["vendor", "--offline", "--manifest-path"])
+        .arg(source.join("Cargo.toml"))
+        .arg(source.join("vendor"))
+        .dir(repo)
+        .error_msg(format!("vendoring the crates.io dependencies of {}", relative.display()))
+        .run()?;
+    omit_vendor_development_files(&source.join("vendor"))?;
+
+    // Best-effort atomic cache population; concurrent writers race safely on rename.
+    if fs::create_dir_all(&cache_root).is_ok() {
+        let stage = cache_root.join(format!(".tmp-{key}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&stage);
+        if fs::create_dir_all(&stage).is_ok()
+            && copy_tree_hardlink(&source.join("vendor"), &stage.join("vendor")).is_ok()
+            && fs::copy(source.join("Cargo.lock"), stage.join("Cargo.lock")).is_ok()
+            && fs::write(stage.join(".done"), b"1\n").is_ok()
+        {
+            if fs::rename(&stage, &entry_dir).is_err() {
+                let _ = fs::remove_dir_all(&stage);
+            }
+        } else {
+            let _ = fs::remove_dir_all(&stage);
+        }
+    }
+    Ok(())
+}
+
+fn copy_tree_hardlink(src: &Path, dst: &Path) -> Result<()> {
+    fs::create_dir_all(dst)?;
+    let mut stack = vec![(src.to_path_buf(), dst.to_path_buf())];
+    while let Some((from_dir, to_dir)) = stack.pop() {
+        for entry in fs::read_dir(&from_dir)? {
+            let entry = entry?;
+            let from = entry.path();
+            let to = to_dir.join(entry.file_name());
+            let meta = fs::symlink_metadata(&from)?;
+            if meta.is_dir() {
+                fs::create_dir_all(&to)?;
+                stack.push((from, to));
+            } else if meta.file_type().is_symlink() {
+                let target = fs::read_link(&from)?;
+                std::os::unix::fs::symlink(target, &to)?;
+            } else if fs::hard_link(&from, &to).is_err() {
+                fs::copy(&from, &to)?;
+            }
+        }
+    }
     Ok(())
 }
 

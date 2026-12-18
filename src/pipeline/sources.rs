@@ -98,14 +98,15 @@ fn hash_roots(hasher: &mut Sha256, repo: &Path, roots: &BTreeSet<PathBuf>) -> Re
     for root in roots {
         let listing = Cmd::new("git")
             .arg("-C")
-            .arg(repo.join(root))
-            .args(["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
+            .arg(repo)
+            .args(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"])
+            .arg(root)
             .error_msg(format!("listing the files of '{}' (it must be in a git checkout)", root.display()))
             .run()?;
         let mut names: Vec<&str> = listing.stdout.split('\0').filter(|name| !name.is_empty()).collect();
         names.sort_unstable();
         for name in names {
-            hash_file(hasher, repo, &root.join(name))?;
+            hash_file(hasher, repo, Path::new(name))?;
         }
     }
     Ok(())

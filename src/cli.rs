@@ -360,9 +360,9 @@ pub fn parse(args: &[String]) -> Result<(PathBuf, Command), Usage> {
             }) =>
         {
             let product = product(name)?;
-            if !product.is_iso() {
+            if !product.is_iso() && product != ProductId::Container {
                 return usage(format!(
-                    "'{product}' is prepared, not built into a release ISO; release products: {}",
+                    "'{product}' is prepared, not built into a release ISO; release products: {} (container: acorn only)",
                     ProductId::list(ProductId::iso_products())
                 ));
             }

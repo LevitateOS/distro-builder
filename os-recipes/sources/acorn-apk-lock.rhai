@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "v3.25" }
-fn locked_on() { "2026-12-17" }
+fn locked_on() { "2026-12-19" }
 fn mirror() { "https://dl-cdn.alpinelinux.org/alpine/v3.25" }
 
 // The key Alpine signs the release's packages with: [file name, PEM].
@@ -15,7 +15,7 @@ fn signing_key() {
 
 // apk itself, which installs the packages: [name, name-version, URL, SHA256].
 fn apk_tools() {
-    ["apk-tools-static", "apk-tools-static-3.0.12-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/apk-tools-static-3.0.12-r0.apk", "0abcf82390dceba02437f7aab1b7aa0bc31569704452a594ce93e3fb3437398f"]
+    ["apk-tools-static", "apk-tools-static-3.0.13-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/apk-tools-static-3.0.13-r0.apk", "b576ef28314c773c6e370336096cc9cc1d6002fb9b4ad4b3069da35e36a8de47"]
 }
 
 // [name, name-version, URL, SHA256]
@@ -215,7 +215,7 @@ fn packages() {
         ["setarch", "setarch-2.42.4-r3", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/setarch-2.42.4-r3.apk", "60b586db352bfa084ed71bf01bc25a37c68e23796318dd3437c0769fd3432beb"],
         ["setpriv", "setpriv-2.42.4-r3", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/setpriv-2.42.4-r3.apk", "01749f6cf7e394e2ebd8ef51f96f6b709da713f889146bcc14cb6b79b13a8e9f"],
         ["sfdisk", "sfdisk-2.42.4-r3", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/sfdisk-2.42.4-r3.apk", "73457f7b01089a0b30046441326610224177baeb7c9978f95ce58cacb3217267"],
-        ["shadow", "shadow-4.20.4-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/shadow-4.20.4-r1.apk", "ac80756e85f20d83a7b62b0e4466b0a51f64e8ac491880648f696dfc69cc4ce7"],
+        ["shadow", "shadow-4.20.5-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/shadow-4.20.5-r0.apk", "8ce6d275e94efd8dd09785462640b7c0d550757d1ab92d12a8720343fe76cc50"],
         ["skalibs-libs", "skalibs-libs-2.16.0.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/skalibs-libs-2.16.0.0-r0.apk", "b4b6f7995ace8e7601651a35a3619255122e4809cfc52d6eef89630b28b6491c"],
         ["smartmontools", "smartmontools-7.5-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/smartmontools-7.5-r0.apk", "ea1edfbf17fd8629a5183724f604d97013c2108b57aea39377823f384f3b16d2"],
         ["smartmontools-openrc", "smartmontools-openrc-7.5-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/smartmontools-openrc-7.5-r0.apk", "db12ef19eb324dd7ea1d0f5fee1524c56a8014f2198b0439f4f6488233eee19a"],

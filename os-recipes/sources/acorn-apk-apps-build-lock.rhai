@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "v3.25" }
-fn locked_on() { "2026-12-17" }
+fn locked_on() { "2026-12-19" }
 fn mirror() { "https://dl-cdn.alpinelinux.org/alpine/v3.25" }
 
 // The key Alpine signs the release's packages with: [file name, PEM].
@@ -15,7 +15,7 @@ fn signing_key() {
 
 // apk itself, which installs the packages: [name, name-version, URL, SHA256].
 fn apk_tools() {
-    ["apk-tools-static", "apk-tools-static-3.0.12-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/apk-tools-static-3.0.12-r0.apk", "0abcf82390dceba02437f7aab1b7aa0bc31569704452a594ce93e3fb3437398f"]
+    ["apk-tools-static", "apk-tools-static-3.0.13-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/apk-tools-static-3.0.13-r0.apk", "b576ef28314c773c6e370336096cc9cc1d6002fb9b4ad4b3069da35e36a8de47"]
 }
 
 // [name, name-version, URL, SHA256]
@@ -207,13 +207,13 @@ fn packages() {
         ["mariadb-connector-c-dev", "mariadb-connector-c-dev-3.4.9-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/mariadb-connector-c-dev-3.4.9-r0.apk", "db9fdbe7f0b56db5c2cfd0501b5d82e073f617fde29392fd2fae0f216e451c46"],
         ["mariadb-dev", "mariadb-dev-11.8.10-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/mariadb-dev-11.8.10-r0.apk", "8398a0d74cacc66952f54c0e776d5a7b9f56f23d8d6145c19267c056b0ca06b4"],
         ["mariadb-embedded", "mariadb-embedded-11.8.10-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/mariadb-embedded-11.8.10-r0.apk", "7ffc3dc3d3fbf88eaa29f03bb23b5378e9775b73156525034ea2c23633c79fbb"],
-        ["mesa", "mesa-26.3.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/mesa-26.3.1-r0.apk", "eefa96db193f0259000cf9bf52d12141602365dc8c301b2491df1062ec490fc9"],
-        ["mesa-dev", "mesa-dev-26.3.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/mesa-dev-26.3.1-r0.apk", "f865766529f25c094dec04d2e4fe9db224fc9a075295558d74dccd49c10a54e1"],
-        ["mesa-egl", "mesa-egl-26.3.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/mesa-egl-26.3.1-r0.apk", "f4c74f1459da3fee304b3c511d4c8630ebec3a74cfaa9c67d88e4819a1cae7b0"],
-        ["mesa-gbm", "mesa-gbm-26.3.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/mesa-gbm-26.3.1-r0.apk", "48788c6703ff7b55a73122416d83984d39372016d5bbeb3eda548819f8d57159"],
-        ["mesa-gl", "mesa-gl-26.3.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/mesa-gl-26.3.1-r0.apk", "5a625889654944d460d5a6ffa6ebf8d794febb7f45dd06aa5cd3725476d428e2"],
-        ["mesa-gles", "mesa-gles-26.3.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/mesa-gles-26.3.1-r0.apk", "389e4ee8bba869e8a1eb8782bf580dc54a92b9b0a5a7cfe982c23cd0a5ccf4a1"],
-        ["mesa-rusticl", "mesa-rusticl-26.3.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/mesa-rusticl-26.3.1-r0.apk", "34ccd67e481bc3dab91048d7890fc52218cccc4063ab38d86e87dc183d63106d"],
+        ["mesa", "mesa-26.3.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/mesa-26.3.2-r0.apk", "2a9fcd34b68c0837ed291e49107323aa1e2d1ab12924bf8fc509ab8d4809f2d7"],
+        ["mesa-dev", "mesa-dev-26.3.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/mesa-dev-26.3.2-r0.apk", "633f533235261b1164a260eba64547d3836e135f1b2d5961b99aaaf5d0993b40"],
+        ["mesa-egl", "mesa-egl-26.3.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/mesa-egl-26.3.2-r0.apk", "e56feca389911a96f5ec848b2aa37f696e0f194d8190d5eba5b910e717811bd2"],
+        ["mesa-gbm", "mesa-gbm-26.3.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/mesa-gbm-26.3.2-r0.apk", "57e3a049d2efc298f42e820f97a4877f544c267c2edfb8600594284ac2b7e900"],
+        ["mesa-gl", "mesa-gl-26.3.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/mesa-gl-26.3.2-r0.apk", "9100f34b927bfc0ddf825aedfb495cb52056b6af36fe8498e3b0737bf0ef87af"],
+        ["mesa-gles", "mesa-gles-26.3.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/mesa-gles-26.3.2-r0.apk", "7a57345f1b35474779cb52463ba181fad2e2063b2378703e2d958ca3c2aa2205"],
+        ["mesa-rusticl", "mesa-rusticl-26.3.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/mesa-rusticl-26.3.2-r0.apk", "ab26540ec0bde10092bf7f932b65d72c05bb3bb9d8ecd4492f4543865521cd1a"],
         ["meson", "meson-1.12.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/meson-1.12.1-r0.apk", "5f1def0022c6207f2dd780427ba8face9ae9da019cf3581aee548cf4f358eb63"],
         ["meson-bash-completion", "meson-bash-completion-1.12.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/meson-bash-completion-1.12.1-r0.apk", "6880f028bb6e8f618a7b1a5c7bffbae05433251e1f2a602cc5917cf991217ba8"],
         ["meson-polkit", "meson-polkit-1.12.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/meson-polkit-1.12.1-r0.apk", "8c6dcadfa71be5447da20a538aee85d3e532f005474939f5ba9c286b78332a4e"],

@@ -490,15 +490,15 @@ fn overlay_inputs(variant: &Variant, product: ProductId, system: &Part) -> Resul
         sources::roots_digest(repo, &crates).context("fingerprinting the overlay tools' crates")?,
     );
     // Fingerprint the overlay-building sources instead of /proc/self/exe so
-    // unrelated edits to distro-builder or xtask do not invalidate the overlay.
+    // unrelated edits to xtask do not invalidate the overlay. Every builder
+    // source that can shape an overlay (install screen, live overlay, default
+    // set, base/desktop apps, TUI payloads, recipes) is in distro/builder/src;
+    // overlays are cheap, so rebuilding them after any builder edit is right.
     let overlay_builder_roots: BTreeSet<PathBuf> = [
-        PathBuf::from("distro/builder/src/parts.rs"),
-        PathBuf::from("distro/builder/src/live"),
-        PathBuf::from("distro/builder/src/products"),
+        PathBuf::from("distro/builder/src"),
         PathBuf::from("distro/builder/os-recipes"),
     ]
     .into_iter()
-    .filter(|p| repo.join(p).exists())
     .collect();
     inputs.insert(
         "overlay-builder-sources".into(),

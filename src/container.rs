@@ -24,7 +24,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 /// The system's name, in its os-release and the image's labels.
-const NAME: &str = "AcornOCI";
+pub const NAME: &str = "AcornOCI";
 
 /// The system's page on the website.
 const HOME_URL: &str = "https://levitateos.org/acornoci/";

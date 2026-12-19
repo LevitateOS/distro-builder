@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "10.3" }
-fn locked_on() { "2026-12-17" }
+fn locked_on() { "2026-12-19" }
 
 // [name, NEVRA, URL, SHA256]
 fn packages() {
@@ -153,7 +153,7 @@ fn packages() {
         ["readline", "readline-8.2-11.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/r/readline-8.2-11.el10.x86_64.rpm", "a6c0132cb9db217fd611046841b0bfa0623878761987c3b73d6be8c652448877"],
         ["sed", "sed-4.9-5.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/sed-4.9-5.el10.x86_64.rpm", "79c5d8273708898836f6b4b2d37d9e39f8fed08ace90ea29913059ad6c56483b"],
         ["setup", "setup-2.14.5-7.el10.noarch", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/setup-2.14.5-7.el10.noarch.rpm", "104b593e8ce800496c72398e1a779f01ec6dbdbdf36c45c602ab50419acdb04f"],
-        ["shadow-utils", "shadow-utils-4.15.0-13.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/shadow-utils-4.15.0-13.el10.x86_64.rpm", "0f3bd61b2d20c74e7dcd3a3a5a282d1cb7a9910bb894128a153af02c2292e3b5"],
+        ["shadow-utils", "shadow-utils-4.15.0-13.el10_3.1.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/shadow-utils-4.15.0-13.el10_3.1.x86_64.rpm", "3a92699e1e0167fa8fe490746aa6ba26625be0523d0dae01b5c31d1989a9c35b"],
         ["smartmontools", "smartmontools-7.4-9.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/smartmontools-7.4-9.el10.x86_64.rpm", "c921668719f5c9c256a8b2599d9b03b448148cc4142c73bc06501c5ff8524a0b"],
         ["sqlite-libs", "sqlite-libs-3.46.1-7.el10_3.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/sqlite-libs-3.46.1-7.el10_3.x86_64.rpm", "2b6c636d08df4d8f79e7c843eb308c706f2bb24f8ddf016018af7722e6bdab1c"],
         ["sudo", "sudo-1.9.17-10.p2.el10_3.13.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/sudo-1.9.17-10.p2.el10_3.13.x86_64.rpm", "78cc808785277cd0c366ed5faa02b266653672eeb45bf683d7661cd5fc21d504"],

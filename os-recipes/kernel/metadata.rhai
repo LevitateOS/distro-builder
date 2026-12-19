@@ -104,6 +104,9 @@ fn bundle_mismatch(kernel_root, spec) {
     if !is_dir(modules) {
         return "kernel modules are missing at " + modules;
     }
+    if !is_file(join_path(modules, "modules.dep")) {
+        return "kernel modules have no modules.dep at " + join_path(modules, "modules.dep");
+    }
     ""
 }
 

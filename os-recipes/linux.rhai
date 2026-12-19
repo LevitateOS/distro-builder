@@ -38,6 +38,11 @@ fn _install_modules(staging, source_path, build_dir, release) {
     // The build and source links point into this build; drop the links only.
     let modules_dir = join_path(staging, "usr/lib/modules/" + release);
     shell("rm -f '" + join_path(modules_dir, "build") + "' '" + join_path(modules_dir, "source") + "'");
+    // make modules_install runs depmod only when it is on PATH. Without
+    // modules.dep the installed system cannot find module dependencies.
+    if !is_file(join_path(modules_dir, "modules.dep")) {
+        throw "make modules_install wrote no modules.dep: depmod is missing from the kernel build tools (add kmod to the kernel-deps lock)";
+    }
 }
 
 // `out` starts as a copy of the `target` input when one is given.

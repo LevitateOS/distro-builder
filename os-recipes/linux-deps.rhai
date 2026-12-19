@@ -79,7 +79,7 @@ fn build(src, out) {
     // Every tool the kernel build runs is in the image or in this tree.
     // (`command -v`, not `which`: the Rocky domain image has no `which`.)
     // This check starts a program, so it is part of build (verify only reads).
-    for bin in ["flex", "bison", "gcc", "make", "bc", "perl", "ld", "zstd"] {
+    for bin in ["flex", "bison", "gcc", "make", "bc", "perl", "ld", "zstd", "depmod"] {
         if shell_status("command -v " + bin + " >/dev/null 2>&1") == 0 { continue; }
         let found = false;
         for dir in ["usr/bin", "usr/sbin", "bin", "sbin"] {

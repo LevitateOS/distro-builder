@@ -15,12 +15,12 @@
 //! 1.3 GB compiler image (Recipe downloads it when a recipe needs it), and
 //! `etc/hosts` (Recipe injects it into runs; an image must not contain it).
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use distro_contract::Variant;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 /// The system's name, in its os-release and the image's labels.
@@ -459,6 +459,130 @@ pub fn pack_oci(variant: &Variant, rootfs: &Path, prepared_dir: &Path) -> Result
     fs::write(&digest_path, format!("{manifest_digest}\n"))
         .with_context(|| format!("writing {}", digest_path.display()))?;
     Ok(Packed { tar: tar_path, digest: manifest_digest, layer_bytes })
+}
+
+/// Read the OCI layout tar and return the `sha256:<hex>` digest of its image
+/// manifest. The manifest blob must hash to the digest index.json names, and
+/// its length must match the descriptor. This verifies the archive itself,
+/// without trusting a sidecar digest file.
+pub fn oci_manifest_digest(tar: &Path) -> Result<String> {
+    let mut file = fs::File::open(tar).with_context(|| format!("opening {}", tar.display()))?;
+    let mut header = [0u8; 512];
+    let mut layout_seen = false;
+    let mut index_seen = false;
+    let mut expected: Option<(String, u64)> = None;
+    let mut manifest_digest: Option<String> = None;
+    let mut manifest_bytes: Option<Vec<u8>> = None;
+    loop {
+        let mut filled = 0;
+        while filled < header.len() {
+            let n = file.read(&mut header[filled..])?;
+            if n == 0 {
+                break;
+            }
+            filled += n;
+        }
+        if filled == 0 {
+            break;
+        }
+        ensure!(filled == header.len(), "{} ends inside a tar header", tar.display());
+        if header.iter().all(|&b| b == 0) {
+            break;
+        }
+        let field = |range: std::ops::Range<usize>| -> String {
+            let end = header[range.clone()].iter().position(|&b| b == 0).unwrap_or(range.len());
+            String::from_utf8_lossy(&header[range.start..range.start + end]).to_string()
+        };
+        let name = field(0..100);
+        let size_text = field(124..136);
+        let size = if size_text.trim().is_empty() {
+            0u64
+        } else {
+            u64::from_str_radix(size_text.trim(), 8)
+                .with_context(|| format!("{}: bad tar size '{size_text}' for {name}", tar.display()))?
+        };
+        let padded = size.div_ceil(512) * 512;
+        let typeflag = header[156];
+        let read_entry = name == "oci-layout"
+            || name == "index.json"
+            || expected.as_ref().is_some_and(|(blob, _)| *blob == name);
+        if !read_entry || typeflag == b'5' {
+            file.seek(SeekFrom::Current(padded as i64))?;
+            continue;
+        }
+        let mut data = vec![0u8; size as usize];
+        file.read_exact(&mut data)
+            .with_context(|| format!("{}: reading {name}", tar.display()))?;
+        if padded > size {
+            file.seek(SeekFrom::Current((padded - size) as i64))?;
+        }
+        match name.as_str() {
+            "oci-layout" => {
+                let text = String::from_utf8_lossy(&data);
+                ensure!(
+                    text.contains("imageLayoutVersion"),
+                    "{}: oci-layout names no imageLayoutVersion",
+                    tar.display()
+                );
+                layout_seen = true;
+            }
+            "index.json" => {
+                let index: serde_json::Value = serde_json::from_slice(&data)
+                    .with_context(|| format!("{}: index.json is not JSON", tar.display()))?;
+                let manifests = index["manifests"]
+                    .as_array()
+                    .context("index.json has no manifests array")?;
+                ensure!(!manifests.is_empty(), "index.json names no manifest");
+                let descriptor = &manifests[0];
+                let digest = descriptor["digest"]
+                    .as_str()
+                    .context("index.json's manifest has no digest")?;
+                let hex = digest
+                    .strip_prefix("sha256:")
+                    .filter(|h| h.len() == 64 && h.chars().all(|c| c.is_ascii_hexdigit()))
+                    .with_context(|| format!("index.json names an unsupported manifest digest '{digest}'"))?
+                    .to_ascii_lowercase();
+                let size = descriptor["size"]
+                    .as_u64()
+                    .context("index.json's manifest has no size")?;
+                expected = Some((format!("blobs/sha256/{hex}"), size));
+                manifest_digest = Some(hex);
+                index_seen = true;
+            }
+            _ => {
+                if let Some((blob, size)) = &expected {
+                    if *blob == name {
+                        ensure!(
+                            data.len() as u64 == *size,
+                            "{}: {name} has {} bytes but index.json says {size}",
+                            tar.display(),
+                            data.len()
+                        );
+                        manifest_bytes = Some(data);
+                    }
+                }
+            }
+        }
+        if manifest_bytes.is_some() {
+            break;
+        }
+    }
+    ensure!(layout_seen, "{} has no oci-layout", tar.display());
+    ensure!(index_seen, "{} has no index.json", tar.display());
+    let manifest_bytes = manifest_bytes.with_context(|| {
+        format!(
+            "{} does not hold the manifest blob its index.json names",
+            tar.display()
+        )
+    })?;
+    let computed = hex(&Sha256::digest(&manifest_bytes));
+    let declared = manifest_digest.expect("index_seen set manifest digest");
+    ensure!(
+        computed == declared,
+        "{}: index.json names manifest sha256:{declared}, whose blob hashes to sha256:{computed}",
+        tar.display()
+    );
+    Ok(format!("sha256:{computed}"))
 }
 
 fn file_sha256(path: &Path) -> Result<(String, u64)> {

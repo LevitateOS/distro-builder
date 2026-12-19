@@ -17,24 +17,57 @@ pub(crate) fn build_one(repo_root: &Path, distro_id: &str, product: ProductId) -
 
     let kernel_output_dir = runs::kernel_dir(&bundle.repo_root, distro_id);
     let mut run = runs::Run::start_release(&bundle.repo_root, distro_id, product)?;
-    let iso_path = run.dir.join(bundle.contract.artifacts.iso(product));
-    run.manifest.iso_path = Some(iso_path.clone());
+    let iso_path = if product.is_iso() {
+        let iso_path = run.dir.join(bundle.contract.artifacts.iso(product));
+        run.manifest.iso_path = Some(iso_path.clone());
+        Some(iso_path)
+    } else {
+        None
+    };
     run.save()?;
 
     distro_builder::timeline::start(&bundle.repo_root, distro_id, product.name(), &run.dir);
     let mut used_parts = Vec::new();
     let build_result = (|| -> Result<()> {
-        // Release builds never build a kernel.
+        // Product builds never build a kernel.
         distro_builder::kernel::check_kernel_installed(&bundle, &kernel_output_dir).with_context(|| {
             format!("install it first: cargo xtask build kernel {distro_id} (--prebuilt downloads it)")
         })?;
         distro_builder::tprintln!("[release:iso:{product}:{distro_id}] kernel already installed");
-        used_parts = distro_builder::release::assemble(&bundle, product, &run.dir, &kernel_output_dir)?.parts;
-
-        distro_builder::tprintln!(
-            "[release:iso:{product}:{distro_id}] built at {}",
-            iso_path.display()
-        );
+        if product == ProductId::Container {
+            let prepared = distro_builder::prepare_product(&bundle, product, &run.dir, &kernel_output_dir)?;
+            let rootfs = prepared.rootfs_source(&run.dir);
+            let packed = distro_builder::container::pack_oci(&bundle, &rootfs, &run.dir)?;
+            // The run carries the OCI image archive and its manifest digest, not the
+            // intermediate trees the packer read.
+            for dir in ["rootfs-source", "container-overlay", "container-layout"] {
+                let path = run.dir.join(dir);
+                if path.exists() {
+                    std::fs::remove_dir_all(&path).with_context(|| format!("removing {}", path.display()))?;
+                }
+            }
+            for file in [".prepared-product.json", "sources.json", ".container-layer.tmp"] {
+                let path = run.dir.join(file);
+                if path.exists() {
+                    std::fs::remove_file(&path).with_context(|| format!("removing {}", path.display()))?;
+                }
+            }
+            distro_builder::tprintln!(
+                "[release:container:{distro_id}] built at {}",
+                packed.tar.display()
+            );
+            distro_builder::tprintln!(
+                "[release:container:{distro_id}] manifest digest sha256:{}",
+                packed.digest
+            );
+        } else {
+            used_parts = distro_builder::release::assemble(&bundle, product, &run.dir, &kernel_output_dir)?.parts;
+            let iso_path = iso_path.as_ref().expect("ISO products have an ISO path");
+            distro_builder::tprintln!(
+                "[release:iso:{product}:{distro_id}] built at {}",
+                iso_path.display()
+            );
+        }
         Ok(())
     })();
     distro_builder::timeline::finish(build_result.is_ok());

@@ -5,7 +5,7 @@
 // key (`RPM-GPG-KEY-Rocky-10` beside this file, pinned by SHA-256 in Recipe's
 // `tools/recipe/bootstrap/product-ci.json`). Do not edit: rerun the command.
 
-fn locked_on() { "2026-12-08" }
+fn locked_on() { "2026-12-19" }
 
 // [name, NEVRA, URL, SHA256]
 fn packages() {
@@ -358,5 +358,6 @@ fn packages() {
         ["zip", "zip-3.0-45.el10.x86_64", "https://dl.rockylinux.org/vault/rocky/10.2/BaseOS/x86_64/os/Packages/z/zip-3.0-45.el10.x86_64.rpm", "fa48711e2d0c6d88223d10fc3cfe2e35729a66f04f3565e2b0115ccffbec2d27"],
         ["zlib-ng-compat", "zlib-ng-compat-2.2.3-3.el10_1.x86_64", "https://dl.rockylinux.org/vault/rocky/10.2/BaseOS/x86_64/os/Packages/z/zlib-ng-compat-2.2.3-3.el10_1.x86_64.rpm", "34a7fccdfa7750f1da6800ddf0dd1a884f7a9597ca22e1193c3053ae6d16eef4"],
         ["zlib-ng-compat-devel", "zlib-ng-compat-devel-2.2.3-3.el10_1.x86_64", "https://dl.rockylinux.org/vault/rocky/10.2/AppStream/x86_64/os/Packages/z/zlib-ng-compat-devel-2.2.3-3.el10_1.x86_64.rpm", "a67f6c3b79d4877b87c4b3e1a8faa83cd79f10677698261361d3d37a1743882d"],
+        ["zstd", "zstd-1.5.5-9.el10.x86_64", "https://dl.rockylinux.org/vault/rocky/10.2/BaseOS/x86_64/os/Packages/z/zstd-1.5.5-9.el10.x86_64.rpm", "64033d20aad1e2892249cd42d5348fd5fd676a5aa0894a8f823f64c7944d73a9"],
     ]
 }

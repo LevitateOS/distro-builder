@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "v3.25" }
-fn locked_on() { "2026-12-19" }
+fn locked_on() { "2026-12-20" }
 fn mirror() { "https://dl-cdn.alpinelinux.org/alpine/v3.25" }
 
 // The key Alpine signs the release's packages with: [file name, PEM].
@@ -244,7 +244,7 @@ fn packages() {
         ["keyutils-libs", "keyutils-libs-1.6.3-r4", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/keyutils-libs-1.6.3-r4.apk", "2903e61638a85c603ede1a9941b3b4b9a8f378e8fcc6209a0ec6459e72eeab6c"],
         ["kidletime", "kidletime-6.32.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/kidletime-6.32.0-r0.apk", "8a2d4e4e847b557d0133adce5b3b85e593c66107b29acf81afd381a20d03e9fe"],
         ["krb5-conf", "krb5-conf-1.0-r2", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/krb5-conf-1.0-r2.apk", "26fb32bfc93e7bb335a8048b1b42fadd16eccff985434140c2fc505111ff2975"],
-        ["krb5-libs", "krb5-libs-1.22.4-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/krb5-libs-1.22.4-r0.apk", "4ac6a8ed9cd8d4e4c5fd6eb030885d9da8e77b015e07840d9e3d9ebb8652c05e"],
+        ["krb5-libs", "krb5-libs-1.22.5-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/krb5-libs-1.22.5-r0.apk", "983c76541fd9f466a2c37685e3b0c6214c5646284cfbfcb66a02e149ea87875b"],
         ["kwindowsystem", "kwindowsystem-6.32.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/kwindowsystem-6.32.0-r0.apk", "8da8ea929cae78351d448653d1dbcb5c4c3fdc42f63fde7e848717ccf9ba8233"],
         ["lame-libs", "lame-libs-3.100-r5", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/lame-libs-3.100-r5.apk", "a6b11d8bcd0d1beffb9013c2f1124fc9e0e0ab9558867200bb838de41b20c9f9"],
         ["layer-shell-qt", "layer-shell-qt-6.8.4-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/layer-shell-qt-6.8.4-r0.apk", "56ca6e5d29d4801ff5b18849ecc30f66abfd599fa1581706ccc00ea4ef29c946"],

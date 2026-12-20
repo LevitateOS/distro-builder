@@ -646,6 +646,14 @@ fn apply(root, init) {
     unmount_settings(root, init);
     branding(root);
     if init == "openrc" {
+        // OpenRC's `networking` service (which chronyd's `need net` starts on
+        // demand) reads /etc/network/interfaces; Alpine's base packages install
+        // ifupdown-ng but no interfaces file, so the service failed and chronyd
+        // with it. Loopback only: the default software set brings NetworkManager.
+        let interfaces = join_path(root, "etc/network/interfaces");
+        if !is_file(interfaces) {
+            put(root, "etc/network/interfaces", "auto lo\niface lo inet loopback\n", 0o644);
+        }
         // D-Bus cannot initialize an existing empty machine-id, and /var/log
         // may be a fresh live tmpfs or the installed system's shared state.
         put(root, "etc/init.d/recipe-system-setup",

@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "v3.25" }
-fn locked_on() { "2026-12-20" }
+fn locked_on() { "2026-12-22" }
 fn mirror() { "https://dl-cdn.alpinelinux.org/alpine/v3.25" }
 
 // The key Alpine signs the release's packages with: [file name, PEM].
@@ -15,7 +15,7 @@ fn signing_key() {
 
 // apk itself, which installs the packages: [name, name-version, URL, SHA256].
 fn apk_tools() {
-    ["apk-tools-static", "apk-tools-static-3.0.13-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/apk-tools-static-3.0.13-r0.apk", "b576ef28314c773c6e370336096cc9cc1d6002fb9b4ad4b3069da35e36a8de47"]
+    ["apk-tools-static", "apk-tools-static-3.0.14-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/apk-tools-static-3.0.14-r0.apk", "f5c79815ca3c559d4d10aa242282a59922f6c641a90006ecd9e1ae1593451db7"]
 }
 
 // [name, name-version, URL, SHA256]
@@ -105,11 +105,14 @@ fn packages() {
         ["ffmpeg-libavutil", "ffmpeg-libavutil-9.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/ffmpeg-libavutil-9.1-r0.apk", "e61f21574b16c9e2efa8b0f1b5ad9916329d409fae008e94fc144cad7ae4a602"],
         ["ffmpeg-libswresample", "ffmpeg-libswresample-9.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/ffmpeg-libswresample-9.1-r0.apk", "ef676c9c7c16a39f9c478277e5808dbe3a43cdfb3d5c36c3d1ae11a8bdc2485a"],
         ["ffmpeg-libswscale", "ffmpeg-libswscale-9.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/ffmpeg-libswscale-9.1-r0.apk", "09354f0d5b4316a0a2bd1a1a26290ef223509a27e81e92859d2f7cbbdd23117a"],
+        ["ffmpeg7-libavcodec", "ffmpeg7-libavcodec-7.1.6-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/ffmpeg7-libavcodec-7.1.6-r0.apk", "8eb79779df378051193daa27a56b656605e54b9caa2148ab701f0da3f4c0060d"],
+        ["ffmpeg7-libavutil", "ffmpeg7-libavutil-7.1.6-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/ffmpeg7-libavutil-7.1.6-r0.apk", "34229fa683b29214a00cd7d3444a1cfcff528dd438d96c60c49bbd88c803127c"],
+        ["ffmpeg7-libswresample", "ffmpeg7-libswresample-7.1.6-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/ffmpeg7-libswresample-7.1.6-r0.apk", "1847850473e8a0bc1fdcd5f8256dec68fbe164099cfaee2d5eb6e49ac0e499c8"],
         ["ffmpegthumbnailer", "ffmpegthumbnailer-2.2.4-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/ffmpegthumbnailer-2.2.4-r1.apk", "83385ca395314d54a4fb40a1f87b7b4a04c1ac97a331720a2e22759138c77fb2"],
         ["fftw-double-libs", "fftw-double-libs-3.3.11-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/fftw-double-libs-3.3.11-r0.apk", "38f2cb72d12a88d820d8aaeb6970fbe94ca9b25da5f363c814ec8d5e1d6e64c7"],
         ["fftw-single-libs", "fftw-single-libs-3.3.11-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/fftw-single-libs-3.3.11-r0.apk", "5e73c36fbc4e2e6fba4288101f0ba898712aa4455a89015bf73463b6f664242a"],
         ["file", "file-5.48-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/file-5.48-r0.apk", "e6a970a657e0f766b0004e78a77a1b24ebb2ab04834570f88646edff96c4c807"],
-        ["firefox", "firefox-161.0.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/firefox-161.0.1-r0.apk", "25606a1b75dcb9d554302d098aea31f6da52a1265f3eb6c02d79be0b9954cc17"],
+        ["firefox-esr", "firefox-esr-153.9.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/firefox-esr-153.9.0-r0.apk", "dffa8de1ed63ae2e3a3834152b6eca9b1279b95f782d917f43182c3ffaa7899a"],
         ["firewalld", "firewalld-2.5.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/firewalld-2.5.2-r0.apk", "dc02d9dcfc0e21b0b2a8a9c8c79c2e17ba076f3f241b1f38253f89702af98bec"],
         ["firewalld-bash-completion", "firewalld-bash-completion-2.5.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/firewalld-bash-completion-2.5.2-r0.apk", "954c96651385c53b02b76b86ddaca917447aab3dd01dd1419ea32f29853f89c8"],
         ["firewalld-gui", "firewalld-gui-2.5.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/firewalld-gui-2.5.2-r0.apk", "d68fbbf617df0db7c8384d04f68a8e66ddc2b53aadf50f433de877b35615cf12"],
@@ -822,7 +825,7 @@ fn packages() {
         ["strace", "strace-7.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/strace-7.2-r0.apk", "0b2b7cc3e57d82383f6743ff6f209a03f51ee58fe13e9efb7ac92def4d09444e"],
         ["system-config-printer", "system-config-printer-1.5.18-r10", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/system-config-printer-1.5.18-r10.apk", "3c4ee214f120719c26f8f6d54de01e683535bb5bc93a9eef55348bdaf82ee3c2"],
         ["system-config-printer-common", "system-config-printer-common-1.5.18-r10", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/system-config-printer-common-1.5.18-r10.apk", "c4a3fc7cf513f8df8fff0bc0ef34b39d3b5bffc717634bce700e8b538c0b6aa3"],
-        ["talloc", "talloc-2.4.4-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/talloc-2.4.4-r1.apk", "982e34354fc9f4902fef58da0a48076893cba7cfb8156ea190f0804f070ebcf3"],
+        ["talloc", "talloc-2.6.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/talloc-2.6.0-r0.apk", "54ea1261814aafea37084a3e9ce316a2b8f9ecf1dd096a074fcc3c224c194933"],
         ["tdb-libs", "tdb-libs-1.4.15-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/tdb-libs-1.4.15-r1.apk", "223f83a0a6630edaee7ace3c0be08f640dc34f7c9eb9cb23e589d0e6e9981bd1"],
         ["tevent", "tevent-0.17.1-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/tevent-0.17.1-r1.apk", "7864d98160f462f8b795f051b43e25482841f4fe07588eb1fa29189c88de1931"],
         ["tiff", "tiff-4.7.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/tiff-4.7.2-r0.apk", "a072844c63124b21b49e5b6e12905c9ebe6aefd0075ed78af9dccd12f941458a"],
@@ -1062,7 +1065,7 @@ fn commands() {
         "fc-validate",
         "ffmpegthumbnailer",
         "file",
-        "firefox",
+        "firefox-esr",
         "firewall-applet",
         "firewall-cmd",
         "firewall-config",

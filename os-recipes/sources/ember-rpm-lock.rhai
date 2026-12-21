@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "10.3" }
-fn locked_on() { "2026-12-19" }
+fn locked_on() { "2026-12-21" }
 
 // [name, NEVRA, URL, SHA256]
 fn packages() {
@@ -14,6 +14,7 @@ fn packages() {
         ["amd-ucode-firmware", "amd-ucode-firmware-20261111-26.1.el10_3.noarch", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/a/amd-ucode-firmware-20261111-26.1.el10_3.noarch.rpm", "6c6e8f8adde9c56ea2edae5262257c515c024e5246e6d0d57bf6d028b133f684"],
         ["audit", "audit-4.2.1-3.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/a/audit-4.2.1-3.el10.x86_64.rpm", "c9a0e7ddd601cc0f132fc76d6e90098035779953e07d5f69d041e808892ff523"],
         ["audit-libs", "audit-libs-4.2.1-3.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/a/audit-libs-4.2.1-3.el10.x86_64.rpm", "f354fe7840ee59e98ad10eab87a9c79cf6805283ddac9820419b27851c8be8df"],
+        ["audit-rules", "audit-rules-4.2.1-3.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/a/audit-rules-4.2.1-3.el10.x86_64.rpm", "6ee79ff2d6ecf49dc8ce8a44b6081ee8b9088d982e68ed180cf2c9c627beeb59"],
         ["authselect", "authselect-1.5.3-1.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/a/authselect-1.5.3-1.el10.x86_64.rpm", "d070d6d25c65bf63af12ec4f89f2d178d6f5c6a94891080487c13895e23ccf15"],
         ["authselect-libs", "authselect-libs-1.5.3-1.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/a/authselect-libs-1.5.3-1.el10.x86_64.rpm", "ebef9be9f587cf406a994ea2779338957af95b2938aa762f7c3f22d9ce07ecff"],
         ["basesystem", "basesystem-11-22.el10.noarch", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/b/basesystem-11-22.el10.noarch.rpm", "4af901669a21dca5daeef8dfbb57ce115bf5c80c246c8693576703e2a81d189b"],

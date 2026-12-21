@@ -49,6 +49,7 @@ fn package_effects(root) {
         system::put(root, "etc/pam.d/" + name, "#%PAM-1.0\nauth required pam_debug.so auth=authinfo_unavail\n", 0o644);
     }
     name_services(root);
+    sshd_hardening(root);
     progress(0, 0, "package effects: CA trust (update-ca-trust)");
     ca_trust(root);
     trust_module(root);
@@ -104,13 +105,14 @@ fn presets(root) {
     }
 }
 
-// systemd's factory system-auth with the two modules of authselect's that it
-// leaves out and that read a file people edit: pam_env (/etc/environment) and
-// pam_limits (/etc/security/limits.conf and limits.d).
+// systemd's factory system-auth with the modules authselect's local profile
+// adds: pam_env (/etc/environment), pam_limits (/etc/security/limits.conf and
+// limits.d), pam_faillock (failed-login lockout) and pam_pwquality (password
+// quality for local password changes).
 fn pam_stack(root) {
     let factory = join_path(root, "usr/share/factory/etc/pam.d/system-auth");
     if !is_file(factory) { throw "the locked systemd lacks its factory PAM system-auth"; }
-    for name in ["pam_env.so", "pam_limits.so", "pam_debug.so"] {
+    for name in ["pam_env.so", "pam_limits.so", "pam_debug.so", "pam_faillock.so", "pam_pwquality.so"] {
         if !is_file(join_path(root, "usr/lib64/security/" + name)) { throw "the locked pam lacks " + name; }
     }
     let text = "";
@@ -129,7 +131,44 @@ fn pam_stack(root) {
     }
     if !auth || !session { throw "systemd's factory PAM system-auth has no auth or no session lines"; }
     while text.ends_with("\n\n") { text = text.sub_string(0, text.len() - 1); }
+    let env = "auth      required   pam_env.so\n";
+    if !text.contains(env) { throw "systemd's factory PAM system-auth no longer starts with pam_env"; }
+    text = text.replace(env,
+        env + "auth      required   pam_faillock.so preauth silent audit deny=5 unlock_time=900\n");
+    let deny = "auth      required   pam_deny.so\n";
+    if !text.contains(deny) { throw "systemd's factory PAM system-auth has no pam_deny auth line"; }
+    text = text.replace(deny,
+        "auth      [default=die] pam_faillock.so authfail audit deny=5 unlock_time=900\n" +
+        "auth      sufficient pam_faillock.so authsucc audit deny=5 unlock_time=900\n" + deny);
+    let nologin = "account   required   pam_nologin.so\n";
+    if !text.contains(nologin) { throw "systemd's factory PAM system-auth has no pam_nologin account line"; }
+    text = text.replace(nologin, "account   required   pam_faillock.so\n" + nologin);
+    let home_pw = "-password sufficient pam_systemd_home.so\n";
+    if !text.contains(home_pw) { throw "systemd's factory PAM system-auth has no pam_systemd_home password line"; }
+    text = text.replace(home_pw,
+        home_pw + "password  requisite  pam_pwquality.so try_first_pass local_users_only retry=3 authtok_type=\n");
     text
+}
+
+// SSH is installed but off by default; these settings apply as soon as an
+// administrator enables it, without disabling password login (a fresh server
+// may have no authorised key yet).
+fn sshd_hardening(root) {
+    let ssh = join_path(root, "etc/ssh");
+    if !is_dir(ssh) { return; }
+    let dir = join_path(ssh, "sshd_config.d");
+    if !is_dir(dir) { system::directory(root, "etc/ssh/sshd_config.d", 0o755); }
+    system::put(root, "etc/ssh/sshd_config.d/90-hardening.conf",
+        "# LevitateOS SSH hardening. sshd_config includes this directory.\n" +
+        "PermitRootLogin prohibit-password\n" +
+        "PasswordAuthentication yes\n" +
+        "KbdInteractiveAuthentication no\n" +
+        "PermitEmptyPasswords no\n" +
+        "X11Forwarding no\n" +
+        "MaxAuthTries 4\n" +
+        "LoginGraceTime 30\n" +
+        "ClientAliveInterval 300\n" +
+        "ClientAliveCountMax 2\n", 0o600);
 }
 
 // /etc/nsswitch.conf as authselect's scriptlet makes it from its default
@@ -234,9 +273,17 @@ fn locale_archive(root) {
 // effects recipe, because that recipe runs as an unprivileged user and could
 // not read the rule files, which audit keeps at mode 0640.
 fn audit_rules(root) {
+    let conf = join_path(root, "etc/audit/auditd.conf");
     let dir = join_path(root, "etc/audit/rules.d");
-    let tool = join_path(root, "usr/bin/augenrules");
-    if !is_dir(dir) || !is_file(tool) { return; }
+    // Fedora's merged /usr has /usr/sbin -> bin; Rocky keeps /usr/sbin a
+    // directory and installs augenrules there.
+    let tool = if is_file(join_path(root, "usr/bin/augenrules")) {
+        join_path(root, "usr/bin/augenrules")
+    } else {
+        join_path(root, "usr/sbin/augenrules")
+    };
+    if !is_file(conf) || !is_file(tool) { return; }
+    if !is_dir(dir) { system::directory(root, "etc/audit/rules.d", 0o750); }
     // The generation below follows this script; it must still do what it
     // was written from.
     let script = read_file(tool);

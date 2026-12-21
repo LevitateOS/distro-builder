@@ -3,17 +3,47 @@
 
 import "system-files.rhai" as system;
 
+// The baseline rules written into a fresh /etc/audit/rules.d. The distro
+// packages seed their own "audit off" sample there; that leaves auditd running
+// without useful records. These rules watch authentication/configuration
+// changes, module loads and privileged executions without turning auditd into
+// an unbounded syscall logger.
+const BASELINE_RULES =
+    "## LevitateOS baseline audit rules. See auditctl(8) and audit.rules(7).\n" +
+    "-D\n" +
+    "-b 8192\n" +
+    "-f 1\n" +
+    "--backlog_wait_time 60000\n" +
+    "--loginuid-immutable\n" +
+    "-w /etc/passwd -p wa -k identity\n" +
+    "-w /etc/group -p wa -k identity\n" +
+    "-w /etc/shadow -p wa -k identity\n" +
+    "-w /etc/gshadow -p wa -k identity\n" +
+    "-w /etc/sudoers -p wa -k scope\n" +
+    "-w /etc/sudoers.d -p wa -k scope\n" +
+    "-w /etc/pam.d -p wa -k pam\n" +
+    "-w /etc/security -p wa -k security\n" +
+    "-w /etc/ssh/sshd_config -p wa -k sshd\n" +
+    "-w /etc/ssh/sshd_config.d -p wa -k sshd\n" +
+    "-w /etc/systemd/system -p wa -k systemd\n" +
+    "-w /etc/audit -p wa -k audit\n" +
+    "-a always,exit -F arch=b64 -S init_module,finit_module,delete_module -F key=module-load\n" +
+    "-a always,exit -F arch=b32 -S init_module,finit_module,delete_module -F key=module-load\n" +
+    "-a always,exit -F arch=b64 -S execve -F euid=0 -F auid>=1000 -F auid!=unset -k root_exec\n" +
+    "-a always,exit -F arch=b32 -S execve -F euid=0 -F auid>=1000 -F auid!=unset -k root_exec\n";
+
 // What audit's scriptlet does on a new install (it seeds the rules directory
 // with the package's "audit off" sample when it is empty), and what augenrules
 // would then write: the concatenated /etc/audit/audit.rules.
 fn audit_rules_file(root) {
+    let conf = join_path(root, "etc/audit/auditd.conf");
     let dir = join_path(root, "etc/audit/rules.d");
-    let sample = join_path(root, "usr/share/audit-rules/10-no-audit.rules");
-    if !is_dir(dir) { return; }
-    // The scriptlet's test (`ls` of the directory is empty): the default
-    // rules go in as audit.rules, mode 0640, owned by root.
-    if trim(shell_output("ls '" + dir + "'")) == "" && is_file(sample) {
-        system::put(root, "etc/audit/rules.d/audit.rules", read_file(sample), 0o640);
+    if !is_file(conf) { return; }
+    if !is_dir(dir) { system::directory(root, "etc/audit/rules.d", 0o750); }
+    // The scriptlet's test (`ls` of the directory is empty): seed our baseline
+    // rules instead of the package's "audit off" sample.
+    if trim(shell_output("ls '" + dir + "'")) == "" {
+        system::put(root, "etc/audit/rules.d/10-base.rules", BASELINE_RULES, 0o640);
     }
     // The *.rules files in version order (sort -V), their contents joined as
     // cat joins them, with no newline added between files.

@@ -51,7 +51,7 @@ fn openrc_runlevel(service) {
         "udev-settle": "sysinit", "dm-change": "sysinit",
         modules: "boot", sysctl: "boot", hostname: "boot", bootmisc: "boot", loopback: "boot", syslog: "boot",
         hwclock: "boot", seedrng: "boot", loadkeys: "boot",
-        "mount-ro": "shutdown", killprocs: "shutdown", savecache: "shutdown", "unmount-settings": "shutdown"
+        "ca-anchors": "boot", "mount-ro": "shutdown", killprocs: "shutdown", savecache: "shutdown", "unmount-settings": "shutdown"
     };
     let level = levels[service];
     if type_of(level) == "()" { "default" } else { level }
@@ -88,13 +88,17 @@ fn base_services(init) {
 
 // What every system runs, by its service names: time sync (chrony), the
 // audit daemon and the D-Bus system bus. systemd starts D-Bus from its socket,
-// which the RPM backend links. On OpenRC also BusyBox's crond, which runs
+// which the RPM backend links. systemd also runs smartd, which puts a failing
+// disk in the journal: its unit is skipped in a virtual machine, and the
+// packaged `-q never` keeps it running where no disk has SMART. AcornOS goes
+// without: Alpine's init script passes no `-q never`, so smartd would end
+// there and show as crashed. On OpenRC also BusyBox's crond, which runs
 // root's crontab and with it /etc/periodic (the daily release notice,
 // `recupdate-notice`, is a periodic job there; systemd runs it from a timer).
 // sshd is installed but starts only when the user enables it.
 fn capability_services(init) {
     check_init(init);
-    if init == "systemd" { ["chronyd", "auditd"] } else { ["chronyd", "auditd", "dbus", "crond"] }
+    if init == "systemd" { ["chronyd", "auditd", "smartd"] } else { ["chronyd", "auditd", "dbus", "crond"] }
 }
 
 // The boot target: a desktop variant gets systemd's graphical.target
@@ -401,9 +405,13 @@ fn homes(root) {
 }
 
 // Release images have no machine password (personalization supplies it) and
-// no machine identity (the first boot or recsetup makes one).
-fn lock_root(root) {
-    put(root, "etc/shadow", root_password(read_file(join_path(root, "etc/shadow")), "!"), 0o600);
+// no machine identity (the first boot or recsetup makes one). Alpine's shadow
+// is root:shadow 0640: its setgid unix_chkpwd checks a screen locker's
+// password through the group. The RPM systems keep it to root.
+fn lock_root(root, init) {
+    check_init(init);
+    let mode = if init == "openrc" { 0o640 } else { 0o600 };
+    put(root, "etc/shadow", root_password(read_file(join_path(root, "etc/shadow")), "!"), mode);
     put(root, "etc/machine-id", "", 0o444);
 }
 
@@ -437,7 +445,7 @@ fn guest_agent(root, init) {
     enable(root, init, "recguest");
 }
 
-// The user's own CAs (LevitateOS, the systemd system). Its trust store,
+// The user's own CAs. LevitateOS's trust store,
 // /etc/pki/ca-trust/extracted, is generated from the release's bundle and the
 // anchors, and an A/B boot starts again from the store the root ships: the
 // installed initramfs removes the store from the stored settings, so a later
@@ -449,11 +457,16 @@ fn guest_agent(root, init) {
 // starts. The installed initramfs also removes the store's hash links in
 // /etc/pki/tls/certs from the stored settings. When /etc is read-only (the
 // settings are locked at this boot) the unit does not run: update-ca-trust
-// could not write, and the root's own store is used. AcornOS keeps local CAs in /usr/local/share/ca-certificates, which
-// is part of the root, so OpenRC needs no unit.
+// could not write, and the root's own store is used.
+//
+// AcornOS's store, /etc/ssl/certs, is removed from the stored settings the
+// same way. Alpine's folder for local CAs, /usr/local/share/ca-certificates,
+// is on the locked root, so ours is /etc/ca-certificates/local, and an
+// update.d hook makes update-ca-certificates (from the desktop-libs group) take
+// it in. The `ca-anchors` service runs that at boot.
 fn ca_anchors(root, init) {
     check_init(init);
-    if init != "systemd" { return; }
+    if init == "openrc" { openrc_ca_anchors(root, init); return; }
     if !is_file(join_path(root, "usr/bin/update-ca-trust")) {
         throw "the installed system lacks /usr/bin/update-ca-trust, which adds the user's CA anchors at boot";
     }
@@ -466,6 +479,32 @@ fn ca_anchors(root, init) {
     put(root, "usr/lib/systemd/system/ca-trust-anchors.service", unit, 0o644);
     link(root, "etc/systemd/system/sysinit.target.wants/ca-trust-anchors.service",
         "/usr/lib/systemd/system/ca-trust-anchors.service");
+}
+
+fn openrc_ca_anchors(root, init) {
+    directory(root, "etc/ca-certificates/local", 0o755);
+    // Runs after the bundle is written and, by its name, before `certhash`
+    // makes the hash links.
+    let hook = "#!/bin/sh\n# Add the CAs in /etc/ca-certificates/local to the trust store.\n";
+    hook += "rm -f /etc/ssl/certs/ca-local-*.pem\n";
+    hook += "for crt in /etc/ca-certificates/local/*.crt; do\n";
+    hook += "    [ -f \"$crt\" ] || continue\n";
+    hook += "    if ! grep -q 'BEGIN CERTIFICATE' \"$crt\"; then echo \"$crt is not a PEM certificate, skipped\" >&2; continue; fi\n";
+    hook += "    cat \"$crt\" >>/etc/ssl/certs/ca-certificates.crt\n";
+    hook += "    [ -z \"$(tail -c 1 \"$crt\")\" ] || echo >>/etc/ssl/certs/ca-certificates.crt\n";
+    hook += "    name=${crt##*/}\n    ln -sf \"$crt\" \"/etc/ssl/certs/ca-local-${name%.crt}.pem\"\ndone\n";
+    put(root, "etc/ca-certificates/update.d/00-local", hook, 0o755);
+    let service = "#!/sbin/openrc-run\ndescription=\"Add the local CA anchors to the trust store\"\n\n";
+    service += "depend() {\n    need localmount\n    before net\n}\n\n";
+    // Nothing to do without a certificate, without the program (no
+    // desktop-libs group) or with the settings locked (/etc read-only; `touch`
+    // finds that out, as busybox's `[ -w ]` says yes to root all the same).
+    service += "start() {\n    set -- /etc/ca-certificates/local/*.crt\n";
+    service += "    [ -e \"$1\" ] && [ -x /usr/sbin/update-ca-certificates ] || return 0\n";
+    service += "    touch /etc/ssl/certs 2>/dev/null || return 0\n";
+    service += "    ebegin \"Adding the local CA anchors\"\n    /usr/sbin/update-ca-certificates\n    eend $?\n}\n";
+    put(root, "etc/init.d/ca-anchors", service, 0o755);
+    enable(root, init, "ca-anchors");
 }
 
 // Time sync does not poll Fedora's NTP pool: chrony's shipped configuration
@@ -632,7 +671,7 @@ fn apply(root, init) {
     }
     bash_login(root);
     homes(root);
-    lock_root(root);
+    lock_root(root, init);
     setup_program(root);
     root_effects(root);
     admin_rule(root);

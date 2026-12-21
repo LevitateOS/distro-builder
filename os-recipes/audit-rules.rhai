@@ -8,7 +8,7 @@ import "system-files.rhai" as system;
 // without useful records. These rules watch authentication/configuration
 // changes, module loads and privileged executions without turning auditd into
 // an unbounded syscall logger.
-const BASELINE_RULES =
+fn baseline_rules() {
     "## LevitateOS baseline audit rules. See auditctl(8) and audit.rules(7).\n" +
     "-D\n" +
     "-b 8192\n" +
@@ -30,7 +30,8 @@ const BASELINE_RULES =
     "-a always,exit -F arch=b64 -S init_module,finit_module,delete_module -F key=module-load\n" +
     "-a always,exit -F arch=b32 -S init_module,finit_module,delete_module -F key=module-load\n" +
     "-a always,exit -F arch=b64 -S execve -F euid=0 -F auid>=1000 -F auid!=unset -k root_exec\n" +
-    "-a always,exit -F arch=b32 -S execve -F euid=0 -F auid>=1000 -F auid!=unset -k root_exec\n";
+    "-a always,exit -F arch=b32 -S execve -F euid=0 -F auid>=1000 -F auid!=unset -k root_exec\n"
+}
 
 // What audit's scriptlet does on a new install (it seeds the rules directory
 // with the package's "audit off" sample when it is empty), and what augenrules
@@ -43,7 +44,7 @@ fn audit_rules_file(root) {
     // The scriptlet's test (`ls` of the directory is empty): seed our baseline
     // rules instead of the package's "audit off" sample.
     if trim(shell_output("ls '" + dir + "'")) == "" {
-        system::put(root, "etc/audit/rules.d/10-base.rules", BASELINE_RULES, 0o640);
+        system::put(root, "etc/audit/rules.d/10-base.rules", baseline_rules(), 0o640);
     }
     // The *.rules files in version order (sort -V), their contents joined as
     // cat joins them, with no newline added between files.

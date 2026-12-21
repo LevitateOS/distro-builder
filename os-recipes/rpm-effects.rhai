@@ -158,8 +158,10 @@ fn sshd_hardening(root) {
     if !is_dir(ssh) { return; }
     let dir = join_path(ssh, "sshd_config.d");
     if !is_dir(dir) { system::directory(root, "etc/ssh/sshd_config.d", 0o755); }
-    system::put(root, "etc/ssh/sshd_config.d/90-hardening.conf",
-        "# LevitateOS SSH hardening. sshd_config includes this directory.\n" +
+    // sshd keeps the first value it reads, and the distro drop-ins start at 40;
+    // this file must sort before them so X11Forwarding no wins over 50-redhat.conf.
+    system::put(root, "etc/ssh/sshd_config.d/10-hardening.conf",
+        "# LevitateOS SSH hardening. sshd_config includes this directory; this file is read first.\n" +
         "PermitRootLogin prohibit-password\n" +
         "PasswordAuthentication yes\n" +
         "KbdInteractiveAuthentication no\n" +

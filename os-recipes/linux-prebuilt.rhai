@@ -30,7 +30,7 @@ const ASSETS = #{
     },
     ember: #{
         repo: "LevitateOS/EmberOS",
-        sha256: "58f8d282eb3aa9e99d69a1a9321b79c96005e0682ea3330de7bcb5f36cf7bb57",
+        sha256: "2635762eacaaf503f383aafcb3dffff104e717abd9509ca9563f381f703528f0",
     },
 };
 

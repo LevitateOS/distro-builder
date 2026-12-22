@@ -59,8 +59,8 @@ const fn tool(package: &'static str, binary: Option<&'static str>, layer: ToolLa
 /// refuses. recboot (the loader on the ESP, its fallback copy and the
 /// firmware boot entry) is in the base of both install modes too, with its
 /// `recboot-refresh` service enabled. recagent (the command that starts a
-/// person's AI, its launcher with the socket enabled, and the check sudo's PAM
-/// stack asks, `os-recipes/sudo.rhai`) is in the base of the systems with sudo
+/// person's AI, its launcher with that socket and the stop switch's enabled, the
+/// notice at login, and the check sudo's PAM stack asks, `os-recipes/sudo.rhai`) is in the base of the systems with sudo
 /// and systemd. Last, the install screen's split pane.
 pub(crate) const LIVE_TOOLS: &[LiveTool] = &[
     tool("recpart", None, ToolLayer::Overlay),

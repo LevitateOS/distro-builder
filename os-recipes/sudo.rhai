@@ -76,6 +76,10 @@ fn lines_of(root, path) {
 // and the audit login uid of sudo's own process, which holds on either side of
 // it; systemd asks for pam_systemd_home first, which only matters for a
 // systemd-homed account, whose home sudo never has the password to unlock.
+// The last two lines have the check note what a sudo in a mark leaves with
+// systemd, for `recagent stop` (hole 7): once when the session opens and once when
+// it closes. Whatever becomes of them, sudo goes on.
+//
 // The settings for marked processes are `sudoers`, scoped to the group
 // agentmark (rpm-effects.rhai makes it): the person's own terminals keep
 // sudo's memory.
@@ -108,7 +112,9 @@ fn agent_mark(root, sudoers) {
         if (kind == "session" || kind == "-session") && fields.len() == 3 && fields[1] == "include" && fields[2] == "system-auth" {
             text += "session    [success=1 default=ignore] pam_exec.so quiet " + agent_check() + " session\n" +
                 "session    optional     pam_systemd.so\n" +
-                "session    include      sudo-session\n";
+                "session    include      sudo-session\n" +
+                "session    [default=ignore] pam_exec.so quiet type=open_session " + agent_check() + " opened\n" +
+                "session    [default=ignore] pam_exec.so quiet type=close_session " + agent_check() + " closed\n";
             included += 1;
         } else {
             text += line + "\n";

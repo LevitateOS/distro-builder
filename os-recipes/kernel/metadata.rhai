@@ -8,6 +8,10 @@
 // follows (its distro.toml `[profile] kernel_line`), the exact kernel.org
 // version, and the sha256 of that version's source tarball. A kernel bump
 // edits only this table (and the prebuilt asset digest in linux-prebuilt.rhai).
+// `build` (2, 3, ...) names a second kernel of the same version, for a changed
+// kconfig: it ends the kernel.release, so a published asset, an installed
+// kernel's modules and its boot files are never replaced under the same name.
+// Drop it with the next version.
 fn pins() {
     #{
         levitate: #{
@@ -24,11 +28,12 @@ fn pins() {
             line: "lts",
             version: "6.18.70",
             sha256: "92226180b2aebb92a50e71842f84d94d032ac5bbca38adbb9fd975ddeba4c31c",
+            build: 2,
         },
     }
 }
 
-// The pin of `target`, with the localversion (`-<target>`) and the exact
+// The pin of `target`, with the localversion (`-<target>[-<build>]`) and the exact
 // kernel.release it builds.
 fn source_spec(target) {
     let pins = pins();
@@ -37,6 +42,7 @@ fn source_spec(target) {
     }
     let spec = pins[target];
     spec["localversion"] = "-" + target;
+    if spec.contains("build") { spec["localversion"] = spec.localversion + "-" + spec.build; }
     spec["release"] = spec.version + spec.localversion;
     spec
 }

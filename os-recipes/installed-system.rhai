@@ -215,6 +215,25 @@ fn locale_env(root, init) {
     }
 }
 
+// /home is a link to var/home (homes below), and a terminal starts in the
+// resolved folder, where bash does not show "~". An interactive shell there goes
+// to the same folder by its name under $HOME. Alpine's non-login bash reads
+// etc/bash, not profile.d.
+fn home_prompt(root, init) {
+    check_init(init);
+    let script = "case $- in *i*)\n";
+    script += "    if home_real=$(cd -P -- \"${HOME:-/nonexistent}\" 2>/dev/null && pwd -P) && [ \"$home_real\" != \"$HOME\" ]; then\n";
+    script += "        case ${PWD:-} in \"$home_real\"|\"$home_real\"/*)\n";
+    script += "            home_there=$HOME${PWD#\"$home_real\"}\n";
+    script += "            if [ \"$home_there\" -ef \"$PWD\" ]; then cd -- \"$home_there\" 2>/dev/null || :; fi ;;\n";
+    script += "        esac\n";
+    script += "    fi\n";
+    script += "    unset home_real home_there ;;\n";
+    script += "esac\n";
+    put(root, "etc/profile.d/home-prompt.sh", script, 0o644);
+    if init == "openrc" { put(root, "etc/bash/home-prompt.sh", script, 0o644); }
+}
+
 // sshd's runtime directory /run/sshd. OpenRC's sshd service creates it.
 fn sshd_runtime_dir(root, init) {
     check_init(init);
@@ -654,6 +673,7 @@ fn apply(root, init) {
     if is_file(join_path(root, "etc/motd")) { put(root, "etc/motd", "Welcome to " + pretty_name() + ".\n", 0o644); }
     put(root, "etc/locale.conf", "LANG=C.UTF-8\n", 0o644);
     locale_env(root, init);
+    home_prompt(root, init);
     persistent_journal(root, init);
     // sshd's privilege-separation directories and its runtime directory, so
     // sshd starts wherever it is enabled or started by hand.

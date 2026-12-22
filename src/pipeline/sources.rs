@@ -51,7 +51,11 @@ pub fn system_sources_digest(repo: &Path, distro_id: &str) -> Result<String> {
     if repo.join(crate::recipe::tools::RELEASE_KEYS_DIR).is_dir() {
         roots.insert(PathBuf::from(crate::recipe::tools::RELEASE_KEYS_DIR));
     }
-    for tool in LIVE_TOOLS.iter().filter(|tool| tool.layer == ToolLayer::Rootfs) {
+    let variant = distro_contract::load(&repo, distro_id)?;
+    for tool in LIVE_TOOLS
+        .iter()
+        .filter(|tool| tool.layer == ToolLayer::Rootfs && tool.carried_by(&variant))
+    {
         roots.extend(crate::recipe::tools::tool_crate_dirs(&repo, tool.package)?);
     }
     let mut hasher = Sha256::new();

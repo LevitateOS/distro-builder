@@ -25,6 +25,8 @@ const TOOLS: &[(&str, &str, &[&str])] = &[
     ("recupdate", "tools/recupdate", &["recupdate"]),
     ("recmcp", "tools/recmcp", &["recmcp"]),
     ("recweb", "tools/recweb", &["recweb"]),
+    // The check sudo's PAM stack asks (docs/ai-accounts.md).
+    ("recagent", "tools/recagent", &["recagent-check"]),
     // The guard is the one program Recipe's sudoers rule names; it ships in
     // the same package (`install-tools.rhai`, input `recipe_guard`).
     ("levitate-recipe", "tools/recipe", &["recipe", RECIPE_GUARD]),
@@ -1278,7 +1280,8 @@ const REVOCATION_FILE: &str = "revoked.json";
 
 /// Compile `package`'s `binary` (its default when `None`) through its recipe,
 /// as a static musl program on every distro, and return the published package tree,
-/// which holds it at `usr/bin/<binary>`, for a system whose init is `init`:
+/// which holds it at `usr/bin/<binary>` (recagent's check, which no person runs, at
+/// `usr/libexec/recagent/<binary>`), for a system whose init is `init`:
 /// recupdate's tree takes the init's service files from `tools/recupdate/dist`
 /// and the release public keys from [`RELEASE_KEYS_DIR`] (a build without one
 /// says so). The levitate-recipe tree also ships both runtime images.
@@ -1310,7 +1313,10 @@ pub(crate) fn build_system_tool_tree(
         Some(init) => format!("{binary}-{init}"),
         None => binary.to_string(),
     });
-    let install_path = format!("usr/bin/{binary}");
+    let install_path = match package {
+        "recagent" => format!("usr/libexec/recagent/{binary}"),
+        _ => format!("usr/bin/{binary}"),
+    };
     let bins = compile_crate(repo, package)?;
     let mut invocation = super::Invocation::new(repo, "install", &recipe, &work)
         .define("BIN", binary)

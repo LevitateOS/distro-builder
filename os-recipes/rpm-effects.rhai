@@ -30,6 +30,9 @@ fn package_effects(root) {
     for dir in ["proc", "sys"] { system::directory(root, dir, 0o555); }
     runtime_links(root);
     progress(0, 0, "package effects: accounts (sysusers)");
+    // The group of the person's AI mark, without members (sudo.rhai). In the
+    // tree's /etc/group an update adds it to an installed system.
+    system::put(root, "usr/lib/sysusers.d/recagent.conf", "g agentmark -\n", 0o644);
     sysusers(root);
     // dbus-broker's preset: it is the system bus, started from its socket.
     system::link(root, "etc/systemd/system/dbus.service", "/usr/lib/systemd/system/dbus-broker.service");

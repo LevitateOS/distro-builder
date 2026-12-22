@@ -8,7 +8,7 @@ const RECIPE_API = 1;
 // the GNU ones (`core-utilities.rhai`), and sudo-rs (`sudo`, the output of
 // `sudo-rs.rhai`) the place of C sudo (`sudo.rhai`). The system recipe
 // (`fedora-rpm-source-rootfs.rhai`) configures the tree this publishes.
-const NEEDS = #{ inputs: #{ composed: "directory", coreutils: "directory", coreutils_notice: "file", sudo: "directory", sudo_notice: "file" }, outputs: #{ tree: "file" }, memory_mib: 8192, storage_max_objects: 262144, timeout_secs: 14400 };
+const NEEDS = #{ inputs: #{ composed: "directory", coreutils: "directory", coreutils_notice: "file", sudo: "directory", sudo_notice: "file", sudo_agent_mark: "file" }, outputs: #{ tree: "file" }, memory_mib: 8192, storage_max_objects: 262144, timeout_secs: 14400 };
 const PACKAGE = #{ name: "fedora-rpm-package-effects", description: "The locked Fedora 45 RPM set with its packages' effects" };
 import "sources/levitate-rpm-lock.rhai" as lock;
 import "rpm-effects.rhai" as rpm;
@@ -29,5 +29,5 @@ fn package_effects(root) {
     progress(0, 0, "package effects: core utilities");
     utilities::make_default(root, INPUTS.coreutils, INPUTS.coreutils_notice, utilities::rpm_paths(read_file(composed_file("owners.txt"))));
     progress(0, 0, "package effects: sudo");
-    sudo::make_default(root, INPUTS.sudo, INPUTS.sudo_notice, read_file(composed_file("owners.txt")), lock::packages());
+    sudo::make_default(root, INPUTS.sudo, INPUTS.sudo_notice, read_file(composed_file("owners.txt")), lock::packages(), INPUTS.sudo_agent_mark);
 }

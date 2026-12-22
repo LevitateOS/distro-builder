@@ -1,6 +1,8 @@
 //! The workspace tools the products carry, built by
-//! Recipe (static musl; only the TUI binary follows the libc), each at `usr/bin/<binary>`.
+//! Recipe (static musl; only the TUI binary follows the libc), each at `usr/bin/<binary>`
+//! (recagent's check at `usr/libexec/recagent/`).
 use anyhow::{Context, Result};
+use distro_contract::profile::{InitSystem, PrivilegeTool};
 use distro_contract::Variant;
 use std::path::Path;
 
@@ -22,6 +24,17 @@ pub(crate) struct LiveTool {
     pub(crate) package: &'static str,
     pub(crate) binary: Option<&'static str>,
     pub(crate) layer: ToolLayer,
+    /// Carried only by the systems with sudo and systemd.
+    pub(crate) sudo_and_systemd: bool,
+}
+
+impl LiveTool {
+    /// Whether the variant's system carries the tool.
+    pub(crate) fn carried_by(&self, variant: &Variant) -> bool {
+        let profile = &variant.contract.profile;
+        !self.sudo_and_systemd
+            || (profile.privilege == PrivilegeTool::Sudo && profile.init == InitSystem::Systemd)
+    }
 }
 
 const fn tool(package: &'static str, binary: Option<&'static str>, layer: ToolLayer) -> LiveTool {
@@ -29,6 +42,7 @@ const fn tool(package: &'static str, binary: Option<&'static str>, layer: ToolLa
         package,
         binary,
         layer,
+        sudo_and_systemd: false,
     }
 }
 
@@ -44,7 +58,9 @@ const fn tool(package: &'static str, binary: Option<&'static str>, layer: ToolLa
 /// `recab-started` service, and on a mutable system every A/B command
 /// refuses. recboot (the loader on the ESP, its fallback copy and the
 /// firmware boot entry) is in the base of both install modes too, with its
-/// `recboot-refresh` service enabled. Last, the install screen's split pane.
+/// `recboot-refresh` service enabled. recagent's check, which sudo's PAM stack
+/// asks (`os-recipes/sudo.rhai`), is in the base of the systems with sudo and
+/// systemd. Last, the install screen's split pane.
 pub(crate) const LIVE_TOOLS: &[LiveTool] = &[
     tool("recpart", None, ToolLayer::Overlay),
     tool("recstrap", None, ToolLayer::Overlay),
@@ -57,6 +73,7 @@ pub(crate) const LIVE_TOOLS: &[LiveTool] = &[
     tool("levitate-recipe", None, ToolLayer::Rootfs),
     tool("recupdate", None, ToolLayer::Rootfs),
     tool("recmcp", None, ToolLayer::Rootfs),
+    LiveTool { sudo_and_systemd: true, ..tool("recagent", None, ToolLayer::Rootfs) },
     tool("install-split-pane", Some("install-split"), ToolLayer::Overlay),
 ];
 
@@ -64,7 +81,7 @@ pub(crate) const LIVE_TOOLS: &[LiveTool] = &[
 /// takes the rootfs tools, test-install-base' overlay the others.
 pub(crate) fn add_tools(variant: &Variant, root: &Path, layer: ToolLayer) -> Result<()> {
     let distro_id = &variant.id;
-    for tool in LIVE_TOOLS.iter().filter(|tool| tool.layer == layer) {
+    for tool in LIVE_TOOLS.iter().filter(|tool| tool.layer == layer && tool.carried_by(variant)) {
         let tree = crate::recipe::tools::build_system_tool_tree(variant, tool.package, tool.binary)
             .with_context(|| format!("preparing {} for {distro_id}", tool.package))?;
         levitate_recipe::target::merge_tree(&tree, root)?;

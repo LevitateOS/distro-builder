@@ -20,6 +20,9 @@ use crate::recipe::Invocation;
 const RECIPE: &str = "distro/builder/os-recipes/sudo-rs.rhai";
 const METADATA: &str = "distro/builder/os-recipes/sudo-rs/metadata.rhai";
 const NOTICE: &str = "distro/builder/os-recipes/sudo-rs/THIRD-PARTY-LICENSES.txt";
+/// The sudoers file of the person's AI mark, which the package-effects step
+/// installs and the agent-mark scenario uses.
+const AGENT_MARK: &str = "distro/builder/os-recipes/sudo-rs/agent-mark.sudoers";
 /// The upstream repository; the source offer names its commit.
 pub(crate) const GIT: &str = "https://github.com/trifectatechfoundation/sudo-rs";
 pub(crate) const LICENCE: &str = "Apache-2.0 OR MIT";
@@ -42,8 +45,8 @@ fn title(release: &Release) -> String {
 }
 
 /// The package-effects step's inputs `sudo` (the programs, their manual pages and
-/// upstream's licences) and `sudo_notice`.
-pub(crate) fn payload(repo: &Path, work: &Path) -> Result<[(&'static str, PathBuf); 2]> {
+/// upstream's licences), `sudo_notice` and `sudo_agent_mark`.
+pub(crate) fn payload(repo: &Path, work: &Path) -> Result<[(&'static str, PathBuf); 3]> {
     let release = pinned(repo)?;
     let notice = repo.join(NOTICE);
     let text = fs::read_to_string(&notice).with_context(|| format!("reading {}", notice.display()))?;
@@ -57,7 +60,7 @@ pub(crate) fn payload(repo: &Path, work: &Path) -> Result<[(&'static str, PathBu
         .run()
         .context("downloading the sudo-rs release")?
         .directory("payload")?;
-    Ok([("sudo", programs), ("sudo_notice", notice)])
+    Ok([("sudo", programs), ("sudo_notice", notice), ("sudo_agent_mark", repo.join(AGENT_MARK))])
 }
 
 /// The fields the payload adds to the configured tree's key.
@@ -65,6 +68,7 @@ pub(crate) fn key_fields(repo: &Path) -> Result<Vec<(String, String)>> {
     Ok(vec![
         ("sudo-recipe".into(), crate::compose::recipe_identity(repo, &repo.join(RECIPE))?),
         ("sudo-notice".into(), crate::prebuilt::file_digest(&repo.join(NOTICE))?),
+        ("sudo-agent-mark".into(), crate::prebuilt::file_digest(&repo.join(AGENT_MARK))?),
     ])
 }
 

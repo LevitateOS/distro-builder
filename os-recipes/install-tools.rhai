@@ -29,6 +29,10 @@ const RECIPE_API = 1;
 // the recboot-refresh service, enabled from a base path (systemd: a link under
 // /usr/lib/systemd/system; OpenRC: its script in the default runlevel). It runs
 // once per boot and changes the ESP only after a proven boot.
+// recagent (the command that starts a person's AI, on the systems with sudo and
+// systemd) installs its `dist` input (tools/recagent/dist): the launcher's socket,
+// enabled from a base path, its service and its folders. The launcher and the
+// other programs of the crate come in trees of their own.
 // recipe also installs its `licences` input under usr/share/licenses/: the
 // builder's levitate-tools/ (the project's LICENSE-MIT and LICENSE-APACHE and
 // THIRD-PARTY-LICENSES.txt, the notice of every workspace tool the live medium
@@ -96,6 +100,7 @@ fn build(src, out) {
     if bin == "recupdate" { install_recupdate(out.rootfs); }
     if bin == "recboot" { install_recboot(out.rootfs); }
     if bin == "recmcp" { install_recmcp(out.rootfs); }
+    if bin == "recagent" { install_recagent(out.rootfs); }
 }
 
 // Where the program goes in the package tree.
@@ -301,6 +306,25 @@ fn install_recboot(root) {
     }
 }
 
+// recagent's units and tmpfiles rule, as [file of the dist input, path].
+fn recagent_files() {
+    [["recagent.socket", "usr/lib/systemd/system/recagent.socket"],
+     ["recagent@.service", "usr/lib/systemd/system/recagent@.service"],
+     ["recagent.conf", "usr/lib/tmpfiles.d/recagent.conf"]]
+}
+fn recagent_enabled() { "usr/lib/systemd/system/sockets.target.wants/recagent.socket" }
+
+fn install_recagent(root) {
+    if INPUTS.dist == () { throw "recagent packaging requires the dist input (tools/recagent/dist)"; }
+    for file in recagent_files() {
+        put(root, file[1], read_file(join_path(INPUTS.dist, file[0])), 0o644);
+    }
+    // Enabled from /usr/lib, a base path: every update carries the link.
+    let link = join_path(root, recagent_enabled());
+    mkdir(dirname(link));
+    ln_force("/usr/lib/systemd/system/recagent.socket", link);
+}
+
 // recmcp's system files for the INIT define, from recmcp's `system/` folder
 // at the pinned commit (`dist` input): the user units and Codex's config on
 // systemd systems (LevitateOS, EmberOS), the profile script and Codex's
@@ -352,6 +376,12 @@ fn verify(out) {
         for file in recboot_files() {
             if !is_file(join_path(out.rootfs, file[1])) { throw "recboot is missing /" + file[1]; }
         }
+    }
+    if DEFINES.BIN == "recagent" {
+        for file in recagent_files() {
+            if !is_file(join_path(out.rootfs, file[1])) { throw "recagent is missing /" + file[1]; }
+        }
+        if !exists(join_path(out.rootfs, recagent_enabled())) { throw "recagent's socket is not enabled in /" + recagent_enabled(); }
     }
     if DEFINES.BIN == "recupdate" {
         for file in recupdate_files() {

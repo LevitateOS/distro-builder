@@ -25,8 +25,9 @@ const TOOLS: &[(&str, &str, &[&str])] = &[
     ("recupdate", "tools/recupdate", &["recupdate"]),
     ("recmcp", "tools/recmcp", &["recmcp"]),
     ("recweb", "tools/recweb", &["recweb"]),
-    // The check sudo's PAM stack asks (docs/ai-accounts.md).
-    ("recagent", "tools/recagent", &["recagent-check"]),
+    // The person's AI mark (docs/ai-accounts.md): the command, the launcher it asks, the
+    // first program of a mark, and the check sudo's PAM stack asks.
+    ("recagent", "tools/recagent", &["recagent", "recagent-check", "recagent-launcher", "recagent-start"]),
     // The guard is the one program Recipe's sudoers rule names; it ships in
     // the same package (`install-tools.rhai`, input `recipe_guard`).
     ("levitate-recipe", "tools/recipe", &["recipe", RECIPE_GUARD]),
@@ -1280,7 +1281,7 @@ const REVOCATION_FILE: &str = "revoked.json";
 
 /// Compile `package`'s `binary` (its default when `None`) through its recipe,
 /// as a static musl program on every distro, and return the published package tree,
-/// which holds it at `usr/bin/<binary>` (recagent's check, which no person runs, at
+/// which holds it at `usr/bin/<binary>` (recagent's programs that no person runs at
 /// `usr/libexec/recagent/<binary>`), for a system whose init is `init`:
 /// recupdate's tree takes the init's service files from `tools/recupdate/dist`
 /// and the release public keys from [`RELEASE_KEYS_DIR`] (a build without one
@@ -1314,7 +1315,7 @@ pub(crate) fn build_system_tool_tree(
         None => binary.to_string(),
     });
     let install_path = match package {
-        "recagent" => format!("usr/libexec/recagent/{binary}"),
+        "recagent" if binary != "recagent" => format!("usr/libexec/recagent/{binary}"),
         _ => format!("usr/bin/{binary}"),
     };
     let bins = compile_crate(repo, package)?;
@@ -1328,6 +1329,8 @@ pub(crate) fn build_system_tool_tree(
         invocation = invocation
             .define("INIT", init.as_str())
             .input("dist", &repo.join("tools/recboot/dist"));
+    } else if package == "recagent" && binary == "recagent" {
+        invocation = invocation.input("dist", &repo.join("tools/recagent/dist"));
     } else if package == "recmcp" {
         invocation = invocation
             .define("INIT", init.as_str())

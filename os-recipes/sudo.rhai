@@ -47,6 +47,8 @@ fn paths_of(owners, rows, name) {
 // recagent-check, which the builder adds to these systems
 // (pipeline/live_tools.rs).
 fn agent_check() { "/usr/libexec/recagent/recagent-check" }
+// Where recagent-launcher looks for the files below as this release ships them.
+fn release_copies() { "usr/share/recagent" }
 
 // The lines of the file `path` in the tree.
 fn lines_of(root, path) {
@@ -116,9 +118,16 @@ fn agent_mark(root, sudoers) {
         throw "sudo cannot be set up for the AI mark: /etc/pam.d/sudo has no auth line, or not one `session include system-auth` (sudo.rhai)";
     }
 
-    system::put(root, "etc/pam.d/sudo-session", "#%PAM-1.0\n# system-auth's session lines without pam_systemd (see sudo).\n" + session, 0o644);
+    let session_file = "#%PAM-1.0\n# system-auth's session lines without pam_systemd (see sudo).\n" + session;
+    system::put(root, "etc/pam.d/sudo-session", session_file, 0o644);
     system::put(root, "etc/pam.d/sudo", text, 0o644);
     system::put(root, "etc/sudoers.d/agent-mark", read_file(sudoers), 0o440);
+    // The same text where an update replaces it: recagent-launcher compares, and
+    // says when /etc has something else (hole 14).
+    system::directory(root, release_copies(), 0o755);
+    system::put(root, release_copies() + "/sudo-session", session_file, 0o644);
+    system::put(root, release_copies() + "/sudo", text, 0o644);
+    system::put(root, release_copies() + "/agent-mark", read_file(sudoers), 0o644);
 }
 
 fn program(root, payload, name, path, mode) {

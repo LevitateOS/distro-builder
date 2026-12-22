@@ -1,6 +1,6 @@
 //! The workspace tools the products carry, built by
 //! Recipe (static musl; only the TUI binary follows the libc), each at `usr/bin/<binary>`
-//! (recagent's check at `usr/libexec/recagent/`).
+//! (recagent's programs that no person runs at `usr/libexec/recagent/`).
 use anyhow::{Context, Result};
 use distro_contract::profile::{InitSystem, PrivilegeTool};
 use distro_contract::Variant;
@@ -58,9 +58,10 @@ const fn tool(package: &'static str, binary: Option<&'static str>, layer: ToolLa
 /// `recab-started` service, and on a mutable system every A/B command
 /// refuses. recboot (the loader on the ESP, its fallback copy and the
 /// firmware boot entry) is in the base of both install modes too, with its
-/// `recboot-refresh` service enabled. recagent's check, which sudo's PAM stack
-/// asks (`os-recipes/sudo.rhai`), is in the base of the systems with sudo and
-/// systemd. Last, the install screen's split pane.
+/// `recboot-refresh` service enabled. recagent (the command that starts a
+/// person's AI, its launcher with the socket enabled, and the check sudo's PAM
+/// stack asks, `os-recipes/sudo.rhai`) is in the base of the systems with sudo
+/// and systemd. Last, the install screen's split pane.
 pub(crate) const LIVE_TOOLS: &[LiveTool] = &[
     tool("recpart", None, ToolLayer::Overlay),
     tool("recstrap", None, ToolLayer::Overlay),
@@ -74,6 +75,9 @@ pub(crate) const LIVE_TOOLS: &[LiveTool] = &[
     tool("recupdate", None, ToolLayer::Rootfs),
     tool("recmcp", None, ToolLayer::Rootfs),
     LiveTool { sudo_and_systemd: true, ..tool("recagent", None, ToolLayer::Rootfs) },
+    LiveTool { sudo_and_systemd: true, ..tool("recagent", Some("recagent-check"), ToolLayer::Rootfs) },
+    LiveTool { sudo_and_systemd: true, ..tool("recagent", Some("recagent-launcher"), ToolLayer::Rootfs) },
+    LiveTool { sudo_and_systemd: true, ..tool("recagent", Some("recagent-start"), ToolLayer::Rootfs) },
     tool("install-split-pane", Some("install-split"), ToolLayer::Overlay),
 ];
 

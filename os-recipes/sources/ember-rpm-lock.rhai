@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "10.3" }
-fn locked_on() { "2026-12-21" }
+fn locked_on() { "2026-12-22" }
 
 // [name, NEVRA, URL, SHA256]
 fn packages() {
@@ -156,7 +156,7 @@ fn packages() {
         ["setup", "setup-2.14.5-7.el10.noarch", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/setup-2.14.5-7.el10.noarch.rpm", "104b593e8ce800496c72398e1a779f01ec6dbdbdf36c45c602ab50419acdb04f"],
         ["shadow-utils", "shadow-utils-4.15.0-13.el10_3.1.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/shadow-utils-4.15.0-13.el10_3.1.x86_64.rpm", "3a92699e1e0167fa8fe490746aa6ba26625be0523d0dae01b5c31d1989a9c35b"],
         ["smartmontools", "smartmontools-7.4-9.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/smartmontools-7.4-9.el10.x86_64.rpm", "c921668719f5c9c256a8b2599d9b03b448148cc4142c73bc06501c5ff8524a0b"],
-        ["sqlite-libs", "sqlite-libs-3.46.1-7.el10_3.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/sqlite-libs-3.46.1-7.el10_3.x86_64.rpm", "2b6c636d08df4d8f79e7c843eb308c706f2bb24f8ddf016018af7722e6bdab1c"],
+        ["sqlite-libs", "sqlite-libs-3.46.1-8.el10_3.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/sqlite-libs-3.46.1-8.el10_3.x86_64.rpm", "2017327300991b2b324ced512755ad61bcc551a680dfc15fbf9a3e9c60b309d7"],
         ["sudo", "sudo-1.9.17-10.p2.el10_3.13.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/sudo-1.9.17-10.p2.el10_3.13.x86_64.rpm", "78cc808785277cd0c366ed5faa02b266653672eeb45bf683d7661cd5fc21d504"],
         ["systemd", "systemd-257-33.el10.rocky.0.1.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/systemd-257-33.el10.rocky.0.1.x86_64.rpm", "1e4b7b1b54b5753555d89cb45a18a13b4301ea68e920ecefe8fe6601256730d5"],
         ["systemd-boot-unsigned", "systemd-boot-unsigned-257-33.el10.rocky.0.1.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/AppStream/x86_64/os/Packages/s/systemd-boot-unsigned-257-33.el10.rocky.0.1.x86_64.rpm", "47c36615aa900a87eddc34ce40aad4f5600b9c0c1cb54f8498f8cd06b5463dd7"],

@@ -30,8 +30,10 @@ const RECIPE_API = 1;
 // /usr/lib/systemd/system; OpenRC: its script in the default runlevel). It runs
 // once per boot and changes the ESP only after a proven boot.
 // recagent (the command that starts a person's AI, on the systems with sudo and
-// systemd) installs its `dist` input (tools/recagent/dist): the launcher's socket
-// and the stop switch's, enabled from a base path, their services and folders, and
+// systemd) installs its `dist` input (tools/recagent/dist): the sockets of the
+// launcher, of the stop switch and of the rules that start an AI by themselves, and
+// the path unit of the rules' watcher (which runs only while there is a rule),
+// enabled from a base path, their services and folders, and
 // the notice of started AIs for login shells and desktops. The desktop entry does
 // nothing on a system without notify-send. The launcher and the other programs of
 // the crate come in trees of their own.
@@ -314,12 +316,18 @@ fn recagent_files() {
      ["recagent@.service", "usr/lib/systemd/system/recagent@.service"],
      ["recagent-stop.socket", "usr/lib/systemd/system/recagent-stop.socket"],
      ["recagent-stop@.service", "usr/lib/systemd/system/recagent-stop@.service"],
+     ["recagent-rules.socket", "usr/lib/systemd/system/recagent-rules.socket"],
+     ["recagent-watch.path", "usr/lib/systemd/system/recagent-watch.path"],
+     ["recagent-watch.service", "usr/lib/systemd/system/recagent-watch.service"],
      ["recagent.conf", "usr/lib/tmpfiles.d/recagent.conf"],
      ["recagent-notice.sh", "etc/profile.d/recagent-notice.sh"],
      ["recagent-notice.desktop", "etc/xdg/autostart/recagent-notice.desktop"]]
 }
-fn recagent_sockets() { ["recagent.socket", "recagent-stop.socket"] }
-fn recagent_enabled(socket) { "usr/lib/systemd/system/sockets.target.wants/" + socket }
+fn recagent_units() { ["recagent.socket", "recagent-stop.socket", "recagent-rules.socket", "recagent-watch.path"] }
+fn recagent_enabled(unit) {
+    let target = if unit.ends_with(".path") { "paths" } else { "sockets" };
+    "usr/lib/systemd/system/" + target + ".target.wants/" + unit
+}
 
 fn install_recagent(root) {
     if INPUTS.dist == () { throw "recagent packaging requires the dist input (tools/recagent/dist)"; }
@@ -327,10 +335,10 @@ fn install_recagent(root) {
         put(root, file[1], read_file(join_path(INPUTS.dist, file[0])), 0o644);
     }
     // Enabled from /usr/lib, a base path: every update carries the link.
-    for socket in recagent_sockets() {
-        let link = join_path(root, recagent_enabled(socket));
+    for unit in recagent_units() {
+        let link = join_path(root, recagent_enabled(unit));
         mkdir(dirname(link));
-        ln_force("/usr/lib/systemd/system/" + socket, link);
+        ln_force("/usr/lib/systemd/system/" + unit, link);
     }
 }
 
@@ -390,8 +398,8 @@ fn verify(out) {
         for file in recagent_files() {
             if !is_file(join_path(out.rootfs, file[1])) { throw "recagent is missing /" + file[1]; }
         }
-        for socket in recagent_sockets() {
-            if !exists(join_path(out.rootfs, recagent_enabled(socket))) { throw socket + " is not enabled in /" + recagent_enabled(socket); }
+        for unit in recagent_units() {
+            if !exists(join_path(out.rootfs, recagent_enabled(unit))) { throw unit + " is not enabled in /" + recagent_enabled(unit); }
         }
     }
     if DEFINES.BIN == "recupdate" {

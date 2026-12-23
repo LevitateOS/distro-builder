@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "10.3" }
-fn locked_on() { "2026-12-22" }
+fn locked_on() { "2026-12-23" }
 
 // [name, NEVRA, URL, SHA256]
 fn packages() {
@@ -159,11 +159,11 @@ fn packages() {
         ["smartmontools", "smartmontools-7.4-9.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/smartmontools-7.4-9.el10.x86_64.rpm", "c921668719f5c9c256a8b2599d9b03b448148cc4142c73bc06501c5ff8524a0b"],
         ["sqlite-libs", "sqlite-libs-3.46.1-8.el10_3.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/sqlite-libs-3.46.1-8.el10_3.x86_64.rpm", "2017327300991b2b324ced512755ad61bcc551a680dfc15fbf9a3e9c60b309d7"],
         ["sudo", "sudo-1.9.17-10.p2.el10_3.13.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/sudo-1.9.17-10.p2.el10_3.13.x86_64.rpm", "78cc808785277cd0c366ed5faa02b266653672eeb45bf683d7661cd5fc21d504"],
-        ["systemd", "systemd-257-33.el10.rocky.0.1.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/systemd-257-33.el10.rocky.0.1.x86_64.rpm", "1e4b7b1b54b5753555d89cb45a18a13b4301ea68e920ecefe8fe6601256730d5"],
-        ["systemd-boot-unsigned", "systemd-boot-unsigned-257-33.el10.rocky.0.1.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/AppStream/x86_64/os/Packages/s/systemd-boot-unsigned-257-33.el10.rocky.0.1.x86_64.rpm", "47c36615aa900a87eddc34ce40aad4f5600b9c0c1cb54f8498f8cd06b5463dd7"],
-        ["systemd-libs", "systemd-libs-257-33.el10.rocky.0.1.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/systemd-libs-257-33.el10.rocky.0.1.x86_64.rpm", "ea8545916040b971cf570fe79e8ffe7cfd3240cf9d1b197e276c687539a37830"],
-        ["systemd-pam", "systemd-pam-257-33.el10.rocky.0.1.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/systemd-pam-257-33.el10.rocky.0.1.x86_64.rpm", "4f1d0114f0f860b8056de527c659df372bc370b5e469fb91ceae11d53fbfbf39"],
-        ["systemd-udev", "systemd-udev-257-33.el10.rocky.0.1.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/systemd-udev-257-33.el10.rocky.0.1.x86_64.rpm", "d85a0b95f1f94362d3c69eab8d536c74ce2020a0a9804e5e17d635f9fcfee0be"],
+        ["systemd", "systemd-257-33.el10_3.4.rocky.0.1.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/systemd-257-33.el10_3.4.rocky.0.1.x86_64.rpm", "101bb190e0211d429b2ac5649b9db4297243e3289cd650995cc224090856a1a1"],
+        ["systemd-boot-unsigned", "systemd-boot-unsigned-257-33.el10_3.4.rocky.0.1.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/AppStream/x86_64/os/Packages/s/systemd-boot-unsigned-257-33.el10_3.4.rocky.0.1.x86_64.rpm", "3770ea566a4aaf2037c4075f2475cfbefd45adaacdbf35508ec19e59c03e5b55"],
+        ["systemd-libs", "systemd-libs-257-33.el10_3.4.rocky.0.1.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/systemd-libs-257-33.el10_3.4.rocky.0.1.x86_64.rpm", "6840656095b278eaf74158fbdbd48c491d9422330497c80544bacd3b7e4e1c0b"],
+        ["systemd-pam", "systemd-pam-257-33.el10_3.4.rocky.0.1.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/systemd-pam-257-33.el10_3.4.rocky.0.1.x86_64.rpm", "d3ad4b736a7f856a20e4dc6621e8f1821faebaf0b9c975aac0aebe3ded9037d1"],
+        ["systemd-udev", "systemd-udev-257-33.el10_3.4.rocky.0.1.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/s/systemd-udev-257-33.el10_3.4.rocky.0.1.x86_64.rpm", "381f7045f9e5a2e528f7a8f0c151563b01f4e4c45c239a1680cce6090bce6f58"],
         ["tar", "tar-1.35-13.el10_2.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/t/tar-1.35-13.el10_2.x86_64.rpm", "b6d8a274b1214338f2e858c945db5a136666514e762509cd7978fc32b2929535"],
         ["tzdata", "tzdata-2026f-1.el10_2.noarch", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/t/tzdata-2026f-1.el10_2.noarch.rpm", "9de9fd651ad6df61a4228a4f730338069ff502941c692d0b3ce7bafc53672beb"],
         ["usbutils", "usbutils-018-1.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/u/usbutils-018-1.el10.x86_64.rpm", "bd942f94faee0d22659ffc0cb822078ee65267db2eeec37a3f43834dcd9ce124"],

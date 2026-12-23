@@ -5,7 +5,7 @@
 // command.
 
 fn release() { 45 }
-fn locked_on() { "2026-12-22" }
+fn locked_on() { "2026-12-23" }
 
 // [name, NEVRA, URL, SHA256]
 fn packages() {
@@ -65,7 +65,7 @@ fn packages() {
         ["breeze-gtk-gtk3", "breeze-gtk-gtk3-6.8.4-1.fc45.noarch", "https://kojipkgs.fedoraproject.org/packages/breeze-gtk/6.8.4/1.fc45/data/signed/f577861e/noarch/breeze-gtk-gtk3-6.8.4-1.fc45.noarch.rpm", "81b21decacf04202f86ab9f160e7b495e8e057e6efba54f8291e9cbc6f557ea0"],
         ["breeze-gtk-gtk4", "breeze-gtk-gtk4-6.8.4-1.fc45.noarch", "https://kojipkgs.fedoraproject.org/packages/breeze-gtk/6.8.4/1.fc45/data/signed/f577861e/noarch/breeze-gtk-gtk4-6.8.4-1.fc45.noarch.rpm", "996fd1beeea25254731eb0ba4a17ecba4353366f7c3ed1da5ad85b062e08eabc"],
         ["breeze-icon-theme", "breeze-icon-theme-6.33.0-1.fc45.noarch", "https://kojipkgs.fedoraproject.org/packages/kf6-breeze-icons/6.33.0/1.fc45/data/signed/f577861e/noarch/breeze-icon-theme-6.33.0-1.fc45.noarch.rpm", "47dc1ef16e50c6f0932c29e73a9d774fc82e2d8aaf0af02eb3bd9e79a9eb2f5d"],
-        ["brlapi", "brlapi-0.8.8-9.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/b/brlapi-0.8.8-9.fc45.x86_64.rpm", "b023d8f04bec6281cdd3ade78b5cf87106a7848b1dc7a92fddb720973c4a25ad"],
+        ["brlapi", "brlapi-0.8.8-10.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/brltty/6.9.1/10.fc45/data/signed/f577861e/x86_64/brlapi-0.8.8-10.fc45.x86_64.rpm", "dd53e10d29e544e1bdec21fa6980f30ec861cc1062b2fed2efe7dcc5b4763115"],
         ["bubblewrap", "bubblewrap-0.13.1-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/bubblewrap/0.13.1/1.fc45/data/signed/f577861e/x86_64/bubblewrap-0.13.1-1.fc45.x86_64.rpm", "bb0d8ff69e7c6c085a9deb65224dc791369071aaafa10a94e7a52d6ec9eefc70"],
         ["bzip2", "bzip2-1.0.8-24.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/b/bzip2-1.0.8-24.fc45.x86_64.rpm", "3ccf5b4b033119a91a68049cce27868ce2832284746c390a9611a79e5462af0f"],
         ["c-ares", "c-ares-1.34.9-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/c-ares/1.34.9/1.fc45/data/signed/f577861e/x86_64/c-ares-1.34.9-1.fc45.x86_64.rpm", "1e2d6d49ecd90a05f48dcf6f0a9f759fe01d2ac3095018c0b2723d23735f7d87"],
@@ -125,7 +125,7 @@ fn packages() {
         ["fftw-libs-single", "fftw-libs-single-3.3.10-18.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/f/fftw-libs-single-3.3.10-18.fc45.x86_64.rpm", "f694ee29536a112c32591f9d3c428897103d0357602064e73d022ec55cea77f6"],
         ["file", "file-5.48-3.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/f/file-5.48-3.fc45.x86_64.rpm", "5acf10f9d7244f5e07b31eb0aeeaa3e8fe9037e5bfb510c6424ca6d2b4c55d90"],
         ["file-libs", "file-libs-5.48-3.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/f/file-libs-5.48-3.fc45.x86_64.rpm", "1778d0f344f62e006c5b537813868b8c3848f13da7ffdc94e6fc11635d61419c"],
-        ["firefox", "firefox-162.0-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/firefox/162.0/1.fc45/data/signed/f577861e/x86_64/firefox-162.0-1.fc45.x86_64.rpm", "46074fccab000fcff9e6f781705798526ad5853182f107e093c156e91b8ee486"],
+        ["firefox", "firefox-162.0.2-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/firefox/162.0.2/1.fc45/data/signed/f577861e/x86_64/firefox-162.0.2-1.fc45.x86_64.rpm", "0521ecfe8a8545a9b277f6b477e6667e48687245d2c835817a6c9777528e9fe5"],
         ["firewalld", "firewalld-2.5.2-1.fc45.noarch", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/f/firewalld-2.5.2-1.fc45.noarch.rpm", "a214f928b56fb678ccba8c328e976d02ef5684a4915ec216ca4ea86df473b541"],
         ["firewalld-filesystem", "firewalld-filesystem-2.5.2-1.fc45.noarch", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/f/firewalld-filesystem-2.5.2-1.fc45.noarch.rpm", "ac762b333c9bbc7c0072fa224f12010453dd7a8278ce95ae02a35349465817f4"],
         ["flac-libs", "flac-libs-1.5.0-9.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/f/flac-libs-1.5.0-9.fc45.x86_64.rpm", "251c3e5010291c66f3be94135f0af81d6063e2cc78e34aaf254bc7a6c8257ba3"],
@@ -503,7 +503,7 @@ fn packages() {
         ["liboeffis", "liboeffis-1.6.0-3.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/liboeffis-1.6.0-3.fc45.x86_64.rpm", "5cd79a801137b1ef6776711e4475d69c7e34de71a3a4b93ad0848414dc69b4ff"],
         ["libogg", "libogg-1.3.6-4.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libogg-1.3.6-4.fc45.x86_64.rpm", "c1cfd2e9b1996f8d2ff93a4aad9dc9b892b1afee95eb50599440c918608e1418"],
         ["libopenjph", "libopenjph-0.31.0-1.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libopenjph-0.31.0-1.fc45.x86_64.rpm", "ab514a99f650cec7ae6f5880c1adc8c57d09105cf6e83f5fb24244c79ac72aef"],
-        ["libopenmpt", "libopenmpt-0.8.10-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/libopenmpt/0.8.10/1.fc45/data/signed/f577861e/x86_64/libopenmpt-0.8.10-1.fc45.x86_64.rpm", "fecac8b44a3f804755daacaa76fffcabfb3a2e2de5cca73c68c9eb69257a65d6"],
+        ["libopenmpt", "libopenmpt-0.8.11-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/libopenmpt/0.8.11/1.fc45/data/signed/f577861e/x86_64/libopenmpt-0.8.11-1.fc45.x86_64.rpm", "7b3f12fb8a086907834baecfd7a407c7f797ddae738009ac4a3b9a247f474a34"],
         ["libpaper", "libpaper-2.1.1-11.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libpaper-2.1.1-11.fc45.x86_64.rpm", "af798513d484bdc493a5bca13f2091c5c47b13047ac5d077a6ebdc4c09eab6ad"],
         ["libpcap", "libpcap-1.11.1-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/libpcap/1.11.1/1.fc45/data/signed/f577861e/x86_64/libpcap-1.11.1-1.fc45.x86_64.rpm", "020111d5575dbe04691a28b45c19694604b7ed3fc96d4cef5be0e578e9b703f7"],
         ["libpciaccess", "libpciaccess-0.16-18.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libpciaccess-0.16-18.fc45.x86_64.rpm", "1992e2f0336e4c3b9b7d7f442b58ea527fc9d65d879b18790d58206fe5e2c49b"],
@@ -700,7 +700,7 @@ fn packages() {
         ["pulseaudio-libs-glib2", "pulseaudio-libs-glib2-17.0-11.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/p/pulseaudio-libs-glib2-17.0-11.fc45.x86_64.rpm", "fcf0f8ba19163b23ab216e4f8cc6c474e6e8bfd20f9a0067597a5bb9e84da29b"],
         ["pulseaudio-qt-qt6", "pulseaudio-qt-qt6-1.8.1-2.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/p/pulseaudio-qt-qt6-1.8.1-2.fc45.x86_64.rpm", "6ecfd898086858ab2e758a7aeda9410b68f342e4a1f604d3b2875bac273501bd"],
         ["pulseaudio-utils", "pulseaudio-utils-17.0-11.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/p/pulseaudio-utils-17.0-11.fc45.x86_64.rpm", "ccf2bb33f16cf486d2e241c2daac8543eeafd347db655cdb0d3d92adab2efb2f"],
-        ["python3-brlapi", "python3-brlapi-0.8.8-9.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/p/python3-brlapi-0.8.8-9.fc45.x86_64.rpm", "f2c22f0f5716ea079c80222145349b8207e2b9ab6e139799029ccf316c897731"],
+        ["python3-brlapi", "python3-brlapi-0.8.8-10.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/brltty/6.9.1/10.fc45/data/signed/f577861e/x86_64/python3-brlapi-0.8.8-10.fc45.x86_64.rpm", "a4e0c02d6727e2d2d0667e6bcff6a1312b9af23800d1ae029d856cbd93b16c0d"],
         ["python3-cairo", "python3-cairo-1.28.0-8.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/p/python3-cairo-1.28.0-8.fc45.x86_64.rpm", "16c1b30542e4feaba71611149e092407cca24efa17a19e70c47fad9b080d497b"],
         ["python3-certifi", "python3-certifi-2026.01.04-3.fc45.noarch", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/p/python3-certifi-2026.01.04-3.fc45.noarch.rpm", "3050fe041977d3eb415ff596a1e3d00ecd2e316de9a5cb80edca974655f7b706"],
         ["python3-cups", "python3-cups-2.0.4-12.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/python-cups/2.0.4/12.fc45/data/signed/f577861e/x86_64/python3-cups-2.0.4-12.fc45.x86_64.rpm", "99b6bb4c303649abc45f32f2cbe0c669ce5b7292d4aeda84239487c01ad33f12"],

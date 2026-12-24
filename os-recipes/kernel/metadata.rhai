@@ -17,6 +17,7 @@ fn pins() {
         levitate: #{
             line: "latest",
             version: "7.3.11",
+            build: 2,
             sha256: "8113b22d40f3b971283e134e5c666b3ad7f3874d9c1e9bbc0356ca3ff6cfc65e",
         },
         acorn: #{
@@ -27,6 +28,7 @@ fn pins() {
         ember: #{
             line: "lts",
             version: "6.18.71",
+            build: 2,
             sha256: "d11c81147c62c5e79497a5b21c53e157cc76ffca768b677f52d8433664896536",
         },
     }

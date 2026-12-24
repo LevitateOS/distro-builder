@@ -683,7 +683,7 @@ fn unmount_settings(root, init) {
 // asynchronously, and skip augenrules regeneration when /etc/audit/audit.rules
 // is already up to date.
 //
-// On OpenRC (AcornOS): eliminate kill_delay, start chronyd with FAST_STARTUP,
+// On OpenRC (AcornOS): set kill_delay=2, start chronyd with FAST_STARTUP,
 // and replace BusyBox's poweroff/reboot/halt links with /usr/bin/rec-power so
 // shutdown bypasses BusyBox init's hardcoded 2 s dead sleep while running
 // `/sbin/openrc shutdown` cleanly.
@@ -691,10 +691,10 @@ fn fast_boot_shutdown(root, init) {
     check_init(init);
     if init == "systemd" {
         put(root, "usr/lib/systemd/system.conf.d/50-fast-boot-shutdown.conf",
-            "[Manager]\nDefaultTimeoutStartSec=15s\nDefaultTimeoutStopSec=5s\nDefaultDeviceTimeoutSec=15s\n",
+            "[Manager]\nDefaultTimeoutStartSec=15s\nDefaultTimeoutStopSec=15s\nDefaultDeviceTimeoutSec=15s\n",
             0o644);
         put(root, "usr/lib/systemd/user.conf.d/50-fast-shutdown.conf",
-            "[Manager]\nDefaultTimeoutStopSec=3s\n",
+            "[Manager]\nDefaultTimeoutStopSec=10s\n",
             0o644);
         put(root, "usr/lib/systemd/system/systemd-user-sessions.service.d/50-no-network-wait.conf",
             "[Unit]\nAfter=\nAfter=local-fs.target\n",
@@ -703,11 +703,11 @@ fn fast_boot_shutdown(root, init) {
             "[Unit]\nAfter=multi-user.target\n\n[Service]\nType=exec\n",
             0o644);
         put(root, "usr/lib/systemd/system/audit-rules.service.d/50-fast-load.conf",
-            "[Service]\nExecStart=\nExecStart=/bin/sh -c 'if [ -s /etc/audit/audit.rules ] && [ -z \"$(find /etc/audit/rules.d -name \"*.rules\" -newer /etc/audit/audit.rules 2>/dev/null)\" ]; then exec /usr/sbin/auditctl -R /etc/audit/audit.rules; else exec /usr/sbin/augenrules --load; fi'\n",
+            "[Service]\nExecStart=\nExecStart=/bin/sh -c 'if [ -s /etc/audit/audit.rules ] && [ /etc/audit/audit.rules -nt /etc/audit/rules.d ] && [ -z \"$(find /etc/audit/rules.d -name \"*.rules\" -newer /etc/audit/audit.rules 2>/dev/null)\" ]; then exec /usr/sbin/auditctl -R /etc/audit/audit.rules; else exec /usr/sbin/augenrules --load; fi'\n",
             0o644);
         return;
     }
-    put(root, "etc/conf.d/killprocs", "killall5_opts=\"$( [ -r /run/rec-power.pid ] && printf -- '-o %s' \"$(cat /run/rec-power.pid)\" )\"\nkill_delay=0\n", 0o644);
+    put(root, "etc/conf.d/killprocs", "killall5_opts=\"$( [ -r /run/rec-power.pid ] && printf -- '-o %s' \"$(cat /run/rec-power.pid)\" )\"\nkill_delay=2\n", 0o644);
     put(root, "etc/conf.d/chronyd", "FAST_STARTUP=\"yes\"\n", 0o644);
     for cmd in ["poweroff", "reboot", "halt"] {
         let p = join_path(root, "sbin/" + cmd);

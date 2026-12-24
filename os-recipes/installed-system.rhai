@@ -50,6 +50,7 @@ fn openrc_runlevel(service) {
         devfs: "sysinit", dmesg: "sysinit", udev: "sysinit", "udev-trigger": "sysinit",
         "udev-settle": "sysinit", "dm-change": "sysinit",
         modules: "boot", sysctl: "boot", hostname: "boot", bootmisc: "boot", loopback: "boot", syslog: "boot",
+        klogd: "boot",
         hwclock: "boot", seedrng: "boot", loadkeys: "boot",
         "ca-anchors": "boot", "mount-ro": "shutdown", killprocs: "shutdown", savecache: "shutdown", "unmount-settings": "shutdown"
     };
@@ -83,7 +84,7 @@ fn base_services(init) {
     check_init(init);
     if init == "systemd" { [] }
     else { ["devfs", "dmesg", "udev", "udev-trigger", "udev-settle", "modules", "sysctl", "hostname", "bootmisc", "loopback",
-            "syslog", "hwclock", "seedrng", "mount-ro", "killprocs", "savecache"] }
+            "syslog", "klogd", "hwclock", "seedrng", "mount-ro", "killprocs", "savecache"] }
 }
 
 // What every system runs, by its service names: time sync (chrony), the
@@ -99,6 +100,15 @@ fn base_services(init) {
 fn capability_services(init) {
     check_init(init);
     if init == "systemd" { ["chronyd", "auditd", "smartd"] } else { ["chronyd", "auditd", "dbus", "crond"] }
+}
+
+// BusyBox's syslogd (OpenRC only; the journal's settings are below) keeps
+// /var/log/messages and 5 older files of 10 MB each, and klogd, a boot
+// service, puts the kernel's messages there.
+fn syslog_size(root, init) {
+    check_init(init);
+    if init != "openrc" { return; }
+    put(root, "etc/conf.d/syslog", "SYSLOGD_OPTS=\"-t -s 10240 -b 5\"\n", 0o644);
 }
 
 // The boot target: a desktop variant gets systemd's graphical.target
@@ -377,11 +387,13 @@ fn root_effects(root) {
 fn admin_rule(root) {
     let file = read_file(INPUTS.admin_rule_file).trim();
     let rule = read_file(INPUTS.admin_rule).trim() + "\n";
-    // AcornOS's doas reads this one file; give the wheel group the same
-    // passwordless rule for Recipe's restricted guard that sudoers gets from
+    // AcornOS's doas reads this file and then /etc/doas.d/*.conf, which starts
+    // empty. Give the wheel group the same passwordless rule for Recipe's
+    // restricted guard that sudoers gets from
     // `recipe runtime stage --sudoers wheel`. The guard itself allows only
     // Recipe's instance verbs on its own roots.
     if file == "etc/doas.conf" {
+        directory(root, "etc/doas.d", 0o750);
         rule += "permit nopass :wheel cmd /usr/libexec/recipe/recipe-ginux-guard\n";
     }
     put(root, file, rule, 0o440);
@@ -675,6 +687,7 @@ fn apply(root, init) {
     locale_env(root, init);
     home_prompt(root, init);
     persistent_journal(root, init);
+    syslog_size(root, init);
     // sshd's privilege-separation directories and its runtime directory, so
     // sshd starts wherever it is enabled or started by hand.
     for path in ["var/empty/sshd", "usr/share/empty.sshd"] { directory(root, path, 0o755); }

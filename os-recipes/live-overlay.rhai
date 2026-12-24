@@ -49,6 +49,11 @@ fn build(src, out) {
         put(out, "usr/lib/systemd/journald.conf.d/50-keep.conf",
             "[Journal]\nStorage=volatile\n", 0o644);
     }
+    // OpenRC's syslogd keeps its small packaged log here, not the installed
+    // system's larger one, which would not fit.
+    if c.init == "openrc" {
+        put(out, "etc/conf.d/syslog", "SYSLOGD_OPTS=\"-t\"\n", 0o644);
+    }
     // No services of its own: sshd is installed but off (live-help says how to
     // start it). Test media enable it through their test tree
     // (test-hooks.rhai), which only a test initramfs copies in.

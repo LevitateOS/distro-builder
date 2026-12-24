@@ -57,10 +57,11 @@ fn build(src, out) {
         CARGO_PROFILE_RELEASE_LTO: "thin",
         CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1",
     };
-    // Boot/shutdown helpers (recboot, recinit-boot, rec-power) have no catch_unwind.
+    // recinit-boot is unpacked at every start: small. Its panics unwind: it is
+    // process 1 and asks for a passphrase on every console in a thread of its
+    // own, and one that fails must not stop the others.
     if bins.contains("recinit-boot") || bins.contains("rec-power") {
         env.CARGO_PROFILE_RELEASE_OPT_LEVEL = "z";
-        env.CARGO_PROFILE_RELEASE_PANIC = "abort";
     }
     exec_checked("cargo", args, #{
         cwd: INPUTS.source,

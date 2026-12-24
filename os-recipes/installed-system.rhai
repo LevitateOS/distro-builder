@@ -196,12 +196,12 @@ fn openrc_inittab(root, gettys) {
     if all_plain {
         inittab += "::once:/sbin/openrc default\n::ctrlaltdel:/sbin/reboot\n::shutdown:/sbin/openrc shutdown\n";
         put(root, "etc/inittab", inittab, 0o644);
-        let getty_init = "#!/sbin/openrc-run\ndescription=\"Getty login prompt\"\n\nport=\"${RC_SVCNAME#*.}\"\nsupervisor=\"supervise-daemon\"\ncommand=\"/sbin/getty\"\ncommand_args=\"38400 ${port} linux\"\n\ndepend() {\n    after local\n    keyword -prefix\n}\n";
+        let getty_init = "#!/sbin/openrc-run\ndescription=\"Getty login prompt\"\n\nport=\"${RC_SVCNAME#*.}\"\nsupervisor=\"supervise-daemon\"\ncommand=\"/sbin/getty\"\ncommand_args=\"38400 ${port} linux\"\n# A new prompt after every logout, without end; a shell ends on HUP, not on TERM.\nrespawn_delay=1\nrespawn_max=0\nrespawn_period=60\nretry=\"HUP/2/TERM/1/KILL/1\"\n\ndepend() {\n    after local\n    keyword -prefix\n}\n";
         put(root, "etc/init.d/getty", getty_init, 0o755);
         for getty in gettys {
             let console = getty[0];
             if console.starts_with("ttyS") {
-                let sgetty = "#!/sbin/openrc-run\ndescription=\"Serial getty when named on kernel cmdline\"\n\nport=\"${RC_SVCNAME#*.}\"\npidfile=\"/run/getty-${port}.pid\"\n\ndepend() {\n    after local\n    keyword -prefix\n}\n\nstart() {\n    for arg in $(cat /proc/cmdline); do\n        case \"$arg\" in\n            console=\"${port}\"|console=\"${port}\",*)\n                ebegin \"Starting serial getty on ${port}\"\n                start-stop-daemon --start --background --make-pidfile --pidfile \"$pidfile\" --exec /sbin/getty -- -L 115200 \"$port\" vt100\n                eend $?\n                return $?\n                ;;\n        esac\n    done\n    mark_service_inactive\n    return 0\n}\n\nstop() {\n    [ -f \"$pidfile\" ] && start-stop-daemon --stop --quiet --pidfile \"$pidfile\"\n    return 0\n}\n";
+                let sgetty = "#!/sbin/openrc-run\ndescription=\"Getty on a serial port the kernel line names as a console\"\n\nport=\"${RC_SVCNAME#*.}\"\nsupervisor=\"supervise-daemon\"\ncommand=\"/sbin/getty\"\ncommand_args=\"-L 115200 ${port} vt100\"\npidfile=\"/run/${RC_SVCNAME}.pid\"\nrespawn_delay=1\nrespawn_max=0\nrespawn_period=60\nretry=\"HUP/2/TERM/1/KILL/1\"\n\ndepend() {\n    after local\n    keyword -prefix\n}\n\nstart() {\n    for arg in $(cat /proc/cmdline); do\n        case \"$arg\" in\n            console=\"${port}\"|console=\"${port}\",*) default_start; return ;;\n        esac\n    done\n    return 0\n}\n\nstop() {\n    [ -e \"$pidfile\" ] || return 0\n    default_stop\n}\n";
                 put(root, "etc/init.d/serial-getty", sgetty, 0o755);
                 link(root, "etc/init.d/serial-getty." + console, "serial-getty");
                 link(root, "etc/runlevels/default/serial-getty." + console, "/etc/init.d/serial-getty." + console);
@@ -227,7 +227,8 @@ fn openrc_inittab(root, gettys) {
         else { line += "38400 " + console + " linux\n"; }
         inittab += line;
     }
-    inittab += "::once:/sbin/openrc default\n::ctrlaltdel:/sbin/reboot\n::shutdown:/sbin/openrc shutdown\n";
+    // The live system: the installer on a console starts after the services.
+    inittab += "::wait:/sbin/openrc default\n::ctrlaltdel:/sbin/reboot\n::shutdown:/sbin/openrc shutdown\n";
     put(root, "etc/inittab", inittab, 0o644);
     if inittab.contains("/" + root_login + " ") {
         put(root, root_login,
@@ -494,6 +495,8 @@ fn guest_agent(root, init) {
     if init == "openrc" {
         let agents = "#!/sbin/openrc-run\ndescription=\"Start the VM guest agent when the machine is a VM with its port\"\n\n";
         agents += "depend() {\n    need localmount\n    after udev-trigger reclogin\n}\n\nstart() {\n";
+        // The port's link is udev's work, which nothing before this waits for.
+        agents += "    [ -d /sys/class/virtio-ports ] && udevadm settle --timeout=10 --exit-if-exists=/dev/virtio-ports/org.qemu.guest_agent.0\n";
         agents += "    [ -e /dev/virtio-ports/org.qemu.guest_agent.0 ] && start-stop-daemon --start --background --make-pidfile --pidfile /run/recguest.pid --exec /usr/bin/recguest\n";
         agents += "    return 0\n}\n\nstop() {\n";
         agents += "    [ -f /run/recguest.pid ] && start-stop-daemon --stop --quiet --pidfile /run/recguest.pid\n";
@@ -706,41 +709,27 @@ fn unmount_settings(root, init) {
     }
 }
 
-// Fast startup and shutdown policy for both init systems.
+// Startup and shutdown policy for both init systems. systemd's own time
+// limits stay (90 s): on a slow disk a shorter one turns a late device into
+// the emergency shell, and at shutdown it kills a database that is writing.
 //
-// On systemd (LevitateOS & EmberOS): tighten default start/stop/device timeouts,
-// remove network/remote-fs blocking from systemd-user-sessions, start smartd
-// asynchronously, and skip augenrules regeneration when /etc/audit/audit.rules
-// is already up to date.
+// systemd: smartd starts after everything else, because it wakes every disk.
 //
-// On OpenRC (AcornOS): set kill_delay=2, start chronyd with FAST_STARTUP,
-// and replace BusyBox's poweroff/reboot/halt links with /usr/bin/rec-power so
-// shutdown bypasses BusyBox init's hardcoded 2 s dead sleep while running
-// `/sbin/openrc shutdown` cleanly.
+// OpenRC (AcornOS): killprocs gives a program 2 s to end, chronyd starts with
+// FAST_STARTUP, and poweroff, reboot and halt are links to /usr/bin/rec-power,
+// which runs `/sbin/openrc shutdown` without the fixed 2 s sleep of BusyBox
+// init.
 fn fast_boot_shutdown(root, init) {
     check_init(init);
     if init == "systemd" {
-        put(root, "usr/lib/systemd/system.conf.d/50-fast-boot-shutdown.conf",
-            "[Manager]\nDefaultTimeoutStartSec=15s\nDefaultTimeoutStopSec=15s\nDefaultDeviceTimeoutSec=15s\n",
-            0o644);
-        put(root, "usr/lib/systemd/user.conf.d/50-fast-shutdown.conf",
-            "[Manager]\nDefaultTimeoutStopSec=10s\n",
-            0o644);
-        put(root, "usr/lib/systemd/system/systemd-user-sessions.service.d/50-no-network-wait.conf",
-            "[Unit]\nAfter=\nAfter=local-fs.target\n",
-            0o644);
-        put(root, "usr/lib/systemd/system/smartd.service.d/50-async.conf",
-            "[Unit]\nAfter=multi-user.target\n\n[Service]\nType=exec\n",
-            0o644);
-        put(root, "usr/lib/systemd/system/audit-rules.service.d/50-fast-load.conf",
-            "[Service]\nExecStart=\nExecStart=/bin/sh -c 'r=/etc/audit/audit.rules; if [ -s \"$r\" ] && ! [ /etc/audit/rules.d -nt \"$r\" ]; then for f in /etc/audit/rules.d/*.rules; do [ -e \"$f\" ] && [ \"$f\" -nt \"$r\" ] && exec /usr/sbin/augenrules --load; done; exec /usr/sbin/auditctl -R \"$r\"; fi; exec /usr/sbin/augenrules --load'\n",
-            0o644);
+        put(root, "usr/lib/systemd/system/smartd.service.d/50-late.conf",
+            "[Unit]\nAfter=multi-user.target\n", 0o644);
         return;
     }
     put(root, "etc/conf.d/killprocs", "killall5_opts=\"$( [ -r /run/rec-power.pid ] && printf -- '-o %s' \"$(cat /run/rec-power.pid)\" )\"\nkill_delay=2\n", 0o644);
     put(root, "etc/conf.d/chronyd", "FAST_STARTUP=\"yes\"\n", 0o644);
     // CONFIG_RTC_HCTOSYS=y already loads UTC from /dev/rtc0 before PID 1.
-    put(root, "etc/conf.d/hwclock", "clock_hctosys=\"NO\"\n", 0o644);
+    put(root, "etc/conf.d/hwclock", "clock=\"UTC\"\nclock_hctosys=\"NO\"\n", 0o644);
     for cmd in ["poweroff", "reboot", "halt"] {
         let p = join_path(root, "sbin/" + cmd);
         if exists(p) || shell_status("[ -L '" + p + "' ]") == 0 { rm(p); }

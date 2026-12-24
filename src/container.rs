@@ -110,6 +110,7 @@ const REMOVE_TOOLS: &[&str] = &[
     "usr/lib/systemd/system/multi-user.target.wants/recupdate-after-update.service",
     "var/lib/recupdate",
     "usr/bin/recboot",
+    "usr/bin/recinit-boot",
     "etc/init.d/recboot-refresh",
     "etc/runlevels/default/recboot-refresh",
     "usr/lib/systemd/system/recboot-refresh.service",

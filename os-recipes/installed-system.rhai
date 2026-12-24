@@ -707,7 +707,7 @@ fn fast_boot_shutdown(root, init) {
             0o644);
         return;
     }
-    put(root, "etc/conf.d/killprocs", "killall5_opts=\"\"\nkill_delay=0\n", 0o644);
+    put(root, "etc/conf.d/killprocs", "killall5_opts=\"$( [ -r /run/rec-power.pid ] && printf -- '-o %s' \"$(cat /run/rec-power.pid)\" )\"\nkill_delay=0\n", 0o644);
     put(root, "etc/conf.d/chronyd", "FAST_STARTUP=\"yes\"\n", 0o644);
     for cmd in ["poweroff", "reboot", "halt"] {
         let p = join_path(root, "sbin/" + cmd);

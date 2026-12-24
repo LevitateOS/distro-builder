@@ -83,8 +83,8 @@ fn enable(root, init, service) {
 fn base_services(init) {
     check_init(init);
     if init == "systemd" { [] }
-    else { ["devfs", "dmesg", "udev", "udev-trigger", "udev-settle", "modules", "sysctl", "hostname", "bootmisc", "loopback",
-            "syslog", "klogd", "hwclock", "seedrng", "mount-ro", "killprocs", "savecache"] }
+    else { ["devfs", "dmesg", "udev", "udev-trigger", "modules", "sysctl", "hostname", "bootmisc", "loopback",
+            "syslog", "klogd", "hwclock", "seedrng", "mount-ro", "killprocs"] }
 }
 
 // What every system runs, by its service names: time sync (chrony), the
@@ -200,7 +200,7 @@ fn openrc_inittab(root, gettys) {
         else { line += "38400 " + console + " linux\n"; }
         inittab += line;
     }
-    inittab += "::wait:/sbin/openrc default\n::ctrlaltdel:/sbin/reboot\n::shutdown:/sbin/openrc shutdown\n";
+    inittab += "::once:/sbin/openrc default\n::ctrlaltdel:/sbin/reboot\n::shutdown:/sbin/openrc shutdown\n";
     put(root, "etc/inittab", inittab, 0o644);
     if inittab.contains("/" + root_login + " ") {
         put(root, root_login,
@@ -211,7 +211,7 @@ fn openrc_inittab(root, gettys) {
         let script = "#!/bin/sh\n# A login prompt on serial port $1 when the boot names it as a console.\n";
         script += "for arg in $(cat /proc/cmdline); do\n";
         script += "    case \"$arg\" in console=\"$1\"|console=\"$1\",*) exec /sbin/getty -L 115200 \"$1\" vt100 ;; esac\n";
-        script += "done\nexec sleep 2147483647\n";
+        script += "done\ntrap 'kill \"$p\" 2>/dev/null; exit 0' TERM INT HUP\nsleep 2147483647 & p=$!\nwait \"$p\"\n";
         put(root, serial_login, script, 0o755);
     }
 }
@@ -464,8 +464,10 @@ fn guest_agent(root, init) {
     check_init(init);
     if init == "openrc" {
         let agents = "#!/sbin/openrc-run\ndescription=\"Start the VM guest agent when the machine is a VM with its port\"\n\n";
-        agents += "depend() {\n    need localmount\n    after udev-settle\n}\n\nstart() {\n";
-        agents += "    [ -e /dev/virtio-ports/org.qemu.guest_agent.0 ] && start-stop-daemon --start --background --exec /usr/bin/recguest\n";
+        agents += "depend() {\n    need localmount\n    after udev-trigger\n}\n\nstart() {\n";
+        agents += "    [ -e /dev/virtio-ports/org.qemu.guest_agent.0 ] && start-stop-daemon --start --background --make-pidfile --pidfile /run/recguest.pid --exec /usr/bin/recguest\n";
+        agents += "    return 0\n}\n\nstop() {\n";
+        agents += "    [ -f /run/recguest.pid ] && start-stop-daemon --stop --quiet --pidfile /run/recguest.pid\n";
         agents += "    return 0\n}\n";
         put(root, "etc/init.d/vm-guest-agents", agents, 0o755);
         enable(root, init, "vm-guest-agents");
@@ -674,6 +676,49 @@ fn unmount_settings(root, init) {
     }
 }
 
+// Fast startup and shutdown policy for both init systems.
+//
+// On systemd (LevitateOS & EmberOS): tighten default start/stop/device timeouts,
+// remove network/remote-fs blocking from systemd-user-sessions, start smartd
+// asynchronously, and skip augenrules regeneration when /etc/audit/audit.rules
+// is already up to date.
+//
+// On OpenRC (AcornOS): eliminate kill_delay, start chronyd with FAST_STARTUP,
+// and replace BusyBox's poweroff/reboot/halt links with /usr/bin/rec-power so
+// shutdown bypasses BusyBox init's hardcoded 2 s dead sleep while running
+// `/sbin/openrc shutdown` cleanly.
+fn fast_boot_shutdown(root, init) {
+    check_init(init);
+    if init == "systemd" {
+        put(root, "usr/lib/systemd/system.conf.d/50-fast-boot-shutdown.conf",
+            "[Manager]\nDefaultTimeoutStartSec=15s\nDefaultTimeoutStopSec=5s\nDefaultDeviceTimeoutSec=15s\n",
+            0o644);
+        put(root, "usr/lib/systemd/user.conf.d/50-fast-shutdown.conf",
+            "[Manager]\nDefaultTimeoutStopSec=3s\n",
+            0o644);
+        put(root, "usr/lib/systemd/system/systemd-user-sessions.service.d/50-no-network-wait.conf",
+            "[Unit]\nAfter=\nAfter=local-fs.target\n",
+            0o644);
+        put(root, "usr/lib/systemd/system/smartd.service.d/50-async.conf",
+            "[Unit]\nAfter=multi-user.target\n\n[Service]\nType=exec\n",
+            0o644);
+        put(root, "usr/lib/systemd/system/audit-rules.service.d/50-fast-load.conf",
+            "[Service]\nExecStart=\nExecStart=/bin/sh -c 'if [ -s /etc/audit/audit.rules ] && [ -z \"$(find /etc/audit/rules.d -name \"*.rules\" -newer /etc/audit/audit.rules 2>/dev/null)\" ]; then exec /usr/sbin/auditctl -R /etc/audit/audit.rules; else exec /usr/sbin/augenrules --load; fi'\n",
+            0o644);
+        return;
+    }
+    put(root, "etc/conf.d/killprocs", "killall5_opts=\"\"\nkill_delay=0\n", 0o644);
+    put(root, "etc/conf.d/chronyd", "FAST_STARTUP=\"yes\"\n", 0o644);
+    for cmd in ["poweroff", "reboot", "halt"] {
+        let p = join_path(root, "sbin/" + cmd);
+        if exists(p) || shell_status("[ -L '" + p + "' ]") == 0 { rm(p); }
+    }
+    target_finalize(root);
+    for cmd in ["poweroff", "reboot", "halt"] {
+        link(root, "sbin/" + cmd, "/usr/bin/rec-power");
+    }
+}
+
 // Apply the installed-system policy to the tree at `root`, whose init is `init`.
 fn apply(root, init) {
     check_init(init);
@@ -716,6 +761,7 @@ fn apply(root, init) {
     trim_timer(root, init);
     dm_change(root, init);
     unmount_settings(root, init);
+    fast_boot_shutdown(root, init);
     branding(root);
     if init == "openrc" {
         // OpenRC's `networking` service (which chronyd's `need net` starts on

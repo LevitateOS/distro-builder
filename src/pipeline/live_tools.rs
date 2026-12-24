@@ -26,12 +26,17 @@ pub(crate) struct LiveTool {
     pub(crate) layer: ToolLayer,
     /// Carried only by the systems with sudo and systemd.
     pub(crate) sudo_and_systemd: bool,
+    /// Carried only by OpenRC systems (AcornOS).
+    pub(crate) openrc_only: bool,
 }
 
 impl LiveTool {
     /// Whether the variant's system carries the tool.
     pub(crate) fn carried_by(&self, variant: &Variant) -> bool {
         let profile = &variant.contract.profile;
+        if self.openrc_only && profile.init != InitSystem::Openrc {
+            return false;
+        }
         !self.sudo_and_systemd
             || (profile.privilege == PrivilegeTool::Sudo && profile.init == InitSystem::Systemd)
     }
@@ -43,6 +48,7 @@ const fn tool(package: &'static str, binary: Option<&'static str>, layer: ToolLa
         binary,
         layer,
         sudo_and_systemd: false,
+        openrc_only: false,
     }
 }
 
@@ -70,6 +76,8 @@ pub(crate) const LIVE_TOOLS: &[LiveTool] = &[
     tool("recstrap", Some("recsetup"), ToolLayer::Overlay),
     tool("recab", None, ToolLayer::Rootfs),
     tool("recboot", None, ToolLayer::Rootfs),
+    tool("recboot", Some("recinit-boot"), ToolLayer::Rootfs),
+    LiveTool { openrc_only: true, ..tool("recboot", Some("rec-power"), ToolLayer::Rootfs) },
     tool("recguest", None, ToolLayer::Rootfs),
     tool("levitate-recipe", None, ToolLayer::Rootfs),
     tool("recupdate", None, ToolLayer::Rootfs),

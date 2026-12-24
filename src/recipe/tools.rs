@@ -20,7 +20,7 @@ const TOOLS: &[(&str, &str, &[&str])] = &[
         &["recstrap", "recchroot", "recfstab", "recsetup"],
     ),
     ("recab", "tools/recab", &["recab"]),
-    ("recboot", "tools/recboot", &["recboot"]),
+    ("recboot", "tools/recboot", &["recboot", "recinit-boot", "rec-power"]),
     ("recguest", "tools/recguest", &["recguest"]),
     ("recupdate", "tools/recupdate", &["recupdate"]),
     ("recmcp", "tools/recmcp", &["recmcp"]),

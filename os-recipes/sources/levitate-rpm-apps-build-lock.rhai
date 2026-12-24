@@ -5,7 +5,7 @@
 // command.
 
 fn release() { 45 }
-fn locked_on() { "2026-12-23" }
+fn locked_on() { "2026-12-24" }
 
 // [name, NEVRA, URL, SHA256]
 fn packages() {
@@ -59,7 +59,7 @@ fn packages() {
         ["libevdev", "libevdev-1.13.7-1.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libevdev-1.13.7-1.fc45.x86_64.rpm", "1a03259d1b1f5d0e3bb4ca1acea9f5c1253ba71cb126cfc5bcf65c7b0b806b96"],
         ["libfbclient2", "libfbclient2-5.0.4.1812-2.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libfbclient2-5.0.4.1812-2.fc45.x86_64.rpm", "90c124c871e6e8e8a2de7c19744abcd8a050eec1435a27fa322c2087bd377020"],
         ["libffi-devel", "libffi-devel-3.5.2-3.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libffi-devel-3.5.2-3.fc45.x86_64.rpm", "6219efdc76ca35e0150d79f5f29b445c47f6bcc8d2f396c6b4e0b53cfc321c6e"],
-        ["libgit2_1.9", "libgit2_1.9-1.9.7-3.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libgit2_1.9-1.9.7-3.fc45.x86_64.rpm", "b751bc432c027f110d505993e3123e4150510c18298b28c595a786b37c066290"],
+        ["libgit2_1.9", "libgit2_1.9-1.9.8-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/libgit2_1.9/1.9.8/1.fc45/data/signed/f577861e/x86_64/libgit2_1.9-1.9.8-1.fc45.x86_64.rpm", "ee8edb3cfb5f891b63e7d1b1ade1238f3d78ffa4ae50fd2b9ab1e097177dcb3b"],
         ["libglvnd", "libglvnd-1.7.0-10.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libglvnd-1.7.0-10.fc45.x86_64.rpm", "8d055193c8a2da0d04a7ae2d858333bfe46fd573f7483cfab732c75ed1cac256"],
         ["libglvnd-core-devel", "libglvnd-core-devel-1.7.0-10.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libglvnd-core-devel-1.7.0-10.fc45.x86_64.rpm", "b07312160cc0c894ddd870ecadf1aba88a37338fe3bdcae81d37146377ed1869"],
         ["libglvnd-devel", "libglvnd-devel-1.7.0-10.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libglvnd-devel-1.7.0-10.fc45.x86_64.rpm", "622fca5b44d3296ae0e42a146ef71db878ae033fe68f995057fc291746bc28f6"],

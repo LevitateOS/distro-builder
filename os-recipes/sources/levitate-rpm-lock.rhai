@@ -5,7 +5,7 @@
 // command.
 
 fn release() { 45 }
-fn locked_on() { "2026-12-23" }
+fn locked_on() { "2026-12-24" }
 
 // [name, NEVRA, URL, SHA256]
 fn packages() {
@@ -120,7 +120,7 @@ fn packages() {
         ["libsemanage", "libsemanage-3.11-4.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libsemanage-3.11-4.fc45.x86_64.rpm", "6a88f803667defd43978514f004592215d35c59ec067d50fbf603c3e4d4ab945"],
         ["libsepol", "libsepol-3.11-2.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libsepol-3.11-2.fc45.x86_64.rpm", "a1d3b04ff03dcc8314a068b4655af175d0301e74a3e6a852ea9880beb62ff4bc"],
         ["libsmartcols", "libsmartcols-2.42.4-1.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libsmartcols-2.42.4-1.fc45.x86_64.rpm", "f8d6f9d234134bf4dca5c7faaeef5d1653f6d210db3c1e303d6cbee38edb0daa"],
-        ["libsodium", "libsodium-1.0.22-2.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libsodium-1.0.22-2.fc45.x86_64.rpm", "c3db4b9197b6381eba322e0e4e42cbb6f16e217021469479db0dec5aff2052fb"],
+        ["libsodium", "libsodium-1.0.23-2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/libsodium/1.0.23/2.fc45/data/signed/f577861e/x86_64/libsodium-1.0.23-2.fc45.x86_64.rpm", "72f3f92711d2eacdaa67123bc2bb5fd21fdc72eff0d06c286038562459e4f272"],
         ["libss", "libss-1.47.4-2.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libss-1.47.4-2.fc45.x86_64.rpm", "df11bff2ee290db74fc8525d076d4d9287d993ce1fc59600c087607090859f35"],
         ["libssh", "libssh-0.12.2-1.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libssh-0.12.2-1.fc45.x86_64.rpm", "cefb9aefcfb623b82e9d52f81d077f8b87bbed2897bcead7a7829355a1b66e7c"],
         ["libssh-config", "libssh-config-0.12.2-1.fc45.noarch", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libssh-config-0.12.2-1.fc45.noarch.rpm", "d654504f74f363981af23e09f5138ad1be39fe275e43ce454b1d81207e235647"],

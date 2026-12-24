@@ -52,6 +52,7 @@ fn openrc_runlevel(service) {
         modules: "boot", sysctl: "boot", hostname: "boot", bootmisc: "boot", loopback: "boot", syslog: "boot",
         klogd: "boot",
         hwclock: "boot", seedrng: "boot", loadkeys: "boot",
+        "recipe-system-setup": "boot",
         "ca-anchors": "boot", "mount-ro": "shutdown", killprocs: "shutdown", savecache: "shutdown", "unmount-settings": "shutdown"
     };
     let level = levels[service];
@@ -180,11 +181,37 @@ fn systemd_getty(root, console, login) {
     put(root, instance + ".d/zz-autologin.conf", "[Service]\nExecStart=\nExecStart=" + agetty + "\n", 0o644);
 }
 // Busybox init's inittab: OpenRC's runlevels in order, and one getty per
-// console.
+// console. For installed systems (no autologin/launcher program), manage
+// gettys through OpenRC instead of BusyBox `::respawn:` so `rec-power` +
+// `openrc shutdown` stop them cleanly without BusyBox respawning them mid-shutdown
+// (which previously forced `killprocs` to sleep the full kill_delay every time).
 fn openrc_inittab(root, gettys) {
+    let all_plain = true;
+    for getty in gettys {
+        if getty[1] != "" { all_plain = false; }
+    }
     let inittab = "::sysinit:/sbin/openrc sysinit\n::sysinit:/sbin/openrc boot\n";
     let root_login = "usr/local/libexec/root-login";
     let serial_login = "usr/local/libexec/serial-login";
+    if all_plain {
+        inittab += "::once:/sbin/openrc default\n::ctrlaltdel:/sbin/reboot\n::shutdown:/sbin/openrc shutdown\n";
+        put(root, "etc/inittab", inittab, 0o644);
+        let getty_init = "#!/sbin/openrc-run\ndescription=\"Getty login prompt\"\n\nport=\"${RC_SVCNAME#*.}\"\nsupervisor=\"supervise-daemon\"\ncommand=\"/sbin/getty\"\ncommand_args=\"38400 ${port} linux\"\n\ndepend() {\n    after local\n    keyword -prefix\n}\n";
+        put(root, "etc/init.d/getty", getty_init, 0o755);
+        for getty in gettys {
+            let console = getty[0];
+            if console.starts_with("ttyS") {
+                let sgetty = "#!/sbin/openrc-run\ndescription=\"Serial getty when named on kernel cmdline\"\n\nport=\"${RC_SVCNAME#*.}\"\npidfile=\"/run/getty-${port}.pid\"\n\ndepend() {\n    after local\n    keyword -prefix\n}\n\nstart() {\n    for arg in $(cat /proc/cmdline); do\n        case \"$arg\" in\n            console=\"${port}\"|console=\"${port}\",*)\n                ebegin \"Starting serial getty on ${port}\"\n                start-stop-daemon --start --background --make-pidfile --pidfile \"$pidfile\" --exec /sbin/getty -- -L 115200 \"$port\" vt100\n                eend $?\n                return $?\n                ;;\n        esac\n    done\n    mark_service_inactive\n    return 0\n}\n\nstop() {\n    [ -f \"$pidfile\" ] && start-stop-daemon --stop --quiet --pidfile \"$pidfile\"\n    return 0\n}\n";
+                put(root, "etc/init.d/serial-getty", sgetty, 0o755);
+                link(root, "etc/init.d/serial-getty." + console, "serial-getty");
+                link(root, "etc/runlevels/default/serial-getty." + console, "/etc/init.d/serial-getty." + console);
+            } else {
+                link(root, "etc/init.d/getty." + console, "getty");
+                link(root, "etc/runlevels/default/getty." + console, "/etc/init.d/getty." + console);
+            }
+        }
+        return;
+    }
     for getty in gettys {
         let console = getty[0];
         let program = getty[1];
@@ -232,13 +259,15 @@ fn locale_env(root, init) {
 fn home_prompt(root, init) {
     check_init(init);
     let script = "case $- in *i*)\n";
-    script += "    if home_real=$(cd -P -- \"${HOME:-/nonexistent}\" 2>/dev/null && pwd -P) && [ \"$home_real\" != \"$HOME\" ]; then\n";
-    script += "        case ${PWD:-} in \"$home_real\"|\"$home_real\"/*)\n";
-    script += "            home_there=$HOME${PWD#\"$home_real\"}\n";
-    script += "            if [ \"$home_there\" -ef \"$PWD\" ]; then cd -- \"$home_there\" 2>/dev/null || :; fi ;;\n";
-    script += "        esac\n";
-    script += "    fi\n";
-    script += "    unset home_real home_there ;;\n";
+    script += "    case \"${PWD:-}\" in /var/home|/var/home/*)\n";
+    script += "        if home_real=$(cd -P -- \"${HOME:-/nonexistent}\" 2>/dev/null && pwd -P) && [ \"$home_real\" != \"$HOME\" ]; then\n";
+    script += "            case ${PWD:-} in \"$home_real\"|\"$home_real\"/*)\n";
+    script += "                home_there=$HOME${PWD#\"$home_real\"}\n";
+    script += "                if [ \"$home_there\" -ef \"$PWD\" ]; then cd -- \"$home_there\" 2>/dev/null || :; fi ;;\n";
+    script += "            esac\n";
+    script += "        fi\n";
+    script += "        unset home_real home_there ;;\n";
+    script += "    esac ;;\n";
     script += "esac\n";
     put(root, "etc/profile.d/home-prompt.sh", script, 0o644);
     if init == "openrc" { put(root, "etc/bash/home-prompt.sh", script, 0o644); }
@@ -464,7 +493,7 @@ fn guest_agent(root, init) {
     check_init(init);
     if init == "openrc" {
         let agents = "#!/sbin/openrc-run\ndescription=\"Start the VM guest agent when the machine is a VM with its port\"\n\n";
-        agents += "depend() {\n    need localmount\n    after udev-trigger\n}\n\nstart() {\n";
+        agents += "depend() {\n    need localmount\n    after udev-trigger reclogin\n}\n\nstart() {\n";
         agents += "    [ -e /dev/virtio-ports/org.qemu.guest_agent.0 ] && start-stop-daemon --start --background --make-pidfile --pidfile /run/recguest.pid --exec /usr/bin/recguest\n";
         agents += "    return 0\n}\n\nstop() {\n";
         agents += "    [ -f /run/recguest.pid ] && start-stop-daemon --stop --quiet --pidfile /run/recguest.pid\n";
@@ -634,11 +663,12 @@ fn branding(root) {
 fn dm_change(root, init) {
     check_init(init);
     if init == "systemd" {
-        let dropin = "[Service]\nExecStartPost=-/bin/sh -c 'ls -d /sys/block/dm-* >/dev/null 2>&1 && udevadm trigger --settle --action=change --subsystem-match=block --sysname-match=\"dm-*\"'\n";
-        put(root, "usr/lib/systemd/system/systemd-udev-trigger.service.d/50-dm-change.conf", dropin, 0o644);
+        let unit = "[Unit]\nDescription=Tell udev about device-mapper devices opened before it ran\nDefaultDependencies=no\nConditionPathExistsGlob=/sys/block/dm-*\nAfter=systemd-udev-trigger.service\nBefore=local-fs-pre.target\n\n[Service]\nType=oneshot\nExecStart=-/usr/bin/udevadm trigger --settle --action=change --subsystem-match=block --sysname-match=dm-*\n\n[Install]\nWantedBy=sysinit.target\n";
+        put(root, "usr/lib/systemd/system/dm-change.service", unit, 0o644);
+        link(root, "etc/systemd/system/sysinit.target.wants/dm-change.service", "/usr/lib/systemd/system/dm-change.service");
         return;
     }
-    let service = "#!/sbin/openrc-run\ndescription=\"Tell udev about device-mapper devices opened before it ran\"\n\ndepend() {\n    need udev\n    after udev-trigger\n    before localmount\n}\n\nstart() {\n    ls -d /sys/block/dm-* >/dev/null 2>&1 || return 0\n    udevadm trigger --settle --action=change --subsystem-match=block --sysname-match='dm-*'\n}\n";
+    let service = "#!/sbin/openrc-run\ndescription=\"Tell udev about device-mapper devices opened before it ran\"\n\ndepend() {\n    need udev\n    after udev-trigger\n    before localmount\n}\n\nstart() {\n    set -- /sys/block/dm-*\n    [ -e \"$1\" ] || return 0\n    udevadm trigger --settle --action=change --subsystem-match=block --sysname-match='dm-*'\n}\n";
     put(root, "etc/init.d/dm-change", service, 0o755);
     enable(root, init, "dm-change");
 }
@@ -703,12 +733,14 @@ fn fast_boot_shutdown(root, init) {
             "[Unit]\nAfter=multi-user.target\n\n[Service]\nType=exec\n",
             0o644);
         put(root, "usr/lib/systemd/system/audit-rules.service.d/50-fast-load.conf",
-            "[Service]\nExecStart=\nExecStart=/bin/sh -c 'if [ -s /etc/audit/audit.rules ] && [ /etc/audit/audit.rules -nt /etc/audit/rules.d ] && [ -z \"$(find /etc/audit/rules.d -name \"*.rules\" -newer /etc/audit/audit.rules 2>/dev/null)\" ]; then exec /usr/sbin/auditctl -R /etc/audit/audit.rules; else exec /usr/sbin/augenrules --load; fi'\n",
+            "[Service]\nExecStart=\nExecStart=/bin/sh -c 'r=/etc/audit/audit.rules; if [ -s \"$r\" ] && ! [ /etc/audit/rules.d -nt \"$r\" ]; then for f in /etc/audit/rules.d/*.rules; do [ -e \"$f\" ] && [ \"$f\" -nt \"$r\" ] && exec /usr/sbin/augenrules --load; done; exec /usr/sbin/auditctl -R \"$r\"; fi; exec /usr/sbin/augenrules --load'\n",
             0o644);
         return;
     }
     put(root, "etc/conf.d/killprocs", "killall5_opts=\"$( [ -r /run/rec-power.pid ] && printf -- '-o %s' \"$(cat /run/rec-power.pid)\" )\"\nkill_delay=2\n", 0o644);
     put(root, "etc/conf.d/chronyd", "FAST_STARTUP=\"yes\"\n", 0o644);
+    // CONFIG_RTC_HCTOSYS=y already loads UTC from /dev/rtc0 before PID 1.
+    put(root, "etc/conf.d/hwclock", "clock_hctosys=\"NO\"\n", 0o644);
     for cmd in ["poweroff", "reboot", "halt"] {
         let p = join_path(root, "sbin/" + cmd);
         if exists(p) || shell_status("[ -L '" + p + "' ]") == 0 { rm(p); }
@@ -775,7 +807,7 @@ fn apply(root, init) {
         // D-Bus cannot initialize an existing empty machine-id, and /var/log
         // may be a fresh live tmpfs or the installed system's shared state.
         put(root, "etc/init.d/recipe-system-setup",
-            "#!/sbin/openrc-run\ndescription=\"Initialize machine identity and runtime directories\"\n\ndepend() {\n    need localmount\n    before dbus auditd\n}\n\nstart() {\n    /usr/libexec/recipe-system-setup machine-id || return 1\n    checkpath -d -m 0700 -o root:root /var/log/audit\n}\n", 0o755);
+            "#!/sbin/openrc-run\ndescription=\"Initialize machine identity and runtime directories\"\n\ndepend() {\n    need localmount\n    after bootmisc\n    before dbus auditd\n}\n\nstart() {\n    if [ -s /etc/machine-id ] && read -r _id < /etc/machine-id && [ ${#_id} -eq 32 ] && [ -d /var/log/audit ]; then\n        return 0\n    fi\n    /usr/libexec/recipe-system-setup machine-id || return 1\n    checkpath -d -m 0700 -o root:root /var/log/audit\n}\n", 0o755);
         enable(root, init, "recipe-system-setup");
     }
 }

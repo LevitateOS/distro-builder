@@ -46,13 +46,27 @@ fn build(src, out) {
         "--manifest-path", join_path(INPUTS.source, "Cargo.toml"), "--target-dir", join_path(WORK, "target")] {
         args.push(extra);
     }
+    let env = #{
+        CARGO_HOME: join_path(WORK, "cargo"),
+        CARGO_BUILD_JOBS: JOBS.to_string(),
+        RUSTFLAGS: rustflags,
+        CC_x86_64_unknown_linux_musl: "gcc",
+        AR_x86_64_unknown_linux_musl: "ar",
+        LD_LIBRARY_PATH: "/usr/lib",
+        CARGO_PROFILE_RELEASE_STRIP: "true",
+        CARGO_PROFILE_RELEASE_LTO: "thin",
+        CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1",
+    };
+    // Boot/shutdown helpers (recboot, recinit-boot, rec-power) have no catch_unwind.
+    if bins.contains("recinit-boot") || bins.contains("rec-power") {
+        env.CARGO_PROFILE_RELEASE_OPT_LEVEL = "z";
+        env.CARGO_PROFILE_RELEASE_PANIC = "abort";
+    }
     exec_checked("cargo", args, #{
         cwd: INPUTS.source,
         // The C parts of a dependency (recipe's compression and TLS crates)
         // compile with the image's gcc; Rust's musl target links them.
-        env: #{CARGO_HOME: join_path(WORK, "cargo"), CARGO_BUILD_JOBS: JOBS.to_string(),
-            RUSTFLAGS: rustflags, CC_x86_64_unknown_linux_musl: "gcc", AR_x86_64_unknown_linux_musl: "ar",
-            LD_LIBRARY_PATH: "/usr/lib"},
+        env: env,
     });
     // Each program is the tool it is asked for: `<bin> --version` names it.
     let checked = 0;

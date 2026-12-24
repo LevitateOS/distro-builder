@@ -45,6 +45,8 @@ fn cargo_env() {
         CARGO_BUILD_JOBS: JOBS.to_string(),
         CARGO_INCREMENTAL: "0",
         CARGO_PROFILE_RELEASE_STRIP: "true",
+        CARGO_PROFILE_RELEASE_LTO: "thin",
+        CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1",
     }
 }
 
@@ -159,7 +161,7 @@ fn installed_files() {
         [brand + "guest-home/.config/autostart/reclogin-guest-notice.desktop", 0o644,
             "dist/guest/guest-home/.config/autostart/reclogin-guest-notice.desktop"],
     ] { files.push(file); }
-    for font in ["Newsreader.ttf", "Newsreader-Italic.ttf", "NewsreaderDisplay.ttf",
+    for font in ["Newsreader.ttf", "NewsreaderDisplay.ttf",
                  "NewsreaderDisplay-Italic.ttf", "InstrumentSans.ttf",
                  "OFL-Newsreader.txt", "OFL-InstrumentSans.txt"] {
         files.push([brand + "fonts/" + font, 0o644, "assets/fonts/" + font]);

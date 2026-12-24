@@ -97,7 +97,6 @@ fn installed_sources(os_id: &str, init: &str) -> Vec<String> {
     }
     for font in [
         "Newsreader.ttf",
-        "Newsreader-Italic.ttf",
         "NewsreaderDisplay.ttf",
         "NewsreaderDisplay-Italic.ttf",
         "InstrumentSans.ttf",

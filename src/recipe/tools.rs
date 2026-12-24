@@ -355,11 +355,17 @@ fn prepare_crate_source_at(
             .context("a crate of the closure inherits [workspace.lints], which the root manifest does not declare")?;
         workspace.insert("lints".into(), value.clone());
     }
-    let workspace_toml = toml::to_string(&toml::Value::Table(
-        [("workspace".into(), toml::Value::Table(workspace))]
-            .into_iter()
-            .collect(),
-    ))?;
+    let mut root_doc = toml::map::Map::new();
+    root_doc.insert("workspace".into(), toml::Value::Table(workspace));
+    if let Some(release) = root_manifest
+        .get("profile")
+        .and_then(|p| p.get("release"))
+    {
+        let mut profile = toml::map::Map::new();
+        profile.insert("release".into(), release.clone());
+        root_doc.insert("profile".into(), toml::Value::Table(profile));
+    }
+    let workspace_toml = toml::to_string(&toml::Value::Table(root_doc))?;
     fs::write(source.join("Cargo.toml"), &workspace_toml)?;
     let original_lock = fs::read_to_string(repo.join("Cargo.lock"))?;
     fs::write(source.join("Cargo.lock"), &original_lock)?;

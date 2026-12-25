@@ -24,11 +24,11 @@ const NEEDS = #{
 const PACKAGE = #{ name: "recmcp", description: "recmcp, the MCP server of AcornOCI (static musl)" };
 
 const GIT = "https://github.com/LevitateOS/recmcp";
-const COMMIT = "49aa7c7c6117643ae0d8c1e188abea6c699ee9d7";
+const COMMIT = "1264c9a9018cfeb1be064b1b5854ba7bbc88a7ed";
 const TARGET = "x86_64-unknown-linux-musl";
 const MANIFEST = `[package]
 name = "recmcp"
-version = "0.2.0"
+version = "0.4.2"
 edition = "2021"
 rust-version = "1.93"
 license = "MIT OR Apache-2.0"
@@ -307,7 +307,7 @@ dependencies = [
 
 [[package]]
 name = "recmcp"
-version = "0.2.0"
+version = "0.4.2"
 dependencies = [
  "anyhow",
  "clap",

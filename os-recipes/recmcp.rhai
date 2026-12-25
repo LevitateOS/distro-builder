@@ -24,7 +24,7 @@ const NEEDS = #{
 const PACKAGE = #{ name: "recmcp", description: "recmcp, the MCP server of AcornOCI (static musl)" };
 
 const GIT = "https://github.com/LevitateOS/recmcp";
-const COMMIT = "1264c9a9018cfeb1be064b1b5854ba7bbc88a7ed";
+const COMMIT = "3176b080e82b4503170c0113963533d1818961c3";
 const TARGET = "x86_64-unknown-linux-musl";
 const MANIFEST = `[package]
 name = "recmcp"

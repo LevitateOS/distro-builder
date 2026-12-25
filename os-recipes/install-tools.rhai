@@ -310,8 +310,14 @@ fn install_recboot(root) {
     }
 }
 
-// recagent's units, tmpfiles rule and login notice, as [file of the dist input, path].
+// recagent's units, or its OpenRC service, with the tmpfiles rule and the login notice, as [file of the dist input, path].
 fn recagent_files() {
+    if DEFINES.INIT == "openrc" {
+        return [["recagent.openrc", "etc/init.d/recagent"],
+            ["recagent-notice.sh", "etc/profile.d/recagent-notice.sh"],
+            ["recagent-notice.desktop", "etc/xdg/autostart/recagent-notice.desktop"]];
+    }
+    if DEFINES.INIT != "systemd" { throw "recagent packaging requires INIT (systemd or openrc), not '" + DEFINES.INIT + "'"; }
     [["recagent.socket", "usr/lib/systemd/system/recagent.socket"],
      ["recagent@.service", "usr/lib/systemd/system/recagent@.service"],
      ["recagent-stop.socket", "usr/lib/systemd/system/recagent-stop.socket"],
@@ -323,8 +329,9 @@ fn recagent_files() {
      ["recagent-notice.sh", "etc/profile.d/recagent-notice.sh"],
      ["recagent-notice.desktop", "etc/xdg/autostart/recagent-notice.desktop"]]
 }
-fn recagent_units() { ["recagent.socket", "recagent-stop.socket", "recagent-rules.socket", "recagent-watch.path"] }
+fn recagent_units() { if DEFINES.INIT == "openrc" { ["recagent"] } else { ["recagent.socket", "recagent-stop.socket", "recagent-rules.socket", "recagent-watch.path"] } }
 fn recagent_enabled(unit) {
+    if DEFINES.INIT == "openrc" { return "etc/runlevels/default/" + unit; }
     let target = if unit.ends_with(".path") { "paths" } else { "sockets" };
     "usr/lib/systemd/system/" + target + ".target.wants/" + unit
 }
@@ -332,13 +339,13 @@ fn recagent_enabled(unit) {
 fn install_recagent(root) {
     if INPUTS.dist == () { throw "recagent packaging requires the dist input (tools/recagent/dist)"; }
     for file in recagent_files() {
-        put(root, file[1], read_file(join_path(INPUTS.dist, file[0])), 0o644);
+        put(root, file[1], read_file(join_path(INPUTS.dist, file[0])), if file[1].starts_with("etc/init.d/") { 0o755 } else { 0o644 });
     }
-    // Enabled from /usr/lib, a base path: every update carries the link.
+    // Enabled from /usr/lib with systemd, a base path: every update carries the link.
     for unit in recagent_units() {
         let link = join_path(root, recagent_enabled(unit));
         mkdir(dirname(link));
-        ln_force("/usr/lib/systemd/system/" + unit, link);
+        ln_force((if DEFINES.INIT == "openrc" { "/etc/init.d/" } else { "/usr/lib/systemd/system/" }) + unit, link);
     }
 }
 

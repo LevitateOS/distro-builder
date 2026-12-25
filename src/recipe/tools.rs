@@ -1308,9 +1308,9 @@ pub(crate) fn build_system_tool_tree(
     let recipe = repo
         .join("distro/builder/os-recipes")
         .join("install-tools.rhai");
-    // recupdate, recboot and recmcp carry files chosen by the init system, so
+    // recupdate, recboot, recagent and recmcp carry files chosen by the init system, so
     // their trees are made per init system; recmcp's also names this system.
-    let init_name = if matches!(package, "recupdate" | "recboot" | "recmcp") {
+    let init_name = if matches!(package, "recupdate" | "recboot" | "recmcp") || binary == "recagent" {
         Some(init.as_str())
     } else {
         None
@@ -1336,7 +1336,9 @@ pub(crate) fn build_system_tool_tree(
             .define("INIT", init.as_str())
             .input("dist", &repo.join("tools/recboot/dist"));
     } else if package == "recagent" && binary == "recagent" {
-        invocation = invocation.input("dist", &repo.join("tools/recagent/dist"));
+        invocation = invocation
+            .define("INIT", init.as_str())
+            .input("dist", &repo.join("tools/recagent/dist"));
     } else if package == "recmcp" {
         invocation = invocation
             .define("INIT", init.as_str())

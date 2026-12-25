@@ -10,7 +10,7 @@ const RECIPE_API = 1;
 // this publishes. The desktop lock (what the group recipes in recipes/ pin
 // beyond the base) is read only for the commands it ships, which BusyBox
 // leaves to them.
-const NEEDS = #{ inputs: #{ composed: "directory", apks: "directory", coreutils: "directory", coreutils_notice: "file" }, outputs: #{ tree: "file" }, memory_mib: 8192, storage_max_objects: 262144, timeout_secs: 14400, runtime: "minimal" };
+const NEEDS = #{ inputs: #{ composed: "directory", apks: "directory", coreutils: "directory", coreutils_notice: "file", sudo_agent_mark: "file" }, outputs: #{ tree: "file" }, memory_mib: 8192, storage_max_objects: 262144, timeout_secs: 14400, runtime: "minimal" };
 const PACKAGE = #{ name: "alpine-apk-package-effects", description: "The locked Alpine APK set with its packages' effects" };
 import "sources/acorn-apk-lock.rhai" as lock;
 import "sources/acorn-apk-desktop-lock.rhai" as desktop_lock;
@@ -42,6 +42,7 @@ fn package_effects(root) {
     busybox_applets(root, desktop_lock::commands());
     script_accounts(root);
     drop_stock_guest(root);
+    agent_mark(root);
     progress(0, 0, "package effects: audit rules");
     audit_rules(root);
     progress(0, 0, "package effects: core utilities");
@@ -62,6 +63,47 @@ fn gnu_coreutils(root) {
         }
     }
     paths
+}
+
+// The check of the person's AI mark in sudo-rs (docs/ai-accounts.md, section
+// 15), and the accounts it needs. Alpine ships sudo-rs without a PAM file and
+// with every rule commented out. The person's own sudo asks their password, as
+// doas does. sudo.rhai has the same for the RPM systems and says what each line
+// is for; here `base-session-noninteractive`, which Alpine's su has too, holds
+// no pam_elogind that would take root out of the mark.
+fn agent_mark(root) {
+    let check = "/usr/libexec/recagent/recagent-check";
+    let sudoers = read_file(join_path(root, "etc/sudoers"));
+    for line in ["%wheel ALL=(ALL) ALL", "@includedir /etc/sudoers.d"] {
+        if sudoers.split("\n# " + line + "\n").len() != 2 { throw "Alpine's /etc/sudoers no longer has the line `# " + line + "`"; }
+        sudoers = sudoers.replace("\n# " + line + "\n", "\n" + line + "\n");
+    }
+    system::put(root, "etc/sudoers", sudoers, 0o440);
+    for name in ["base-auth", "base-account", "base-password", "base-session-noninteractive"] {
+        let file = join_path(root, "usr/lib/pam.d/" + name);
+        if !is_file(file) { throw "linux-pam no longer has /usr/lib/pam.d/" + name; }
+        if read_file(file).contains("elogind") { throw "/usr/lib/pam.d/" + name + " has pam_elogind, which would take the AI's root out of its mark"; }
+    }
+    let pam = "#%PAM-1.0\n" +
+        "auth       sufficient   pam_exec.so quiet " + check + " auth\n" +
+        "auth       include      base-auth\n" +
+        "account    include      base-account\n" +
+        "password   include      base-password\n" +
+        "session    include      base-session-noninteractive\n" +
+        "session    [default=ignore] pam_exec.so quiet type=open_session " + check + " opened\n" +
+        "session    [default=ignore] pam_exec.so quiet type=close_session " + check + " closed\n";
+    let login = "#%PAM-1.0\nauth       include      sudo\naccount    include      sudo\npassword   include      sudo\nsession    include      sudo\n";
+    system::put(root, "etc/pam.d/sudo", pam, 0o644);
+    system::put(root, "etc/pam.d/sudo-i", login, 0o644);
+    system::directory(root, "etc/sudoers.d", 0o750);
+    system::put(root, "etc/sudoers.d/agent-mark", read_file(INPUTS.sudo_agent_mark), 0o440);
+    // recagent-launcher compares, and says when /etc has something else.
+    system::directory(root, "usr/share/recagent", 0o755);
+    system::put(root, "usr/share/recagent/sudo", pam, 0o644);
+    system::put(root, "usr/share/recagent/agent-mark", read_file(INPUTS.sudo_agent_mark), 0o644);
+    add_group(root, "agentmark", -1);
+    // `recmcp events`, which recagent starts, runs as this and has no right.
+    add_user(root, #{ name: "recagent-events", group: "", id: -1, gecos: "recmcp events", home: "/", shell: "/sbin/nologin" });
 }
 
 // Alpine has no augenrules, and its OpenRC script loads /etc/audit/audit.rules

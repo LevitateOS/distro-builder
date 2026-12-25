@@ -140,8 +140,9 @@ pub(crate) const ROOT_EFFECTS_RECIPE: &str = "distro/builder/os-recipes/root-eff
 /// 3. **package effects** (`<backend>-package-effects.rhai`): the composed
 ///    tree with what the packages' scripts would have done and
 ///    the Rust core utilities (`crate::core_utilities`) in place
-///    of the GNU ones, and on LevitateOS and EmberOS sudo-rs
-///    (`crate::sudo_rs`) in place of C sudo. Its inputs are the packages and
+///    of the GNU ones, on LevitateOS and EmberOS sudo-rs
+///    (`crate::sudo_rs`) in place of C sudo, and sudo's settings for the
+///    person's AI. Its inputs are the packages and
 ///    those programs only.
 /// 4. **system configuration** (the variant's rootfs recipe, over
 ///    `rootfs-producer.rhai`): that tree configured as the installable
@@ -233,10 +234,8 @@ pub fn materialize_rootfs_source(variant: &Variant) -> Result<PathBuf> {
     for (name, path) in core_utilities::payload(repo, variant, &work)? {
         add_input(&mut effects_inputs, name, path)?;
     }
-    if sudo_rs::applies(variant) {
-        for (name, path) in sudo_rs::payload(repo, &work)? {
-            add_input(&mut effects_inputs, name, path)?;
-        }
+    for (name, path) in sudo_rs::payload(repo, variant, &work)? {
+        add_input(&mut effects_inputs, name, path)?;
     }
     let mut invocation = Invocation::new(repo, "install", &effects_recipe, work.join(stem(&effects_recipe)?));
     for (name, path) in &effects_inputs {
@@ -339,9 +338,7 @@ fn configured_fields(
     }
     fields.push(("effects-recipe".into(), compose::recipe_identity(repo, effects_recipe)?));
     fields.extend(core_utilities::key_fields(repo, variant)?);
-    if sudo_rs::applies(variant) {
-        fields.extend(sudo_rs::key_fields(repo)?);
-    }
+    fields.extend(sudo_rs::key_fields(repo, variant)?);
     fields.push(("system-recipe".into(), compose::recipe_identity(repo, recipe)?));
     for (name, text) in texts {
         fields.push((format!("text-{name}"), sha256(text.as_bytes())));

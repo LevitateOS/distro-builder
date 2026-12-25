@@ -2,7 +2,7 @@
 //! Recipe (static musl; only the TUI binary follows the libc), each at `usr/bin/<binary>`
 //! (recagent's programs that no person runs at `usr/libexec/recagent/`).
 use anyhow::{Context, Result};
-use distro_contract::profile::{InitSystem, PrivilegeTool};
+use distro_contract::profile::InitSystem;
 use distro_contract::Variant;
 use std::path::Path;
 
@@ -24,8 +24,6 @@ pub(crate) struct LiveTool {
     pub(crate) package: &'static str,
     pub(crate) binary: Option<&'static str>,
     pub(crate) layer: ToolLayer,
-    /// Carried only by the systems with sudo and systemd.
-    pub(crate) sudo_and_systemd: bool,
     /// Carried only by OpenRC systems (AcornOS).
     pub(crate) openrc_only: bool,
 }
@@ -33,12 +31,7 @@ pub(crate) struct LiveTool {
 impl LiveTool {
     /// Whether the variant's system carries the tool.
     pub(crate) fn carried_by(&self, variant: &Variant) -> bool {
-        let profile = &variant.contract.profile;
-        if self.openrc_only && profile.init != InitSystem::Openrc {
-            return false;
-        }
-        !self.sudo_and_systemd
-            || (profile.privilege == PrivilegeTool::Sudo && profile.init == InitSystem::Systemd)
+        !self.openrc_only || variant.contract.profile.init == InitSystem::Openrc
     }
 }
 
@@ -47,7 +40,6 @@ const fn tool(package: &'static str, binary: Option<&'static str>, layer: ToolLa
         package,
         binary,
         layer,
-        sudo_and_systemd: false,
         openrc_only: false,
     }
 }
@@ -66,8 +58,8 @@ const fn tool(package: &'static str, binary: Option<&'static str>, layer: ToolLa
 /// firmware boot entry) is in the base of both install modes too, with its
 /// `recboot-refresh` service enabled. recagent (the command that starts a
 /// person's AI, its launcher with that socket and the stop switch's enabled, the
-/// notice at login, and the check sudo's PAM stack asks, `os-recipes/sudo.rhai`) is in the base of the systems with sudo
-/// and systemd. Last, the install screen's split pane.
+/// notice at login, and the check sudo's PAM stack asks, `os-recipes/sudo.rhai`) is in the base of every system,
+/// with the service files of its init. Last, the install screen's split pane.
 pub(crate) const LIVE_TOOLS: &[LiveTool] = &[
     tool("recpart", None, ToolLayer::Overlay),
     tool("recstrap", None, ToolLayer::Overlay),
@@ -82,10 +74,10 @@ pub(crate) const LIVE_TOOLS: &[LiveTool] = &[
     tool("levitate-recipe", None, ToolLayer::Rootfs),
     tool("recupdate", None, ToolLayer::Rootfs),
     tool("recmcp", None, ToolLayer::Rootfs),
-    LiveTool { sudo_and_systemd: true, ..tool("recagent", None, ToolLayer::Rootfs) },
-    LiveTool { sudo_and_systemd: true, ..tool("recagent", Some("recagent-check"), ToolLayer::Rootfs) },
-    LiveTool { sudo_and_systemd: true, ..tool("recagent", Some("recagent-launcher"), ToolLayer::Rootfs) },
-    LiveTool { sudo_and_systemd: true, ..tool("recagent", Some("recagent-start"), ToolLayer::Rootfs) },
+    tool("recagent", None, ToolLayer::Rootfs),
+    tool("recagent", Some("recagent-check"), ToolLayer::Rootfs),
+    tool("recagent", Some("recagent-launcher"), ToolLayer::Rootfs),
+    tool("recagent", Some("recagent-start"), ToolLayer::Rootfs),
     tool("install-split-pane", Some("install-split"), ToolLayer::Overlay),
 ];
 

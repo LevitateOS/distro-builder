@@ -115,6 +115,11 @@ const REMOVE_TOOLS: &[&str] = &[
     "etc/runlevels/default/recboot-refresh",
     "usr/lib/systemd/system/recboot-refresh.service",
     "usr/lib/systemd/system/multi-user.target.wants/recboot-refresh.service",
+    // recagent stays: it is the container's own first process (`recagent
+    // serve`), so OpenRC's service for it and the desktop's notice go.
+    "etc/init.d/recagent",
+    "etc/runlevels/default/recagent",
+    "etc/xdg/autostart/recagent-notice.desktop",
     "usr/bin/recguest",
     "etc/init.d/vm-guest-agents",
     "etc/runlevels/default/vm-guest-agents",
@@ -215,8 +220,8 @@ fn prune_base_record(rootfs: &Path) -> Result<()> {
     fs::write(&path, serde_json::to_vec(&receipt)?).with_context(|| format!("writing {}", path.display()))
 }
 
-/// Add the account [`ACCOUNT`] (uid and gid 1000, locked password, no extra
-/// groups) with its home and the working folder, both `0755` and owned by it.
+/// Add the account [`ACCOUNT`] (uid and gid 1000, locked password, in `wheel`, so that
+/// recagent may give its AI root of the container) with its home and the working folder, both `0755` and owned by it.
 ///
 /// The layer takes owners from the tree's target metadata, never from the disk
 /// (the build is not root), so the two folders get entries there; `finalize`
@@ -247,6 +252,20 @@ fn add_account(rootfs: &Path) -> Result<()> {
     );
     append("etc/passwd", format!("{ACCOUNT}:x:{id}:{id}:{ACCOUNT}:/{ACCOUNT_HOME}:/bin/sh"))?;
     append("etc/group", format!("{ACCOUNT}:x:{id}:"))?;
+    let groups = rootfs.join("etc/group");
+    let mut wheel = 0;
+    let text: String = fs::read_to_string(&groups)?
+        .lines()
+        .map(|line| {
+            if !line.starts_with("wheel:") {
+                return format!("{line}\n");
+            }
+            wheel += 1;
+            format!("{line}{}{ACCOUNT}\n", if line.ends_with(':') { "" } else { "," })
+        })
+        .collect();
+    anyhow::ensure!(wheel == 1, "the container tree has {wheel} groups wheel, not one");
+    fs::write(&groups, text).with_context(|| format!("writing {}", groups.display()))?;
     // Locked: no password can match `!`; the account is reached by id, not by login.
     append("etc/shadow", format!("{ACCOUNT}:!:20000:0:99999:7:::"))?;
     for file in ["etc/subuid", "etc/subgid"] {

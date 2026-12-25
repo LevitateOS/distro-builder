@@ -1,7 +1,8 @@
 //! sudo-rs, the sudo of LevitateOS and EmberOS: the release
 //! `os-recipes/sudo-rs/metadata.rhai` pins, downloaded by `sudo-rs.rhai` and put
 //! in the place of the distribution's C sudo by the package-effects step
-//! (`sudo.rhai`, which says what goes where). AcornOS has doas.
+//! (`sudo.rhai`, which says what goes where). AcornOS has Alpine's package of it
+//! beside doas, and takes only the settings of the AI mark from here.
 //!
 //! The programs are upstream's, so their third-party notice is a file in this
 //! repository, `sudo-rs/THIRD-PARTY-LICENSES.txt`, which names the version it was
@@ -31,7 +32,7 @@ pub(crate) const LICENCE: &str = "Apache-2.0 OR MIT";
 const TARGET: &str = "x86_64-unknown-linux-gnu";
 const FEATURES: [&str; 2] = ["pam-login", "apparmor"];
 
-/// Whether the variant's sudo is sudo-rs.
+/// Whether the variant's sudo is the release pinned here.
 pub(crate) fn applies(variant: &Variant) -> bool {
     variant.contract.profile.packages == PackageBackend::Rpm
 }
@@ -45,8 +46,12 @@ fn title(release: &Release) -> String {
 }
 
 /// The package-effects step's inputs `sudo` (the programs, their manual pages and
-/// upstream's licences), `sudo_notice` and `sudo_agent_mark`.
-pub(crate) fn payload(repo: &Path, work: &Path) -> Result<[(&'static str, PathBuf); 3]> {
+/// upstream's licences), `sudo_notice` and `sudo_agent_mark`; the last alone where the
+/// variant's sudo is a package.
+pub(crate) fn payload(repo: &Path, variant: &Variant, work: &Path) -> Result<Vec<(&'static str, PathBuf)>> {
+    if !applies(variant) {
+        return Ok(vec![("sudo_agent_mark", repo.join(AGENT_MARK))]);
+    }
     let release = pinned(repo)?;
     let notice = repo.join(NOTICE);
     let text = fs::read_to_string(&notice).with_context(|| format!("reading {}", notice.display()))?;
@@ -60,11 +65,14 @@ pub(crate) fn payload(repo: &Path, work: &Path) -> Result<[(&'static str, PathBu
         .run()
         .context("downloading the sudo-rs release")?
         .directory("payload")?;
-    Ok([("sudo", programs), ("sudo_notice", notice), ("sudo_agent_mark", repo.join(AGENT_MARK))])
+    Ok(vec![("sudo", programs), ("sudo_notice", notice), ("sudo_agent_mark", repo.join(AGENT_MARK))])
 }
 
 /// The fields the payload adds to the configured tree's key.
-pub(crate) fn key_fields(repo: &Path) -> Result<Vec<(String, String)>> {
+pub(crate) fn key_fields(repo: &Path, variant: &Variant) -> Result<Vec<(String, String)>> {
+    if !applies(variant) {
+        return Ok(vec![("sudo-agent-mark".into(), crate::prebuilt::file_digest(&repo.join(AGENT_MARK))?)]);
+    }
     Ok(vec![
         ("sudo-recipe".into(), crate::compose::recipe_identity(repo, &repo.join(RECIPE))?),
         ("sudo-notice".into(), crate::prebuilt::file_digest(&repo.join(NOTICE))?),

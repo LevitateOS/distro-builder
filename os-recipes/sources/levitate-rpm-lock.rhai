@@ -5,7 +5,7 @@
 // command.
 
 fn release() { 45 }
-fn locked_on() { "2026-12-24" }
+fn locked_on() { "2026-12-26" }
 
 // [name, NEVRA, URL, SHA256]
 fn packages() {

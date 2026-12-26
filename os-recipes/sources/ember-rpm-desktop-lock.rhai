@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "10.3" }
-fn locked_on() { "2026-12-23" }
+fn locked_on() { "2026-12-26" }
 
 // [name, NEVRA, URL, SHA256]
 fn packages() {
@@ -16,10 +16,7 @@ fn packages() {
         ["device-mapper-event-libs", "device-mapper-event-libs-1.02.215-3.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/d/device-mapper-event-libs-1.02.215-3.el10.x86_64.rpm", "11cf483afe609f837ce363176b7cbd41fb0d1b97298cc3a585db713d356d9349"],
         ["device-mapper-persistent-data", "device-mapper-persistent-data-1.3.2-1.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/d/device-mapper-persistent-data-1.3.2-1.el10.x86_64.rpm", "797be574fb19516420c10febd7755aa96acee0ed84d4dd93f2ba1e0b92d8e22a"],
         ["exfatprogs", "exfatprogs-1.2.8-1.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/e/exfatprogs-1.2.8-1.el10.x86_64.rpm", "0718ae22e8a26b0f2ea9697ae99f858359cb2798af106d1b2e194ac1a190e056"],
-        ["firewalld", "firewalld-2.4.3-4.el10_2.noarch", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/f/firewalld-2.4.3-4.el10_2.noarch.rpm", "d01d481f5c4a8fd1feabd1207b4600594af86718c07f529b8d42621fa6ce420a"],
-        ["firewalld-filesystem", "firewalld-filesystem-2.4.3-4.el10_2.noarch", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/f/firewalld-filesystem-2.4.3-4.el10_2.noarch.rpm", "945914a43232c9b9b78c3c893d69494d2d29f42a0dbd61727ab8f4fdc8c37db5"],
         ["glib2", "glib2-2.80.4-22.el10_3.24.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/g/glib2-2.80.4-22.el10_3.24.x86_64.rpm", "c38830c56386b7b524c9b739b1fc15e46fa37923d74a4039f18d4c65edb03a01"],
-        ["gobject-introspection", "gobject-introspection-1.79.1-7.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/g/gobject-introspection-1.79.1-7.el10.x86_64.rpm", "7cc2a937446e842ce1be52e6b937908b8782fcade5fde6d339358c0ee1f0d12d"],
         ["groff-base", "groff-base-1.23.0-10.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/g/groff-base-1.23.0-10.el10.x86_64.rpm", "6241f259c15393be50e6114f8a9068b8df4d8d75d9b3ef7f99e0e5ba48afefe6"],
         ["inih", "inih-58-3.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/i/inih-58-3.el10.x86_64.rpm", "840f403b76e59ced98e4752d9de989342e4438a5b042d542988596ddbbfcb8a1"],
         ["iptables-libs", "iptables-libs-1.8.11-16.el10_2.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/i/iptables-libs-1.8.11-16.el10_2.x86_64.rpm", "b2d94196b2adb6fc8e1dd1aa898fa6d8b9eba250000c156cb13f6f846fbe720c"],
@@ -37,11 +34,6 @@ fn packages() {
         ["mdadm", "mdadm-4.4-4.el10_3.2.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/m/mdadm-4.4-4.el10_3.2.x86_64.rpm", "1c4153a998ba45b7b89bcc373c0b8d8fa9d09ff30d351371de72966b05142c21"],
         ["nftables", "nftables-1.1.5-6.el10_2.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/n/nftables-1.1.5-6.el10_2.x86_64.rpm", "c5f478d8ae534be12be5c34404dd2dff7209daac6fe132a0feff3e57c7e8088c"],
         ["parted", "parted-3.6-7.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/p/parted-3.6-7.el10.x86_64.rpm", "ad5a816ebda76f24285196d14c123d5d0fdc7211e436574e2c82879baf556f1c"],
-        ["python3-dbus", "python3-dbus-1.3.2-8.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/p/python3-dbus-1.3.2-8.el10.x86_64.rpm", "f8a4d557418b6192a5ffea995bcb730d25cec37f99d9bd8a3ab9c3ba63e0589d"],
-        ["python3-firewall", "python3-firewall-2.4.3-4.el10_2.noarch", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/p/python3-firewall-2.4.3-4.el10_2.noarch.rpm", "616471dca5bcab533c8f60d9a00ffbf0de6af1c4c9c1a8b4410310cae59fccf4"],
-        ["python3-gobject-base", "python3-gobject-base-3.46.0-7.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/p/python3-gobject-base-3.46.0-7.el10.x86_64.rpm", "d662f65f66a5cee4268d912da7c615784ed269d887d641ec35be844c763f77c6"],
-        ["python3-gobject-base-noarch", "python3-gobject-base-noarch-3.46.0-7.el10.noarch", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/p/python3-gobject-base-noarch-3.46.0-7.el10.noarch.rpm", "d0f5fd8bb0c8259f1ec1ffba85ec58dcfef33ea42f8c7957f6cb19f6128e0244"],
-        ["python3-nftables", "python3-nftables-1.1.5-6.el10_2.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/p/python3-nftables-1.1.5-6.el10_2.x86_64.rpm", "5ea4624c3f67607d8cdc9047fe4e1ff5caebe1a4e3ad7b1d793f52649d4767ee"],
         ["userspace-rcu", "userspace-rcu-0.14.0-7.el10.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/u/userspace-rcu-0.14.0-7.el10.x86_64.rpm", "bc0709b3bcbde0159f4dabddb211c36abceb113ba99d29f43740fa3c314d71f5"],
         ["xfsprogs", "xfsprogs-6.16.0-2.el10_3.x86_64", "https://dl.rockylinux.org/pub/rocky/10.3/BaseOS/x86_64/os/Packages/x/xfsprogs-6.16.0-2.el10_3.x86_64.rpm", "d763547b832c575907f2166a34243784d64f4125e56e345a21b35735cb53b3dc"],
     ]

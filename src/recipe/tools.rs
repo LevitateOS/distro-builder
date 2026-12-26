@@ -25,6 +25,7 @@ const TOOLS: &[(&str, &str, &[&str])] = &[
     ("recupdate", "tools/recupdate", &["recupdate"]),
     ("recmcp", "tools/recmcp", &["recmcp"]),
     ("recweb", "tools/recweb", &["recweb"]),
+    ("recfirewall", "tools/recfirewall", &["recfirewall"]),
     // The person's AI mark (docs/ai-accounts.md): the command, the launcher it asks, the
     // first program of a mark, and the check sudo's PAM stack asks.
     ("recagent", "tools/recagent", &["recagent", "recagent-check", "recagent-launcher", "recagent-start"]),
@@ -42,18 +43,31 @@ const TOOLS: &[(&str, &str, &[&str])] = &[
 /// the prepared source: a file of the crate (`tools/<crate>/...`) or of the
 /// source's `notice/` folder. The archive holds each flat, under its file name.
 /// They are part of the source closure, so they count towards the key. recweb's
-/// are what the `web-console` recipe installs besides the program.
-const TOOL_EXTRAS: &[(&str, &[&str])] = &[(
-    "recweb",
-    &[
-        "tools/recweb/data/recweb.service",
-        "tools/recweb/data/recweb.socket",
-        "tools/recweb/data/recweb.sysusers",
-        "tools/recweb/data/recweb.firewalld.xml",
-        "notice/LICENSE-MIT",
-        "notice/LICENSE-APACHE",
-    ],
-)];
+/// and recfirewall's are what the recipes `web-console` and `firewall` install
+/// besides the program.
+const TOOL_EXTRAS: &[(&str, &[&str])] = &[
+    (
+        "recweb",
+        &[
+            "tools/recweb/data/recweb.service",
+            "tools/recweb/data/recweb.socket",
+            "tools/recweb/data/recweb.sysusers",
+            "notice/LICENSE-MIT",
+            "notice/LICENSE-APACHE",
+        ],
+    ),
+    (
+        "recfirewall",
+        &[
+            "tools/recfirewall/data/recfirewall.toml",
+            "tools/recfirewall/data/recfirewall.service",
+            "tools/recfirewall/data/recfirewall.openrc",
+            "tools/recfirewall/data/org.levitateos.recfirewall.policy",
+            "notice/LICENSE-MIT",
+            "notice/LICENSE-APACHE",
+        ],
+    ),
+];
 
 fn tool_extras(package: &str) -> &'static [&'static str] {
     TOOL_EXTRAS.iter().find(|(name, _)| *name == package).map_or(&[], |(_, files)| *files)

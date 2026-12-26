@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "v3.25" }
-fn locked_on() { "2026-12-20" }
+fn locked_on() { "2026-12-26" }
 fn mirror() { "https://dl-cdn.alpinelinux.org/alpine/v3.25" }
 
 // The key Alpine signs the release's packages with: [file name, PEM].
@@ -15,7 +15,7 @@ fn signing_key() {
 
 // apk itself, which installs the packages: [name, name-version, URL, SHA256].
 fn apk_tools() {
-    ["apk-tools-static", "apk-tools-static-3.0.13-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/apk-tools-static-3.0.13-r0.apk", "b576ef28314c773c6e370336096cc9cc1d6002fb9b4ad4b3069da35e36a8de47"]
+    ["apk-tools-static", "apk-tools-static-3.0.15-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/apk-tools-static-3.0.15-r0.apk", "c8e69649c92eb79df9c09dc3be25b7ff7b6c6996cd42880319a2d61f56425a67"]
 }
 
 // [name, name-version, URL, SHA256]
@@ -55,7 +55,7 @@ fn packages() {
         ["docbook-xsl-ns", "docbook-xsl-ns-1.79.2-r13", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/docbook-xsl-ns-1.79.2-r13.apk", "1fb622009bc22d3bd167341befa6ad6a8309cebce7d42bb198a01c7b6b4089a9"],
         ["double-conversion", "double-conversion-3.4.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/double-conversion-3.4.0-r0.apk", "7b32aacd92b17d6793aa2f6569e3fb8af1ddbe8a64c86c379621bd5f70731abb"],
         ["double-conversion-dev", "double-conversion-dev-3.4.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/double-conversion-dev-3.4.0-r0.apk", "c9857c55c88bcbc8bb9210160c4e619d8ab4d1c77d11c98f50a2a0d1ef684760"],
-        ["eudev-dev", "eudev-dev-3.2.15-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/eudev-dev-3.2.15-r0.apk", "01c4f2da6a21400c2f000a630be0f3a811df97977afd0cf9101b095ff0e15e69"],
+        ["eudev-dev", "eudev-dev-3.2.15-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/eudev-dev-3.2.15-r1.apk", "2638f15f3e58ce18065e49b8e05153e58e781c9c0de19cec8bfc279e208f61eb"],
         ["expat", "expat-2.11.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/expat-2.11.0-r0.apk", "8045490040d769bc1e89debd7524d3051ad10c7320a5d9d2d58a5bdbe666214d"],
         ["expat-dev", "expat-dev-2.11.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/expat-dev-2.11.0-r0.apk", "29c16ba25f942362621dfe11919c2d3e71d2c0ed2929aa216c2d62ad2181094d"],
         ["file", "file-5.48-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/file-5.48-r0.apk", "e6a970a657e0f766b0004e78a77a1b24ebb2ab04834570f88646edff96c4c807"],

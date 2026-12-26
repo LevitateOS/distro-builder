@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "v3.25" }
-fn locked_on() { "2026-12-20" }
+fn locked_on() { "2026-12-26" }
 fn mirror() { "https://dl-cdn.alpinelinux.org/alpine/v3.25" }
 
 // The key Alpine signs the release's packages with: [file name, PEM].
@@ -15,7 +15,7 @@ fn signing_key() {
 
 // apk itself, which installs the packages: [name, name-version, URL, SHA256].
 fn apk_tools() {
-    ["apk-tools-static", "apk-tools-static-3.0.13-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/apk-tools-static-3.0.13-r0.apk", "b576ef28314c773c6e370336096cc9cc1d6002fb9b4ad4b3069da35e36a8de47"]
+    ["apk-tools-static", "apk-tools-static-3.0.15-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/apk-tools-static-3.0.15-r0.apk", "c8e69649c92eb79df9c09dc3be25b7ff7b6c6996cd42880319a2d61f56425a67"]
 }
 
 // [name, name-version, URL, SHA256]
@@ -74,9 +74,9 @@ fn packages() {
         ["elogind-bash-completion", "elogind-bash-completion-255.24-r2", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/elogind-bash-completion-255.24-r2.apk", "2bfdff00a6d699f4d2da07732a03e44c51584bfe22899ec7c829fe898d19e24b"],
         ["elogind-common", "elogind-common-255.24-r2", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/elogind-common-255.24-r2.apk", "c650938038c1199461a9110c94f130eab34a3d0087df7f868a762bf41db0fa5e"],
         ["elogind-openrc", "elogind-openrc-255.24-r2", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/elogind-openrc-255.24-r2.apk", "fa61a7f1dbbd9ed180522af758eae0f7da3cc43668e0de47ef43203f9bf377e7"],
-        ["eudev", "eudev-3.2.15-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/eudev-3.2.15-r0.apk", "d442d46d563a68dda2c0c3496f1ca4599af7754f1ae943ef3ab2355e9c681493"],
-        ["eudev-libs", "eudev-libs-3.2.15-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/eudev-libs-3.2.15-r0.apk", "ed9752bd511a48aaf3d8902170b2a024af00bc8b102d8c4e53d105a28f613ab4"],
-        ["eudev-openrc", "eudev-openrc-3.2.15-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/eudev-openrc-3.2.15-r0.apk", "5b19abfa71023b43e2412c8f5a1f483a2db123fa2ea7cbf3516c068fb0a2f4fc"],
+        ["eudev", "eudev-3.2.15-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/eudev-3.2.15-r1.apk", "27056b9a923050189c86976d8eddb1dd984bca5952ea2ec589a82c43f2a9e5bc"],
+        ["eudev-libs", "eudev-libs-3.2.15-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/eudev-libs-3.2.15-r1.apk", "0c00c71e64aaa40e23729a650313c534ba1e429def925016489302b1d49af055"],
+        ["eudev-openrc", "eudev-openrc-3.2.15-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/eudev-openrc-3.2.15-r1.apk", "97aca1f12d26ca8a116e926d28e5c8c80f9228073c4099481371daffdc5b7a8a"],
         ["findmnt", "findmnt-2.42.4-r3", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/findmnt-2.42.4-r3.apk", "a36a6d1fd23e82ccdc255bf77fe557b7846d7185d28a07d926539e2fe9a236db"],
         ["findutils", "findutils-4.11.0-r2", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/findutils-4.11.0-r2.apk", "207e619605e8be4521c3ffecb74b6e05819a5718e7163fcddc62d5f014c24d84"],
         ["flock", "flock-2.42.4-r3", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/flock-2.42.4-r3.apk", "12673065a566aecd797991441583a5c21c84ed0eaffde166e092f287ec0a8be6"],

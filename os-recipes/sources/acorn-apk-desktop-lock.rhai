@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "v3.25" }
-fn locked_on() { "2026-12-22" }
+fn locked_on() { "2026-12-26" }
 fn mirror() { "https://dl-cdn.alpinelinux.org/alpine/v3.25" }
 
 // The key Alpine signs the release's packages with: [file name, PEM].
@@ -15,7 +15,7 @@ fn signing_key() {
 
 // apk itself, which installs the packages: [name, name-version, URL, SHA256].
 fn apk_tools() {
-    ["apk-tools-static", "apk-tools-static-3.0.14-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/apk-tools-static-3.0.14-r0.apk", "f5c79815ca3c559d4d10aa242282a59922f6c641a90006ecd9e1ae1593451db7"]
+    ["apk-tools-static", "apk-tools-static-3.0.15-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/apk-tools-static-3.0.15-r0.apk", "c8e69649c92eb79df9c09dc3be25b7ff7b6c6996cd42880319a2d61f56425a67"]
 }
 
 // [name, name-version, URL, SHA256]
@@ -252,7 +252,7 @@ fn packages() {
         ["lame-libs", "lame-libs-3.100-r5", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/lame-libs-3.100-r5.apk", "a6b11d8bcd0d1beffb9013c2f1124fc9e0e0ab9558867200bb838de41b20c9f9"],
         ["layer-shell-qt", "layer-shell-qt-6.8.4-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/layer-shell-qt-6.8.4-r0.apk", "56ca6e5d29d4801ff5b18849ecc30f66abfd599fa1581706ccc00ea4ef29c946"],
         ["lcms2", "lcms2-2.19.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/lcms2-2.19.1-r0.apk", "d40ebc6ea0e1df1c157667192fc30c0f98aed2214691688ee2d9f09b2ba4cbf2"],
-        ["ldb", "ldb-4.23.14-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/ldb-4.23.14-r0.apk", "602105ec3ae30e93108fa64972e9dc4c27888dc77860e178ccaffb34efa01342"],
+        ["ldb", "ldb-4.23.15-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/ldb-4.23.15-r0.apk", "9972e6ab6336d41700ddd951018d32b73a29ba218bf995796614896956dd19f2"],
         ["libSvtAv1Enc", "libSvtAv1Enc-4.3.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/libSvtAv1Enc-4.3.1-r0.apk", "b3c02676875574ae161083c45d10d295983c60726ce2a880fd3c62f6185688ab"],
         ["libabw", "libabw-0.1.4-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/libabw-0.1.4-r0.apk", "82b898c48c16f2abba3879828185efbdb24f2fb35265ea1f8db81fc0922f21c6"],
         ["libadwaita", "libadwaita-1.10.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/libadwaita-1.10.0-r0.apk", "b64eb6ea2a75cd42d5741e955bbdd6cafbc2689b5cb00545d115dfd9b71ed365"],
@@ -264,7 +264,7 @@ fn packages() {
         ["libatk-1.0", "libatk-1.0-2.62.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libatk-1.0-2.62.2-r0.apk", "fb96634a525313f7f81bca0862d9c284659a1ffb11a1b01316ece9bed92eda20"],
         ["libatk-bridge-2.0", "libatk-bridge-2.0-2.62.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libatk-bridge-2.0-2.62.2-r0.apk", "e79333d82b20b28bb7f00c3ca83421607e6c40f4e83111a84798c2299d29c788"],
         ["libatomic", "libatomic-15.2.0-r9", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libatomic-15.2.0-r9.apk", "c6fb201728605a2a3b3a336801d317b6d319bc1c7c322b2341fb25ed90423746"],
-        ["libauth-samba", "libauth-samba-4.23.14-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libauth-samba-4.23.14-r0.apk", "a54fa3ee2f4fde86b27f66a0060c43e6733bdb1d8780baac22f2c6a9849a0526"],
+        ["libauth-samba", "libauth-samba-4.23.15-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libauth-samba-4.23.15-r0.apk", "aafc3370bb9a2254ae4327c1fc37c4af5ed535463f5fa53dd60a5d62f9c7035e"],
         ["libavc1394", "libavc1394-0.5.4-r3", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/libavc1394-0.5.4-r3.apk", "2da57009abb6fa552a9a4c45324b214f7ecc6b00a535fa56e9e9328dc579a974"],
         ["libavif", "libavif-1.4.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libavif-1.4.2-r0.apk", "89c1399581ab030f375b8d07c15b60f330f1f9b674d38fde6f79b12a9e00cbcd"],
         ["libayatana-appindicator", "libayatana-appindicator-0.6.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/libayatana-appindicator-0.6.1-r0.apk", "6b9d8a9913ace678252e49428552cbe45c3fa49755032bf5e56ffedad1fa744e"],
@@ -424,7 +424,7 @@ fn packages() {
         ["libshout", "libshout-2.4.6-r4", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libshout-2.4.6-r4.apk", "bc2435e4fbe10d5d182df8ff42879dacfeeaba65a6d4ad467b92d353cfc2b1b9"],
         ["libsixel", "libsixel-1.8.7_p2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/libsixel-1.8.7_p2-r0.apk", "ca02ccda6c8dcb8e22fd3ce4ee91d7ed489d58f2596bc700c8c98df6449b61d5"],
         ["libsm", "libsm-1.2.6-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libsm-1.2.6-r0.apk", "1accdd6d8678bb734e8875eac23f4035756cd6db8f0aae5c21eb83b91f94d6a9"],
-        ["libsmbclient", "libsmbclient-4.23.14-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libsmbclient-4.23.14-r0.apk", "df6283d107b02afb0fa0393db6ae48f15b923be7c96ed4d65aac2dcc875db39e"],
+        ["libsmbclient", "libsmbclient-4.23.15-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libsmbclient-4.23.15-r0.apk", "8888ce160ec21dbd6e57086193d0542d4c41a20943c21ce1d62808d1e351ce86"],
         ["libsndfile", "libsndfile-1.2.2-r3", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libsndfile-1.2.2-r3.apk", "1008b1c62a8897f864eb35f434b2ebfd005a71d4881623e1121dfb4caa584735"],
         ["libsodium", "libsodium-1.0.22-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libsodium-1.0.22-r0.apk", "97a8a7e01e1ed87d7040f7165b659e6fcdc89497e7dcfaf3deaf3efcba3f27ce"],
         ["libsoup3", "libsoup3-3.6.6-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/libsoup3-3.6.6-r0.apk", "6bf06d12112fa46fdb76bda301ce079fa19e269af3dd6b583bfad4a27a23762c"],
@@ -451,7 +451,7 @@ fn packages() {
         ["libvorbis", "libvorbis-1.3.7-r2", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libvorbis-1.3.7-r2.apk", "07ae63a2f5794f3a147d12e8779ffc57c95d0224cb518267f83b4aa99b0015c0"],
         ["libvpl", "libvpl-2.17.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/libvpl-2.17.0-r0.apk", "a80ff3a785a00bb749feaf33e569878b0bac1f557ccb4d5bfe18f83342f30d74"],
         ["libvpx", "libvpx-1.17.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/libvpx-1.17.0-r0.apk", "b3672491ce6c131a040546743ae43b08580d92f98e22c16b180b0fa6ab47d954"],
-        ["libwbclient", "libwbclient-4.23.14-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libwbclient-4.23.14-r0.apk", "b065b71116af3c331258b131d6c03475666103801cdb9d34e2e5f6d32e28331d"],
+        ["libwbclient", "libwbclient-4.23.15-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libwbclient-4.23.15-r0.apk", "9efe84a03bb3300718d11e155fbb482c248631907b6391b618a11cf45d26b715"],
         ["libwebp", "libwebp-1.6.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libwebp-1.6.0-r0.apk", "ce687942c0fba50b36fae184a90de1cfe7262157b7bfc945254204586cbe98bf"],
         ["libwebpdemux", "libwebpdemux-1.6.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libwebpdemux-1.6.0-r0.apk", "9c2186a0e420be7fe5f260bdb5174740b3b023b345aac7c8ccd62ba893abb46f"],
         ["libwebpmux", "libwebpmux-1.6.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/libwebpmux-1.6.0-r0.apk", "01e486ff7c5f88783bbe4d8b2c420f4e8930fd7b2118e8c4dda0a831cff7b7f3"],
@@ -697,9 +697,9 @@ fn packages() {
         ["rust", "rust-1.100.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/rust-1.100.1-r0.apk", "68f683fd97896b3f3133d9b7fcb87cdedeaf82270c5b641d204c1c3ef922ab94"],
         ["rust-clippy", "rust-clippy-1.100.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/rust-clippy-1.100.1-r0.apk", "b78ce0a56cf11ddd870b0dffedd941990bec37b6ad05cd72ae5571f03dea7e0d"],
         ["rustfmt", "rustfmt-1.100.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/rustfmt-1.100.1-r0.apk", "f0fbb417332361bef9781480bd77d6eb7492b546e1c15ba7e1749cbacc5a1f44"],
-        ["samba-client-libs", "samba-client-libs-4.23.14-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/samba-client-libs-4.23.14-r0.apk", "fd9971fd9593f69cf711b9fa1663f9bbb697f43c7df4f2ffad15414801c616e3"],
-        ["samba-libs", "samba-libs-4.23.14-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/samba-libs-4.23.14-r0.apk", "e030e9da24ade250ebfd600f46b470468244086d980d91815f3ab41312aecaff"],
-        ["samba-util-libs", "samba-util-libs-4.23.14-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/samba-util-libs-4.23.14-r0.apk", "7789792fbb489dad0c4b717d0835c9bb6086b8bee95b2f7a7dfe316e229f7d70"],
+        ["samba-client-libs", "samba-client-libs-4.23.15-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/samba-client-libs-4.23.15-r0.apk", "c018d5d0c16f107aa42d17bef38bc185e4ce8672f69581b978dbf5cd5c9be477"],
+        ["samba-libs", "samba-libs-4.23.15-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/samba-libs-4.23.15-r0.apk", "dbbcd659b0ca1dc8108414c6d33380e75c505e1f5098e91cf3c19d098a6ba15d"],
+        ["samba-util-libs", "samba-util-libs-4.23.15-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/samba-util-libs-4.23.15-r0.apk", "ca175b53f82bb3716798ce39585357efe8d66f4b2557571aa7c60b3c35dffca2"],
         ["sane", "sane-1.4.0-r4", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/sane-1.4.0-r4.apk", "10200632e346b956dfe330aeba42abe25d9b773e4db0b6ff388f4d7e90eb5d5d"],
         ["sane-backend-abaton", "sane-backend-abaton-1.4.0-r4", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/sane-backend-abaton-1.4.0-r4.apk", "5c82071408d1df8c2b2f362bf8fc6f768dfa06d5a7564d8cf3ff1f0f03afdc83"],
         ["sane-backend-agfafocus", "sane-backend-agfafocus-1.4.0-r4", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/sane-backend-agfafocus-1.4.0-r4.apk", "44179f23169f4abb03a7e848d0049e0fe20175f8a9f3c41cb0c0944286577d72"],

@@ -244,12 +244,13 @@ fn openrc_inittab(root, gettys) {
     }
 }
 
-// Login shells get LANG from etc/locale.conf. systemd reads the file itself.
+// Login shells get LANG and the formats (LC_*) from etc/locale.conf. systemd reads
+// the file itself. A name the file does not set stays out of the environment.
 fn locale_env(root, init) {
     check_init(init);
     if init == "openrc" {
         put(root, "etc/profile.d/locale.sh",
-            "[ -r /etc/locale.conf ] && . /etc/locale.conf && export LANG\n", 0o644);
+            "[ -r /etc/locale.conf ] && . /etc/locale.conf && export LANG LC_TIME LC_NUMERIC LC_MONETARY LC_MEASUREMENT LC_PAPER LC_ADDRESS LC_NAME LC_TELEPHONE\n", 0o644);
     }
 }
 

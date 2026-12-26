@@ -67,6 +67,13 @@ case "${1:-}" in
         # on OpenRC the recipe's /etc/profile.d/locale.sh exports it.
         assignment /etc/locale.conf LANG "$2"
         ;;
+    formats)
+        # The locale of dates, numbers, currency, paper and addresses, beside
+        # the language in LANG. The same readers as for LANG apply it.
+        for key in LC_TIME LC_NUMERIC LC_MONETARY LC_MEASUREMENT LC_PAPER LC_ADDRESS LC_NAME LC_TELEPHONE; do
+            assignment /etc/locale.conf "$key" "$2"
+        done
+        ;;
     keymap)
         case "$init" in
             systemd) assignment /etc/vconsole.conf KEYMAP "$2" ;;

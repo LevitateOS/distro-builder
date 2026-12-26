@@ -1,19 +1,20 @@
-//! Early CPU microcode in front of the initramfs (LevitateOS and EmberOS):
-//! assemble the uncompressed archive the kernel loads first from the variant's
-//! microcode packages, and drop the raw blobs from the published tree. Late
-//! loading is off in the kernel, so without this the microcode never loads;
-//! the copy in the initramfs is the one the kernel uses. AcornOS returns None
-//! here until its own lane wires its package paths.
+//! Early CPU microcode in front of the initramfs: assemble the uncompressed
+//! archive the kernel loads first from the variant's microcode packages, and
+//! drop the raw blobs from the published tree. Late loading is off in the
+//! kernel, so without this the microcode never loads; the copy in the initramfs
+//! is the one the kernel uses.
 //!
-//! The two RPM variants lay the blobs out differently:
+//! The variants lay the blobs out differently:
 //! - LevitateOS (Fedora): `microcode_ctl` puts every Intel blob in
 //!   `usr/lib/firmware/intel-ucode`.
 //! - EmberOS (Rocky 10): `microcode_ctl` leaves that folder empty and its
 //!   post-install script (`update_ucode`) fills it from
 //!   `usr/share/microcode_ctl`; the builder runs no package scripts, so it
 //!   follows Rocky's own default for early loading instead (see `intel_ember`).
+//! - AcornOS (Alpine): `amd-ucode` and `intel-ucode` each ship a finished
+//!   archive for one vendor in `/boot`; the two become one here.
 //!
-//! Both read AMD's blobs from `amd-ucode-firmware`.
+//! The RPM variants read AMD's blobs from `amd-ucode-firmware`.
 
 use anyhow::{Context, Result, bail};
 use distro_contract::Variant;
@@ -27,7 +28,7 @@ pub(crate) const OUTPUT: &str = "microcode.img";
 
 /// Whether the variant's system part must carry an early-microcode archive.
 pub(crate) fn expected(variant: &Variant) -> bool {
-    matches!(variant.id.as_str(), "levitate" | "ember")
+    matches!(variant.id.as_str(), "levitate" | "ember" | "acorn")
 }
 
 /// Assemble the variant's early-microcode archive from the composed `rootfs`
@@ -36,6 +37,9 @@ pub(crate) fn expected(variant: &Variant) -> bool {
 pub(crate) fn take(variant: &Variant, rootfs: &Path) -> Result<Option<Vec<u8>>> {
     if !expected(variant) {
         return Ok(None);
+    }
+    if variant.id == "acorn" {
+        return take_acorn(rootfs).map(Some);
     }
     let amd = rootfs.join("usr/lib/firmware/amd-ucode");
     if !amd.is_dir() {
@@ -59,15 +63,9 @@ pub(crate) fn take(variant: &Variant, rootfs: &Path) -> Result<Option<Vec<u8>>> 
         }
         recinit::microcode::concat_dir(&intel).context("assembling the Intel microcode")?
     };
-    let amd_blobs =
-        recinit::microcode::concat_prefix(&amd, "microcode_amd").context("assembling the AMD microcode")?;
-    let archive = recinit::microcode::early_archive(&[
-        ("GenuineIntel", intel_blobs),
-        ("AuthenticAMD", amd_blobs),
-    ]);
-    let mut rest = archive.as_slice();
-    let vendors = recinit::microcode::parse_prefix(&mut rest).context("checking the assembled microcode")?;
-    recinit::microcode::require_vendors(&vendors, OUTPUT)?;
+    let amd_blobs = recinit::microcode::concat_prefix(&amd, "microcode_amd")
+        .context("assembling the AMD microcode")?;
+    let archive = assemble(intel_blobs, amd_blobs)?;
     fs::remove_dir_all(&amd).with_context(|| format!("removing {}", amd.display()))?;
     if ember {
         // Nothing else in the image reads the blobs under usr/share: there is
@@ -75,15 +73,19 @@ pub(crate) fn take(variant: &Variant, rootfs: &Path) -> Result<Option<Vec<u8>>> 
         // into /lib/firmware) runs only from the package's scriptlet. The
         // configs, readmes and the licence under usr/share/doc stay.
         let caveats = rootfs.join(EMBER_CAVEATS);
-        for entry in fs::read_dir(&caveats).with_context(|| format!("reading {}", caveats.display()))? {
+        for entry in
+            fs::read_dir(&caveats).with_context(|| format!("reading {}", caveats.display()))?
+        {
             let blobs = entry?.path().join("intel-ucode");
             if blobs.is_dir() {
-                fs::remove_dir_all(&blobs).with_context(|| format!("removing {}", blobs.display()))?;
+                fs::remove_dir_all(&blobs)
+                    .with_context(|| format!("removing {}", blobs.display()))?;
             }
         }
         let common = rootfs.join("usr/share/microcode_ctl/intel-ucode");
         if common.is_dir() {
-            fs::remove_dir_all(&common).with_context(|| format!("removing {}", common.display()))?;
+            fs::remove_dir_all(&common)
+                .with_context(|| format!("removing {}", common.display()))?;
         }
     }
     let intel = rootfs.join("usr/lib/firmware/intel-ucode");
@@ -91,6 +93,72 @@ pub(crate) fn take(variant: &Variant, rootfs: &Path) -> Result<Option<Vec<u8>>> 
         fs::remove_dir_all(&intel).with_context(|| format!("removing {}", intel.display()))?;
     }
     Ok(Some(archive))
+}
+
+/// One checked archive of both vendors' microcode.
+fn assemble(intel: Vec<u8>, amd: Vec<u8>) -> Result<Vec<u8>> {
+    let archive =
+        recinit::microcode::early_archive(&[("GenuineIntel", intel), ("AuthenticAMD", amd)]);
+    let mut rest = archive.as_slice();
+    let vendors =
+        recinit::microcode::parse_prefix(&mut rest).context("checking the assembled microcode")?;
+    recinit::microcode::require_vendors(&vendors, OUTPUT)?;
+    Ok(archive)
+}
+
+/// [`take`] for AcornOS: the microcode of Alpine's two archives, which leave
+/// the tree.
+fn take_acorn(rootfs: &Path) -> Result<Vec<u8>> {
+    let intel = rootfs.join("boot/intel-ucode.img");
+    let amd = rootfs.join("boot/amd-ucode.img");
+    let member = |image: &Path, vendor: &str| -> Result<Vec<u8>> {
+        let bytes = fs::read(image).with_context(|| {
+            format!(
+                "reading {}: the base needs amd-ucode and intel-ucode for early CPU microcode",
+                image.display()
+            )
+        })?;
+        newc_member(&bytes, &format!("kernel/x86/microcode/{vendor}.bin"))
+            .map(<[u8]>::to_vec)
+            .with_context(|| {
+                format!(
+                    "{} is not a newc archive with {vendor}'s microcode",
+                    image.display()
+                )
+            })
+    };
+    let archive = assemble(
+        member(&intel, "GenuineIntel")?,
+        member(&amd, "AuthenticAMD")?,
+    )?;
+    for image in [&intel, &amd] {
+        fs::remove_file(image).with_context(|| format!("removing {}", image.display()))?;
+    }
+    Ok(archive)
+}
+
+/// The data of the member `wanted` of the uncompressed newc archive `archive`.
+fn newc_member<'a>(archive: &'a [u8], wanted: &str) -> Option<&'a [u8]> {
+    let mut rest = archive;
+    loop {
+        let header = rest
+            .get(..110)
+            .filter(|header| header.starts_with(b"070701"))?;
+        let field = |at: usize| {
+            usize::from_str_radix(std::str::from_utf8(&header[at..at + 8]).ok()?, 16).ok()
+        };
+        let (size, name_size) = (field(54)?, field(94)?);
+        let name = rest.get(110..110 + name_size)?.strip_suffix(b"\0")?;
+        // The name and the data each end on a multiple of four bytes.
+        let data = (110 + name_size).next_multiple_of(4);
+        if name == wanted.as_bytes() {
+            return rest.get(data..data + size);
+        }
+        if name == b"TRAILER!!!" {
+            return None;
+        }
+        rest = rest.get((data + size).next_multiple_of(4)..)?;
+    }
 }
 
 const EMBER_CAVEATS: &str = "usr/share/microcode_ctl/ucode_with_caveats";
@@ -122,7 +190,10 @@ fn intel_ember(rootfs: &Path) -> Result<Vec<u8>> {
     }
     for entry in fs::read_dir(&caveats).with_context(|| format!("reading {}", caveats.display()))? {
         let name = entry?.file_name();
-        if !["intel", "intel-06-8f-08", "intel-06-4f-01"].iter().any(|k| name == *k) {
+        if !["intel", "intel-06-8f-08", "intel-06-4f-01"]
+            .iter()
+            .any(|k| name == *k)
+        {
             bail!(
                 "{} holds a microcode caveat this builder has not judged: {}; read its config and readme, then add it to intel_ember in distro/builder/src/microcode.rs",
                 caveats.display(),
@@ -149,13 +220,15 @@ fn intel_ember(rootfs: &Path) -> Result<Vec<u8>> {
 /// Fail unless `path` starts with an early-microcode archive for both vendors:
 /// the check the builder runs on every initramfs it writes the prefix into.
 pub(crate) fn require_built(path: &Path) -> Result<()> {
-    let mut file =
-        fs::File::open(path).with_context(|| format!("reading {}", path.display()))?;
+    let mut file = fs::File::open(path).with_context(|| format!("reading {}", path.display()))?;
     let mut magic = [0u8; 6];
     file.read_exact(&mut magic)
         .with_context(|| format!("reading {}", path.display()))?;
     if &magic != b"070701" {
-        anyhow::bail!("{} has no early-microcode archive in front of its gzip stream", path.display());
+        anyhow::bail!(
+            "{} has no early-microcode archive in front of its gzip stream",
+            path.display()
+        );
     }
     file.rewind()
         .with_context(|| format!("reading {}", path.display()))?;

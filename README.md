@@ -375,7 +375,8 @@ base tree.
 
 ### sudo
 
-LevitateOS and EmberOS run sudo-rs (Rust); AcornOS has doas (`src/sudo_rs.rs`).
+LevitateOS and EmberOS run sudo-rs (Rust); AcornOS has doas beside
+Alpine's sudo-rs (`src/sudo_rs.rs`).
 
 - The pin is `os-recipes/sudo-rs/metadata.rhai`: upstream's release archive, one
   for both. It needs glibc 2.34. `sudo-rs.rhai` downloads it, through the download
@@ -447,8 +448,8 @@ The contribution queue owns current results and final delivery dependencies.
   starts `recguest` only when the machine has its virtio port. `recupdate`'s
   tree is made per init system (`install-tools.rhai`, `INIT`): on systemd its
   `recupdate-notice.service` and `.timer` (enabled), on OpenRC
-  `/etc/periodic/daily/recupdate-notice` (BusyBox's `crond`, enabled by
-  `installed-system.rhai`, runs it), the after-update check that runs once
+  `/etc/periodic/hourly/recupdate-notice` (BusyBox's `crond`, enabled by
+  `installed-system.rhai`, runs it; it checks once a day), the after-update check that runs once
   per release at boot (`recupdate-after-update.service`, enabled by a link
   under `/usr/lib/systemd/system/multi-user.target.wants/`, or
   `/etc/init.d/recupdate-after-update` in the `default` runlevel), on both the

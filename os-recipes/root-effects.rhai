@@ -6,8 +6,9 @@ const RECIPE_API = 1;
 // the whole-root caches the packages' scripts and triggers would have
 // rebuilt, which never run: GSettings schemas, GIO modules, GdkPixbuf
 // loaders, GTK input methods, the MIME database, the font caches and the
-// X server's font indexes, icon caches, the desktop database and systemd's
-// hardware database. Each runs only where the root has its tool and its files.
+// X server's font indexes, icon caches, the desktop database, udev's
+// hardware database and the manual's search database. Each runs only where the
+// root has its tool and its files.
 //
 // Every tool is the root's own, run through the root's own dynamic loader
 // with the root's libraries first (the libc's loader names which: glibc on
@@ -249,17 +250,41 @@ fn desktop_database(job) {
 // phones and players, drawing tablets, batteries. The base ships its own as
 // usr/lib/udev/hwdb.bin, which stays; systemd reads this path before it. The
 // sources are copied, not linked: with --root the tool reads an absolute link
-// as a path inside that root. AcornOS' eudev has no such program.
+// as a path inside that root. AcornOS' eudev has udevadm for it, whose database
+// goes to usr/lib/udev/hwdb.bin, which eudev reads after /etc/udev/hwdb.bin.
 fn hardware_database(job) {
     let sources = "usr/lib/udev/hwdb.d";
     let tool = program(job, ["systemd-hwdb"]);
+    let args = ["update"];
+    let database = "usr/lib/systemd/hwdb/hwdb.bin";
+    if tool == "" && is_file(join_path(job.root, "bin/udevadm")) {
+        tool = "bin/udevadm";
+        args = ["hwdb", "--update"];
+        database = "usr/lib/udev/hwdb.bin";
+    }
     if tool == "" || !is_dir(join_path(job.root, sources)) { return; }
     let work = join_path(job.scratch, "hwdb");
     if exists(work) { rm(work); }
     mkdir(join_path(work, sources));
     copy_tree_contents(join_path(job.root, sources), join_path(work, sources));
-    run(job, tool, ["update", "--usr", "--root=" + work]);
-    keep(job, join_path(work, "usr/lib/udev/hwdb.bin"), "usr/lib/systemd/hwdb/hwdb.bin");
+    run(job, tool, args + ["--usr", "--root=" + work]);
+    keep(job, join_path(work, "usr/lib/udev/hwdb.bin"), database);
+}
+
+// What apropos, whatis and `man -k` search, from mandoc's makewhatis on
+// AcornOS. The pages are copied, not linked: it passes over a page whose real
+// path is outside the folder it is given. LevitateOS and EmberOS have man-db,
+// which keeps its own in /var.
+fn manual_index(job) {
+    let tool = "usr/sbin/makewhatis";
+    let pages = "usr/share/man";
+    if !is_file(join_path(job.root, tool)) || !is_dir(join_path(job.root, pages)) { return; }
+    let work = join_path(job.scratch, "man");
+    if exists(work) { rm(work); }
+    mkdir(work);
+    copy_tree_contents(join_path(job.root, pages), work);
+    run(job, tool, ["-T", "utf8", work]);
+    keep(job, join_path(work, "mandoc.db"), pages + "/mandoc.db");
 }
 
 fn build(src, out) {
@@ -279,4 +304,5 @@ fn build(src, out) {
     icon_caches(job);
     desktop_database(job);
     hardware_database(job);
+    manual_index(job);
 }

@@ -7,8 +7,19 @@ import "system-files.rhai" as system;
 // packages seed their own "audit off" sample there; that leaves auditd running
 // without useful records. These rules watch authentication/configuration
 // changes, module loads and privileged executions without turning auditd into
-// an unbounded syscall logger.
-fn baseline_rules() {
+// an unbounded syscall logger. `init` names the service files to watch: auditctl
+// stops at the first rule it cannot load, and a watch in a folder that is not
+// there is one.
+fn baseline_rules(init) {
+    let services = if init == "openrc" {
+        "-w /etc/doas.conf -p wa -k scope\n" +
+        "-w /etc/doas.d -p wa -k scope\n" +
+        "-w /etc/init.d -p wa -k openrc\n" +
+        "-w /etc/runlevels -p wa -k openrc\n" +
+        "-w /etc/conf.d -p wa -k openrc\n"
+    } else {
+        "-w /etc/systemd/system -p wa -k systemd\n"
+    };
     "## LevitateOS baseline audit rules. See auditctl(8) and audit.rules(7).\n" +
     "-D\n" +
     "-b 8192\n" +
@@ -25,7 +36,7 @@ fn baseline_rules() {
     "-w /etc/security -p wa -k security\n" +
     "-w /etc/ssh/sshd_config -p wa -k sshd\n" +
     "-w /etc/ssh/sshd_config.d -p wa -k sshd\n" +
-    "-w /etc/systemd/system -p wa -k systemd\n" +
+    services +
     "-w /etc/audit -p wa -k audit\n" +
     "-a always,exit -F arch=b64 -S init_module,finit_module,delete_module -F key=module-load\n" +
     "-a always,exit -F arch=b32 -S init_module,finit_module,delete_module -F key=module-load\n" +
@@ -36,7 +47,7 @@ fn baseline_rules() {
 // What audit's scriptlet does on a new install (it seeds the rules directory
 // with the package's "audit off" sample when it is empty), and what augenrules
 // would then write: the concatenated /etc/audit/audit.rules.
-fn audit_rules_file(root) {
+fn audit_rules_file(root, init) {
     let conf = join_path(root, "etc/audit/auditd.conf");
     let dir = join_path(root, "etc/audit/rules.d");
     if !is_file(conf) { return; }
@@ -44,7 +55,7 @@ fn audit_rules_file(root) {
     // The scriptlet's test (`ls` of the directory is empty): seed our baseline
     // rules instead of the package's "audit off" sample.
     if trim(shell_output("ls '" + dir + "'")) == "" {
-        system::put(root, "etc/audit/rules.d/10-base.rules", baseline_rules(), 0o640);
+        system::put(root, "etc/audit/rules.d/10-base.rules", baseline_rules(init), 0o640);
     }
     // The *.rules files in version order (sort -V), their contents joined as
     // cat joins them, with no newline added between files.

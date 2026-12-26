@@ -42,7 +42,16 @@ fn package_effects(root) {
     busybox_applets(root, desktop_lock::commands());
     script_accounts(root);
     drop_stock_guest(root);
+    pam_stack(root);
     agent_mark(root);
+    // sshd.pam for the lockout and the session of an SSH login; port forwarding
+    // as on the other systems (Alpine's own file, read later, turns it off).
+    system::sshd_hardening(root, "UsePAM yes\nAllowTcpForwarding yes\n");
+    // Marvell's firmware for switches and network processors, 72 of the
+    // package's 78 MB; its WiFi and Bluetooth firmware stays.
+    for path in ["prestera", "cpt*"] { rm(join_path(root, "lib/firmware/mrvl/" + path)); }
+    progress(0, 0, "package effects: password dictionary (create-cracklib-dict)");
+    password_dictionary(root);
     progress(0, 0, "package effects: audit rules");
     audit_rules(root);
     progress(0, 0, "package effects: core utilities");
@@ -63,6 +72,71 @@ fn gnu_coreutils(root) {
         }
     }
     paths
+}
+
+// The packages' PAM file `name` with the line `line` replaced by `lines`.
+fn pam_edit(root, name, line, lines) {
+    let path = "etc/pam.d/" + name;
+    if !is_file(join_path(root, path)) { path = "usr/lib/pam.d/" + name; }
+    if !is_file(join_path(root, path)) { throw "the locked packages lack /" + path; }
+    let text = read_file(join_path(root, path));
+    if text.split(line + "\n").len() != 2 { throw "/" + path + " no longer has the line `" + line + "`"; }
+    // In /etc, which PAM reads before /usr/lib/pam.d, also for an include.
+    system::put(root, "etc/pam.d/" + name, text.replace(line + "\n", lines), 0o644);
+}
+
+// Alpine's PAM stacks with what the RPM systems have (rpm-effects.rhai,
+// pam_stack): five wrong passwords lock an account for 15 minutes, never root's;
+// an empty password opens nothing; a new password has to pass pam_pwquality,
+// which only warns root, and so the installer's chpasswd.
+fn pam_stack(root) {
+    for name in ["pam_faillock.so", "pam_pwquality.so", "pam_loginuid.so"] {
+        if !is_file(join_path(root, "usr/lib/security/" + name)) { throw "the locked packages lack " + name; }
+    }
+    // Alpine's lines after pam_unix (pam_nologin, the desktop's keyrings) have to
+    // run after a right password. So it jumps over the line that counts a wrong
+    // one and ends the stack, and `sufficient`, which would end it too, is not used.
+    let faillock = "audit deny=5 unlock_time=900\n";
+    pam_edit(root, "base-auth", "auth required pam_unix.so nullok",
+        "auth required pam_faillock.so preauth silent " + faillock +
+        "auth [success=1 default=bad] pam_unix.so\n" +
+        "auth [default=die] pam_faillock.so authfail " + faillock +
+        "auth required pam_faillock.so authsucc " + faillock);
+    pam_edit(root, "base-account", "account required pam_unix.so",
+        "account required pam_faillock.so\naccount required pam_unix.so\n");
+    pam_edit(root, "base-password", "password required pam_unix.so nullok sha512 shadow",
+        "password requisite pam_pwquality.so try_first_pass local_users_only retry=3 authtok_type=\n" +
+        "password required pam_unix.so nullok sha512 shadow use_authtok\n");
+    // The audit login id. Optional: the baseline audit rules make it immutable,
+    // and a service that a person restarted has theirs already.
+    let loginuid = "session   optional   pam_loginuid.so\n";
+    let include = "session   include    base-session";
+    pam_edit(root, "login", include, loginuid + include + "\n");
+    include = "session   include   base-session";
+    pam_edit(root, "sshd", include, loginuid + include + "\n");
+    // `su -` with the session of Alpine's su: base-session has pam_elogind, which
+    // would take the root of an AI's `sudo su -` out of its mark (agent_mark).
+    pam_edit(root, "su-l", "session  include    base-session", "session  include    base-session-noninteractive\n");
+}
+
+// What cracklib's trigger does: the dictionary pam_pwquality looks a new
+// password up in, from the packages' word lists. Without it every new password
+// of a person is refused. The pipeline is cracklib-format's.
+fn password_dictionary(root) {
+    let loader = join_path(root, "lib/ld-musl-x86_64.so.1");
+    let words = join_path(root, "usr/share/cracklib");
+    if !is_file(join_path(root, "usr/sbin/cracklib-packer")) || !is_file(join_path(words, "cracklib-words.gz")) {
+        throw "the locked packages lack cracklib's packer or its word list";
+    }
+    chmod(loader, 0o755);
+    let run = "'" + loader + "' --library-path '" + join_path(root, "lib") + ":" + join_path(root, "usr/lib") + "' '" + root;
+    shell("set -o pipefail; export LC_ALL=C; " + run + "/bin/gzip' -cdf '" + words + "'/*.gz | grep -a -v '^#' | tr '[A-Z]' '[a-z]' | " +
+        "tr -cd '\\n[:graph:]' | cut -c 1-1022 | grep -v '^$' | sort -u | " + run + "/usr/sbin/cracklib-packer' '" + words + "/pw_dict' >/dev/null");
+    for part in ["hwm", "pwd", "pwi"] {
+        let file = "usr/share/cracklib/pw_dict." + part;
+        if !is_file(join_path(root, file)) { throw "cracklib-packer made no /" + file; }
+        target_mode(root, file, 0o644);
+    }
 }
 
 // The check of the person's AI mark in sudo-rs (docs/ai-accounts.md, section
@@ -112,7 +186,7 @@ fn agent_mark(root) {
 // AcornOS rules.d is not recompiled at boot.
 fn audit_rules(root) {
     if !is_file(join_path(root, "usr/sbin/auditctl")) || !is_file(join_path(root, "etc/init.d/auditd")) { return; }
-    audit::audit_rules_file(root);
+    audit::audit_rules_file(root, "openrc");
 }
 
 // Alpine's base layout (alpine-baselayout-data) ships a user `guest` (uid

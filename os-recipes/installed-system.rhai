@@ -50,7 +50,7 @@ fn openrc_runlevel(service) {
         devfs: "sysinit", dmesg: "sysinit", udev: "sysinit", "udev-trigger": "sysinit",
         "udev-settle": "sysinit", "dm-change": "sysinit",
         modules: "boot", sysctl: "boot", hostname: "boot", bootmisc: "boot", loopback: "boot", syslog: "boot",
-        klogd: "boot",
+        klogd: "boot", swap: "boot", "zram-swap": "boot", rfkill: "boot", "backlight-state": "boot",
         hwclock: "boot", seedrng: "boot", loadkeys: "boot",
         "recipe-system-setup": "boot",
         "ca-anchors": "boot", "mount-ro": "shutdown", killprocs: "shutdown", savecache: "shutdown", "unmount-settings": "shutdown"
@@ -80,27 +80,27 @@ fn enable(root, init, service) {
 
 // The init system's own boot services. systemd brings up `lo` itself; OpenRC's
 // `loopback` does (NetworkManager, when the `network` group is installed, leaves
-// lo alone), so it owns loopback there.
+// lo alone), so it owns loopback there. `swap` turns on the swap in fstab and
+// `rfkill` keeps a radio off that was switched off; systemd does both itself.
 fn base_services(init) {
     check_init(init);
     if init == "systemd" { [] }
     else { ["devfs", "dmesg", "udev", "udev-trigger", "modules", "sysctl", "hostname", "bootmisc", "loopback",
-            "syslog", "klogd", "hwclock", "seedrng", "mount-ro", "killprocs"] }
+            "syslog", "klogd", "hwclock", "seedrng", "swap", "rfkill", "mount-ro", "killprocs"] }
 }
 
 // What every system runs, by its service names: time sync (chrony), the
-// audit daemon and the D-Bus system bus. systemd starts D-Bus from its socket,
-// which the RPM backend links. systemd also runs smartd, which puts a failing
-// disk in the journal: its unit is skipped in a virtual machine, and the
-// packaged `-q never` keeps it running where no disk has SMART. AcornOS goes
-// without: Alpine's init script passes no `-q never`, so smartd would end
-// there and show as crashed. On OpenRC also BusyBox's crond, which runs
-// root's crontab and with it /etc/periodic (the daily release notice,
-// `recupdate-notice`, is a periodic job there; systemd runs it from a timer).
+// audit daemon, the D-Bus system bus and smartd, which puts a failing disk in
+// the log. systemd starts D-Bus from its socket, which the RPM backend links.
+// `-q never` keeps smartd running where no disk has SMART: the RPM packages
+// pass it, and `fast_boot_shutdown` sets it for Alpine's init script. On
+// OpenRC also BusyBox's crond, which runs root's crontab and with it
+// /etc/periodic (the daily release notice, `recupdate-notice`, and the weekly
+// TRIM are periodic jobs there; systemd runs them from timers).
 // sshd is installed but starts only when the user enables it.
 fn capability_services(init) {
     check_init(init);
-    if init == "systemd" { ["chronyd", "auditd", "smartd"] } else { ["chronyd", "auditd", "dbus", "crond"] }
+    if init == "systemd" { ["chronyd", "auditd", "smartd"] } else { ["chronyd", "auditd", "smartd", "dbus", "crond"] }
 }
 
 // BusyBox's syslogd (OpenRC only; the journal's settings are below) keeps
@@ -128,17 +128,20 @@ fn boot_target(root, init) {
         };
         link(root, "etc/systemd/system/default.target", target);
     } else {
-        // Enable parallel OpenRC service startup on AcornOS.
+        // OpenRC's settings, each in place of its commented default: services
+        // start in parallel; what they print at boot is kept in
+        // /var/log/rc.log; and they, so every login too, may raise their
+        // limit of open files as far as under systemd (the soft limit stays).
         let rc_conf = join_path(root, "etc/rc.conf");
-        let existing = if is_file(rc_conf) { read_file(rc_conf) } else { "" };
-        if !existing.contains("\nrc_parallel=\"YES\"") && !existing.starts_with("rc_parallel=\"YES\"") {
-            let updated = if existing.contains("#rc_parallel=\"NO\"") {
-                existing.replace("#rc_parallel=\"NO\"", "rc_parallel=\"YES\"")
-            } else {
-                existing + "\nrc_parallel=\"YES\"\n"
-            };
-            write_file(rc_conf, updated);
+        let text = if is_file(rc_conf) { read_file(rc_conf) } else { "" };
+        for setting in [["#rc_parallel=\"NO\"", "rc_parallel=\"YES\""],
+                        ["#rc_logger=\"NO\"", "rc_logger=\"YES\""],
+                        ["#rc_ulimit=\"-u 30\"", "rc_ulimit=\"-Hn 524288\""]] {
+            if ("\n" + text).contains("\n" + setting[1]) { continue; }
+            text = if text.contains(setting[0]) { text.replace(setting[0], setting[1]) }
+                else { text + "\n" + setting[1] + "\n" };
         }
+        write_file(rc_conf, text);
     }
 }
 
@@ -419,14 +422,9 @@ fn admin_rule(root) {
     let file = read_file(INPUTS.admin_rule_file).trim();
     let rule = read_file(INPUTS.admin_rule).trim() + "\n";
     // AcornOS's doas reads this file and then /etc/doas.d/*.conf, which starts
-    // empty. Give the wheel group the same passwordless rule for Recipe's
-    // restricted guard that sudoers gets from
-    // `recipe runtime stage --sudoers wheel`. The guard itself allows only
-    // Recipe's instance verbs on its own roots.
-    if file == "etc/doas.conf" {
-        directory(root, "etc/doas.d", 0o750);
-        rule += "permit nopass :wheel cmd /usr/libexec/recipe/recipe-ginux-guard\n";
-    }
+    // empty. Recipe's guard has no rule here: Recipe runs it through sudo,
+    // which tells it who called.
+    if file == "etc/doas.conf" { directory(root, "etc/doas.d", 0o750); }
     put(root, file, rule, 0o440);
 }
 
@@ -600,14 +598,48 @@ fn chrony_pools(root, init) {
     }
 }
 
-// Compressed RAM swap (systemd only): zram-generator makes a zstd zram
-// device from this configuration, sized at the smaller of RAM and 8 GiB and
-// used before any disk swap (priority 100). The generator runs at every
-// boot, so the file alone enables it; nothing links a unit. Hibernation
-// stays off, so swap is only memory pressure relief, never resume.
+// Compressed RAM swap: a zstd zram device, sized at the smaller of RAM and
+// 8 GiB and used before any disk swap (priority 100). On systemd
+// zram-generator makes it from this configuration at every boot, so the file
+// alone enables it; nothing links a unit. OpenRC has our own service.
+// Hibernation stays off, so swap is only memory pressure relief, never resume.
 fn zram_swap(root, init) {
     check_init(init);
-    if init != "systemd" { return; }
+    if init == "openrc" {
+        let service = "#!/sbin/openrc-run\n";
+        service += "description=\"Compressed swap in RAM\"\n";
+        service += "\n";
+        service += "depend() {\n";
+        service += "    after modules\n";
+        service += "    keyword -lxc -docker -podman\n";
+        service += "}\n";
+        service += "\n";
+        service += "start() {\n";
+        service += "    ebegin \"Turning on compressed swap in RAM\"\n";
+        service += "    size=$(awk '/^MemTotal:/ { print ($2 < 8388608 ? $2 : 8388608) }' /proc/meminfo)\n";
+        service += "    if dev=$(zramctl --find --size \"${size}KiB\" --algorithm zstd); then\n";
+        service += "        if mkswap \"$dev\" >/dev/null && swapon -p 100 \"$dev\"; then\n";
+        service += "            echo \"$dev\" >/run/zram-swap\n";
+        service += "        else\n";
+        service += "            zramctl --reset \"$dev\"\n";
+        service += "        fi\n";
+        service += "    fi\n";
+        service += "    [ -s /run/zram-swap ] || ewarn \"There is no compressed swap\"\n";
+        service += "    eend 0\n";
+        service += "}\n";
+        service += "\n";
+        service += "stop() {\n";
+        service += "    [ -s /run/zram-swap ] || return 0\n";
+        service += "    read -r dev </run/zram-swap\n";
+        service += "    # The swap service may have turned it off already.\n";
+        service += "    swapoff \"$dev\" 2>/dev/null\n";
+        service += "    zramctl --reset \"$dev\" && rm -f /run/zram-swap\n";
+        service += "    return 0\n";
+        service += "}\n";
+        put(root, "etc/init.d/zram-swap", service, 0o755);
+        enable(root, init, "zram-swap");
+        return;
+    }
     if !is_file(join_path(root, "usr/lib/systemd/system-generators/zram-generator")) {
         throw "the installed system lacks zram-generator, which provides the zram swap device";
     }
@@ -616,17 +648,97 @@ fn zram_swap(root, init) {
         0o644);
 }
 
-// Weekly TRIM of every mounted filesystem that supports it (systemd only):
-// util-linux's own timer, enabled the way recupdate-notice's timer is.
+// Weekly TRIM of every mounted filesystem that supports it: on systemd
+// util-linux's own timer, enabled the way recupdate-notice's timer is; on
+// OpenRC a job of BusyBox's crond, which never makes up for a missed time.
 fn trim_timer(root, init) {
     check_init(init);
-    if init != "systemd" { return; }
+    if init == "openrc" {
+        let job = "#!/bin/sh\n";
+        job += "# Weekly TRIM. An hourly job, so that a computer that is off at night gets it too.\n";
+        job += "[ -z \"$(find /var/lib/fstrim.stamp -mtime -7 2>/dev/null)\" ] || exit 0\n";
+        job += "/sbin/fstrim -a\n";
+        job += "touch /var/lib/fstrim.stamp\n";
+        put(root, "etc/periodic/hourly/fstrim", job, 0o755);
+        return;
+    }
     if !is_file(join_path(root, "usr/lib/systemd/system/fstrim.timer")) {
         throw "the installed system lacks fstrim.timer, which trims mounted filesystems weekly";
     }
     let wants = join_path(root, "etc/systemd/system/timers.target.wants/fstrim.timer");
     mkdir(dirname(wants));
     ln_force("/usr/lib/systemd/system/fstrim.timer", wants);
+}
+
+// What systemd brings to the other systems by itself, for OpenRC.
+fn openrc_parity(root, init) {
+    check_init(init);
+    if init != "openrc" { return; }
+    // The kernel settings systemd ships that Alpine's 00-alpine.conf lacks.
+    // Magic SysRq may only sync: the kernel's default lets anyone at the
+    // keyboard kill every program, from the locked screen too.
+    put(root, "usr/lib/sysctl.d/50-default.conf",
+        "kernel.sysrq = 16\nkernel.kptr_restrict = 1\nfs.protected_fifos = 1\nfs.protected_regular = 1\nvm.max_map_count = 1048576\n", 0o644);
+    // systemd-backlight. Alpine's own `backlight` service leaves the keyboard
+    // out and fails on a computer without a backlight. As with systemd, a
+    // screen gets at least 5%: 0 turns some panels off.
+    let backlight = "#!/sbin/openrc-run\n";
+    backlight += "description=\"Keep the brightness of the screen and the keyboard over a restart\"\n";
+    backlight += "\n";
+    backlight += "depend() {\n";
+    backlight += "    need localmount\n";
+    backlight += "    after udev-settle\n";
+    backlight += "}\n";
+    backlight += "\n";
+    backlight += "start() {\n";
+    backlight += "    for dev in /sys/class/backlight/* /sys/class/leds/*kbd_backlight*; do\n";
+    backlight += "        saved=/var/lib/backlight/${dev##*/}\n";
+    backlight += "        [ -e \"$dev/brightness\" ] && [ -s \"$saved\" ] || continue\n";
+    backlight += "        read -r level <\"$saved\"\n";
+    backlight += "        read -r max <\"$dev/max_brightness\"\n";
+    backlight += "        [ \"$level\" -le \"$max\" ] || continue\n";
+    backlight += "        case \"$dev\" in /sys/class/backlight/*)\n";
+    backlight += "            min=$((max / 20))\n";
+    backlight += "            [ \"$min\" -ge 1 ] || min=1\n";
+    backlight += "            [ \"$level\" -ge \"$min\" ] || level=$min ;;\n";
+    backlight += "        esac\n";
+    backlight += "        echo \"$level\" >\"$dev/brightness\"\n";
+    backlight += "    done 2>/dev/null\n";
+    backlight += "    return 0\n";
+    backlight += "}\n";
+    backlight += "\n";
+    backlight += "stop() {\n";
+    backlight += "    for dev in /sys/class/backlight/* /sys/class/leds/*kbd_backlight*; do\n";
+    backlight += "        [ -e \"$dev/brightness\" ] || continue\n";
+    backlight += "        mkdir -p /var/lib/backlight && cat \"$dev/brightness\" >\"/var/lib/backlight/${dev##*/}\"\n";
+    backlight += "    done\n";
+    backlight += "    return 0\n";
+    backlight += "}\n";
+    put(root, "etc/init.d/backlight-state", backlight, 0o755);
+    enable(root, init, "backlight-state");
+    // systemd-pstore.
+    let pstore = "#!/sbin/openrc-run\n";
+    pstore += "description=\"Save the kernel's crash records from the firmware\"\n";
+    pstore += "\n";
+    pstore += "depend() {\n";
+    pstore += "    need localmount\n";
+    pstore += "    after udev-settle\n";
+    pstore += "}\n";
+    pstore += "\n";
+    pstore += "start() {\n";
+    pstore += "    set -- /sys/fs/pstore/*\n";
+    pstore += "    [ -e \"$1\" ] || return 0\n";
+    pstore += "    dir=/var/lib/pstore/$(date -u +%Y-%m-%dT%H%M%SZ)\n";
+    pstore += "    ebegin \"Saving the kernel's crash records in $dir\"\n";
+    pstore += "    mkdir -p -m 0700 \"$dir\"\n";
+    pstore += "    # Removing a record frees its firmware variable, so only after its copy.\n";
+    pstore += "    for record; do\n";
+    pstore += "        cp \"$record\" \"$dir/\" && rm -f \"$record\"\n";
+    pstore += "    done\n";
+    pstore += "    eend 0\n";
+    pstore += "}\n";
+    put(root, "etc/init.d/pstore-save", pstore, 0o755);
+    enable(root, init, "pstore-save");
 }
 
 // The variant's mark (the builder's `logo_*` inputs) as the icon
@@ -726,10 +838,12 @@ fn unmount_settings(root, init) {
 // limits stay (90 s): on a slow disk a shorter one turns a late device into
 // the emergency shell, and at shutdown it kills a database that is writing.
 //
-// systemd: smartd starts after everything else, because it wakes every disk.
+// smartd starts after everything else (on OpenRC after the login screen),
+// because it wakes every disk.
 //
 // OpenRC (AcornOS): killprocs gives a program 2 s to end, chronyd starts with
-// FAST_STARTUP, and poweroff, reboot and halt are links to /usr/bin/rec-power,
+// FAST_STARTUP, bootmisc empties /tmp (a tmpfs on the RPM systems and on A/B),
+// and poweroff, reboot, halt and shutdown are links to /usr/bin/rec-power,
 // which runs `/sbin/openrc shutdown` without the fixed 2 s sleep of BusyBox
 // init.
 fn fast_boot_shutdown(root, init) {
@@ -741,14 +855,18 @@ fn fast_boot_shutdown(root, init) {
     }
     put(root, "etc/conf.d/killprocs", "killall5_opts=\"$( [ -r /run/rec-power.pid ] && printf -- '-o %s' \"$(cat /run/rec-power.pid)\" )\"\nkill_delay=2\n", 0o644);
     put(root, "etc/conf.d/chronyd", "FAST_STARTUP=\"yes\"\n", 0o644);
+    put(root, "etc/conf.d/smartd", "SMARTD_OPTS=\"-q never\"\nrc_after=\"reclogin\"\n", 0o644);
+    put(root, "etc/conf.d/bootmisc", "clean_tmp_dirs=\"/tmp\"\nwipe_tmp=\"YES\"\nlog_dmesg=\"YES\"\n", 0o644);
+    // Without a saved radio, Alpine's restore prints errors at every boot.
+    put(root, "etc/conf.d/rfkill", "RESTORE_ON_START=\"yes\"\nSAVE_ON_STOP=\"yes\"\n[ -n \"$(ls -A /var/lib/rfkill 2>/dev/null)\" ] || RESTORE_ON_START=\"no\"\n", 0o644);
     // CONFIG_RTC_HCTOSYS=y already loads UTC from /dev/rtc0 before PID 1.
     put(root, "etc/conf.d/hwclock", "clock=\"UTC\"\nclock_hctosys=\"NO\"\n", 0o644);
-    for cmd in ["poweroff", "reboot", "halt"] {
+    for cmd in ["poweroff", "reboot", "halt", "shutdown"] {
         let p = join_path(root, "sbin/" + cmd);
         if exists(p) || shell_status("[ -L '" + p + "' ]") == 0 { rm(p); }
     }
     target_finalize(root);
-    for cmd in ["poweroff", "reboot", "halt"] {
+    for cmd in ["poweroff", "reboot", "halt", "shutdown"] {
         link(root, "sbin/" + cmd, "/usr/bin/rec-power");
     }
 }
@@ -794,6 +912,7 @@ fn apply(root, init) {
     chrony_pools(root, init);
     zram_swap(root, init);
     trim_timer(root, init);
+    openrc_parity(root, init);
     dm_change(root, init);
     unmount_settings(root, init);
     fast_boot_shutdown(root, init);

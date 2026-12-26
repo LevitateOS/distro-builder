@@ -74,12 +74,29 @@ const REMOVE: &[&str] = &[
     "usr/bin/recmcp",
     "etc/codex/config.toml",
     "etc/profile.d/recmcp-connect.sh",
+    "etc/bash/recmcp-connect.sh",
     // No kernel to boot: modules (plus Acorn's legacy `/lib` view of them).
     "usr/lib/modules",
     "lib/modules",
     // No hardware to drive from a container: firmware.
     "lib/firmware",
     "usr/lib/firmware",
+    // Nor devices to name: udev's hardware database.
+    "usr/lib/udev/hwdb.d",
+    // Nor swap, radios, backlights, crash records or disks to look after:
+    // AcornOS's services and jobs for them.
+    "etc/periodic/hourly/fstrim",
+    "etc/init.d/zram-swap",
+    "etc/runlevels/boot/zram-swap",
+    "etc/runlevels/boot/swap",
+    "etc/conf.d/rfkill",
+    "etc/runlevels/boot/rfkill",
+    "etc/init.d/backlight-state",
+    "etc/runlevels/boot/backlight-state",
+    "etc/init.d/pstore-save",
+    "etc/runlevels/default/pstore-save",
+    "etc/conf.d/smartd",
+    "etc/runlevels/default/smartd",
     // No bootloader: the systemd-boot binary and the UKI stub the ISO's UKIs
     // are built on.
     "usr/lib/systemd/boot/efi/systemd-bootx64.efi",
@@ -101,7 +118,7 @@ const REMOVE_TOOLS: &[&str] = &[
     "usr/bin/recupdate",
     "etc/init.d/recupdate-after-update",
     "etc/runlevels/default/recupdate-after-update",
-    "etc/periodic/daily/recupdate-notice",
+    "etc/periodic/hourly/recupdate-notice",
     "etc/xdg/autostart/recupdate-notify.desktop",
     "usr/lib/systemd/system/recupdate-notice.service",
     "usr/lib/systemd/system/recupdate-notice.timer",

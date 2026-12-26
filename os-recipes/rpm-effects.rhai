@@ -52,7 +52,7 @@ fn package_effects(root) {
         system::put(root, "etc/pam.d/" + name, "#%PAM-1.0\nauth required pam_debug.so auth=authinfo_unavail\n", 0o644);
     }
     name_services(root);
-    sshd_hardening(root);
+    system::sshd_hardening(root, "");
     progress(0, 0, "package effects: CA trust (update-ca-trust)");
     ca_trust(root);
     trust_module(root);
@@ -151,29 +151,6 @@ fn pam_stack(root) {
     text = text.replace(home_pw,
         home_pw + "password  requisite  pam_pwquality.so try_first_pass local_users_only retry=3 authtok_type=\n");
     text
-}
-
-// SSH is installed but off by default; these settings apply as soon as an
-// administrator enables it, without disabling password login (a fresh server
-// may have no authorised key yet).
-fn sshd_hardening(root) {
-    let ssh = join_path(root, "etc/ssh");
-    if !is_dir(ssh) { return; }
-    let dir = join_path(ssh, "sshd_config.d");
-    if !is_dir(dir) { system::directory(root, "etc/ssh/sshd_config.d", 0o755); }
-    // sshd keeps the first value it reads, and the distro drop-ins start at 40;
-    // this file must sort before them so X11Forwarding no wins over 50-redhat.conf.
-    system::put(root, "etc/ssh/sshd_config.d/10-hardening.conf",
-        "# LevitateOS SSH hardening. sshd_config includes this directory; this file is read first.\n" +
-        "PermitRootLogin prohibit-password\n" +
-        "PasswordAuthentication yes\n" +
-        "KbdInteractiveAuthentication no\n" +
-        "PermitEmptyPasswords no\n" +
-        "X11Forwarding no\n" +
-        "MaxAuthTries 4\n" +
-        "LoginGraceTime 30\n" +
-        "ClientAliveInterval 300\n" +
-        "ClientAliveCountMax 2\n", 0o600);
 }
 
 // /etc/nsswitch.conf as authselect's scriptlet makes it from its default
@@ -297,7 +274,7 @@ fn audit_rules(root) {
                  "printf \"%s\\n\", minus_e;", "chmod 0640 ${DestinationFile}"] {
         if !script.contains(part) { throw "the locked augenrules no longer does `" + part + "`; rewrite audit_rules"; }
     }
-    audit::audit_rules_file(root);
+    audit::audit_rules_file(root, "systemd");
 }
 
 // What ca-certificates' scriptlet and file trigger do: `update-ca-trust

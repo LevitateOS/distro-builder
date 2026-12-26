@@ -16,8 +16,8 @@ const RECIPE_API = 1;
 // recupdate (the release checker every installed system has) also installs its
 // `dist` input (tools/recupdate/dist) for the init system the INIT define names:
 // on systemd the daily notice's service and timer, the timer enabled; on OpenRC
-// the notice as the periodic job /etc/periodic/daily/recupdate-notice (BusyBox's
-// crond runs it); on both the per-user autostart entry, and the after-update check
+// the notice as the periodic job /etc/periodic/hourly/recupdate-notice (BusyBox's
+// crond runs it; it checks once a day); on both the per-user autostart entry, and the after-update check
 // that runs once per release at boot (on systemd its service, enabled by a link
 // under /usr/lib/systemd/system so the base carries it; on OpenRC its script in
 // the default runlevel). Its `keys` input holds
@@ -230,7 +230,7 @@ fn recupdate_files() {
         files.push([join_path(dist, "recupdate-notice.timer"), "usr/lib/systemd/system/recupdate-notice.timer", 0o644]);
         files.push([join_path(dist, "recupdate-after-update.service"), "usr/lib/systemd/system/recupdate-after-update.service", 0o644]);
     } else if init == "openrc" {
-        files.push([join_path(dist, "recupdate-notice.periodic"), "etc/periodic/daily/recupdate-notice", 0o755]);
+        files.push([join_path(dist, "recupdate-notice.periodic"), "etc/periodic/hourly/recupdate-notice", 0o755]);
         files.push([join_path(dist, "recupdate-after-update.openrc"), "etc/init.d/recupdate-after-update", 0o755]);
     } else {
         throw "recupdate packaging requires INIT (systemd or openrc), not '" + init + "'";
@@ -330,6 +330,13 @@ fn recagent_files() {
      ["recagent-notice.desktop", "etc/xdg/autostart/recagent-notice.desktop"]]
 }
 fn recagent_units() { if DEFINES.INIT == "openrc" { ["recagent"] } else { ["recagent.socket", "recagent-stop.socket", "recagent-rules.socket", "recagent-watch.path"] } }
+// Alpine's non-login bash (a terminal window) reads etc/bash, not profile.d, so
+// OpenRC systems have a profile.d script there too. A login shell reads both
+// folders: the copy leaves it to profile.d.
+fn terminal_copy(root, name) {
+    put(root, "etc/bash/" + name,
+        "shopt -q login_shell && return\n" + read_file(join_path(root, "etc/profile.d/" + name)), 0o644);
+}
 fn recagent_enabled(unit) {
     if DEFINES.INIT == "openrc" { return "etc/runlevels/default/" + unit; }
     let target = if unit.ends_with(".path") { "paths" } else { "sockets" };
@@ -341,6 +348,7 @@ fn install_recagent(root) {
     for file in recagent_files() {
         put(root, file[1], read_file(join_path(INPUTS.dist, file[0])), if file[1].starts_with("etc/init.d/") { 0o755 } else { 0o644 });
     }
+    if DEFINES.INIT == "openrc" { terminal_copy(root, "recagent-notice.sh"); }
     // Enabled from /usr/lib with systemd, a base path: every update carries the link.
     for unit in recagent_units() {
         let link = join_path(root, recagent_enabled(unit));
@@ -351,8 +359,8 @@ fn install_recagent(root) {
 
 // recmcp's system files for the INIT define, from recmcp's `system/` folder
 // at the pinned commit (`dist` input): the user units and Codex's config on
-// systemd systems (LevitateOS, EmberOS), the profile script and Codex's
-// config on OpenRC (AcornOS). Every file under the folder is copied by tree,
+// systemd systems (LevitateOS, EmberOS), the profile script (also for
+// terminals) and Codex's config on OpenRC (AcornOS). Every file under the folder is copied by tree,
 // so the unit files are not named here.
 fn install_recmcp(root) {
     if INPUTS.dist == () { throw "recmcp packaging requires the dist input (tools/recmcp/system)"; }
@@ -371,6 +379,7 @@ fn install_recmcp(root) {
         if !is_dir(profile) { throw "recmcp's system/ folder lacks etc/profile.d/"; }
         mkdir(join_path(root, "etc/profile.d"));
         copy_tree_contents(profile, join_path(root, "etc/profile.d"));
+        terminal_copy(root, "recmcp-connect.sh");
     } else {
         throw "recmcp packaging requires INIT (systemd or openrc), not '" + DEFINES.INIT + "'";
     }
@@ -405,6 +414,9 @@ fn verify(out) {
         for file in recagent_files() {
             if !is_file(join_path(out.rootfs, file[1])) { throw "recagent is missing /" + file[1]; }
         }
+        if DEFINES.INIT == "openrc" && !is_file(join_path(out.rootfs, "etc/bash/recagent-notice.sh")) {
+            throw "recagent is missing /etc/bash/recagent-notice.sh";
+        }
         for unit in recagent_units() {
             if !exists(join_path(out.rootfs, recagent_enabled(unit))) { throw unit + " is not enabled in /" + recagent_enabled(unit); }
         }
@@ -435,6 +447,9 @@ fn verify(out) {
             if !is_dir(join_path(out.rootfs, "etc/profile.d")) { throw "recmcp is missing /etc/profile.d"; }
             if !is_file(join_path(out.rootfs, "etc/profile.d/recmcp-connect.sh")) {
                 throw "recmcp is missing /etc/profile.d/recmcp-connect.sh";
+            }
+            if !is_file(join_path(out.rootfs, "etc/bash/recmcp-connect.sh")) {
+                throw "recmcp is missing /etc/bash/recmcp-connect.sh";
             }
         }
     }

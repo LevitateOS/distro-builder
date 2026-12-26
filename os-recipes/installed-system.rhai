@@ -486,6 +486,18 @@ fn no_hibernation(root, init) {
         "[Sleep]\nAllowHibernation=no\nAllowSuspendThenHibernate=no\nAllowHybridSleep=no\n", 0o644);
 }
 
+// No watchdog over a restart or shutdown on a desktop. systemd arms one for
+// ten minutes and leaves it running, so the kernel's last words on the screen
+// were "watchdog: watchdog0: watchdog did not stop!", which reads as a fault.
+// A server (`REC_DESKTOP=none`) keeps it: nobody sits there to press reset.
+// OpenRC arms none. The live medium starts from this system, so it has it too.
+fn no_shutdown_watchdog(root, init) {
+    check_init(init);
+    if init != "systemd" || os_release_field("REC_DESKTOP") == "none" { return; }
+    put(root, "usr/lib/systemd/system.conf.d/10-no-shutdown-watchdog.conf",
+        "[Manager]\nRebootWatchdogSec=off\n", 0o644);
+}
+
 // Our QEMU guest agent, recguest (a rootfs tool the builder adds to every
 // system), starts only when the machine has its virtio port: a systemd unit
 // with that condition, and on OpenRC the `vm-guest-agents` wrapper, so real
@@ -775,6 +787,7 @@ fn apply(root, init) {
     root_effects(root);
     admin_rule(root);
     no_hibernation(root, init);
+    no_shutdown_watchdog(root, init);
     guest_agent(root, init);
     ca_anchors(root, init);
     chrony_pools(root, init);

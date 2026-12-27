@@ -35,7 +35,6 @@ fn build(src, out) {
     put(out, "etc/issue",
         "\n" + c.os_name + " " + c.label + " - \\l\n\n" + c.hint + "\n" + c.ssh_hint + "\n\n", 0o644);
     put(out, "etc/shadow", system::root_password(input("shadow"), ""), 0o600);
-    put(out, c.role_file, c.role + "\n", 0o644);
     // The shell and its help.
     put(out, "etc/profile.d/20-live-shell.sh", input("shell_ux"), 0o644);
     put(out, "usr/local/bin/live-help", input("live_help"), 0o755);

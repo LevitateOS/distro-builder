@@ -29,7 +29,8 @@ pub enum BootRole {
     Live,
     /// The live init's shell before the rootfs is mounted.
     Emergency,
-    /// The live system with the kernel's and the init system's debug output.
+    /// The live system with the kernel's debug output and the init system's:
+    /// systemd's debug log, or OpenRC's verbose service messages.
     Debug,
 }
 
@@ -75,8 +76,8 @@ fn shared_tokens() -> [String; 4] {
     ]
 }
 
-/// The quiet boot: only kernel errors on the console, and the init system's
-/// own quiet switches.
+/// The quiet boot: only kernel errors on the console, and on systemd no
+/// service status lines (OpenRC's service lines stay).
 fn quiet_tokens(init: InitSystem) -> &'static [&'static str] {
     match init {
         InitSystem::Systemd => &[
@@ -90,7 +91,9 @@ fn quiet_tokens(init: InitSystem) -> &'static [&'static str] {
 
 /// The kernel command line of a live boot in `role` (reciso puts the medium's
 /// `root=LABEL=` before it): the shared tokens, the quiet ones (except for
-/// the debug role), then the role's word.
+/// the debug role), then the role's word. The debug role on OpenRC also sets
+/// `EINFO_VERBOSE`, which the kernel hands to init as an environment variable
+/// and OpenRC reads.
 pub fn kernel_cmdline(init: InitSystem, role: BootRole) -> Vec<String> {
     let quiet: &[&str] = if role == BootRole::Debug {
         &[]
@@ -101,6 +104,7 @@ pub fn kernel_cmdline(init: InitSystem, role: BootRole) -> Vec<String> {
         .into_iter()
         .chain(quiet.iter().map(|token| token.to_string()))
         .chain(role.token().map(str::to_string))
+        .chain((role == BootRole::Debug && init == InitSystem::Openrc).then(|| "EINFO_VERBOSE=yes".to_string()))
         .collect()
 }
 
@@ -255,7 +259,6 @@ pub fn assemble(
                 identity.os_name,
                 product.title()
             ),
-            gzip_level: recinit::DEFAULT_GZIP_LEVEL,
             test_hooks,
             microcode,
         },

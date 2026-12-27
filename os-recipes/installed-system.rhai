@@ -507,7 +507,7 @@ fn no_shutdown_watchdog(root, init) {
 
 // Our QEMU guest agent, recguest (a rootfs tool the builder adds to every
 // system), starts only when the machine has its virtio port: a systemd unit
-// with that condition, and on OpenRC the `vm-guest-agents` wrapper, so real
+// that udev starts when the port appears, and on OpenRC the `vm-guest-agents` wrapper, so real
 // hardware shows no failed service. (spice-vdagent is the vm-guest group's.)
 fn guest_agent(root, init) {
     check_init(init);
@@ -516,8 +516,9 @@ fn guest_agent(root, init) {
         agents += "depend() {\n    need localmount\n    after udev-trigger reclogin\n}\n\nstart() {\n";
         // The port's link is udev's work, which nothing before this waits for.
         agents += "    [ -d /sys/class/virtio-ports ] && udevadm settle --timeout=10 --exit-if-exists=/dev/virtio-ports/org.qemu.guest_agent.0\n";
-        agents += "    [ -e /dev/virtio-ports/org.qemu.guest_agent.0 ] && start-stop-daemon --start --background --make-pidfile --pidfile /run/recguest.pid --exec /usr/bin/recguest\n";
-        agents += "    return 0\n}\n\nstop() {\n";
+        agents += "    [ -e /dev/virtio-ports/org.qemu.guest_agent.0 ] || return 0\n";
+        agents += "    start-stop-daemon --start --background --make-pidfile --pidfile /run/recguest.pid --stderr-logger \"logger -t recguest -p daemon.info\" --exec /usr/bin/recguest\n";
+        agents += "}\n\nstop() {\n";
         agents += "    [ -f /run/recguest.pid ] && start-stop-daemon --stop --quiet --pidfile /run/recguest.pid\n";
         agents += "    return 0\n}\n";
         put(root, "etc/init.d/vm-guest-agents", agents, 0o755);
@@ -525,8 +526,9 @@ fn guest_agent(root, init) {
         return;
     }
     put(root, "usr/lib/systemd/system/recguest.service",
-        "[Unit]\nDescription=QEMU guest agent (recguest)\nConditionPathExists=/dev/virtio-ports/org.qemu.guest_agent.0\n\n[Service]\nExecStart=/usr/bin/recguest\n\n[Install]\nWantedBy=multi-user.target\n", 0o644);
-    enable(root, init, "recguest");
+        "[Unit]\nDescription=QEMU guest agent (recguest)\nConditionPathExists=/dev/virtio-ports/org.qemu.guest_agent.0\n\n[Service]\nExecStart=/usr/bin/recguest\n", 0o644);
+    put(root, "usr/lib/udev/rules.d/60-recguest.rules",
+        "SUBSYSTEM==\"virtio-ports\", ATTR{name}==\"org.qemu.guest_agent.0\", TAG+=\"systemd\", ENV{SYSTEMD_WANTS}+=\"recguest.service\"\n", 0o644);
 }
 
 // The user's own CAs. LevitateOS's trust store,
@@ -882,6 +884,8 @@ fn fast_boot_shutdown(root, init) {
     put(root, "etc/conf.d/rfkill", "RESTORE_ON_START=\"yes\"\nSAVE_ON_STOP=\"yes\"\n[ -n \"$(ls -A /var/lib/rfkill 2>/dev/null)\" ] || RESTORE_ON_START=\"no\"\n", 0o644);
     // CONFIG_RTC_HCTOSYS=y already loads UTC from /dev/rtc0 before PID 1.
     put(root, "etc/conf.d/hwclock", "clock=\"UTC\"\nclock_hctosys=\"NO\"\n", 0o644);
+    // A swap file under /var is there once localmount has mounted it.
+    put(root, "etc/conf.d/swap", "rc_before=\"!localmount\"\nrc_need=\"localmount\"\n", 0o644);
     for cmd in ["poweroff", "reboot", "halt", "shutdown"] {
         let p = join_path(root, "sbin/" + cmd);
         if exists(p) || shell_status("[ -L '" + p + "' ]") == 0 { rm(p); }

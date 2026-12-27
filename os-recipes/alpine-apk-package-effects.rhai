@@ -99,7 +99,7 @@ fn pam_stack(root) {
     // Alpine's lines after pam_unix (pam_nologin, the desktop's keyrings) have to
     // run after a right password. So it jumps over the line that counts a wrong
     // one and ends the stack, and `sufficient`, which would end it too, is not used.
-    let faillock = "audit deny=5 unlock_time=900\n";
+    let faillock = "deny=5 unlock_time=900\n";
     pam_edit(root, "base-auth", "auth required pam_unix.so nullok",
         "auth required pam_faillock.so preauth silent " + faillock +
         "auth [success=1 default=bad] pam_unix.so\n" +
@@ -120,6 +120,13 @@ fn pam_stack(root) {
     // `su -` with the session of Alpine's su: base-session has pam_elogind, which
     // would take the root of an AI's `sudo su -` out of its mark (agent_mark).
     pam_edit(root, "su-l", "session  include    base-session", "session  include    base-session-noninteractive\n");
+    // polkit's own file (in /usr/lib/pam.d) names pam_unix alone, so the
+    // password window would neither count a wrong password nor honor a lock.
+    system::put(root, "etc/pam.d/polkit-1",
+        "auth       include    base-auth\n" +
+        "account    include    base-account\n" +
+        "password   include    base-password\n" +
+        "session    include    base-session-noninteractive\n", 0o644);
 }
 
 // What cracklib's trigger does: the dictionary pam_pwquality looks a new

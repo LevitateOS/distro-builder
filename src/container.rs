@@ -146,7 +146,7 @@ const REMOVE_TOOLS: &[&str] = &[
     "etc/init.d/vm-guest-agents",
     "etc/runlevels/default/vm-guest-agents",
     "usr/lib/systemd/system/recguest.service",
-    "usr/lib/systemd/system/multi-user.target.wants/recguest.service",
+    "usr/lib/udev/rules.d/60-recguest.rules",
     "usr/lib/recipe/effects.rhai",
     "usr/share/wallpapers",
     "usr/share/keymaps",

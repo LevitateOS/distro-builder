@@ -29,9 +29,6 @@ pub(crate) struct LiveSession {
     launcher: Option<String>,
     /// Where recinit's live init keeps the boot medium mounted.
     live_media_dir: &'static str,
-    /// The overlay's payload role file (recinit's payload-role protocol).
-    role_file: &'static str,
-    role: &'static str,
 }
 
 impl LiveSession {
@@ -53,8 +50,6 @@ impl LiveSession {
             },
             launcher: install_screen.then(|| format!("/{}", crate::install_ux::LAUNCHER)),
             live_media_dir: recinit::live::LIVE_MEDIA_DIR,
-            role_file: recinit::live::PAYLOAD_ROLE_FILE,
-            role: recinit::live::ROLE_OVERLAY,
         }
     }
 }

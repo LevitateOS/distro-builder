@@ -153,6 +153,10 @@ case "${1:-}" in
                 ;;
             apk)
                 adduser -D -s "$shell" "$name"
+                # A half-made account goes again, so that a retry makes it
+                # anew; the home stays.
+                trap 'deluser "$name"' EXIT
+                trap 'exit 1' HUP INT TERM
                 old_ifs=$IFS; IFS=,
                 for group in $groups; do addgroup "$name" "$group"; done
                 IFS=$old_ifs
@@ -163,6 +167,7 @@ case "${1:-}" in
         # it readable by everyone; useradd follows login.defs, which may change.
         home=$(awk -F: -v user="$name" '$1 == user { print $6 }' /etc/passwd)
         if [ -n "$home" ] && [ -d "$home" ]; then chmod 0700 "$home"; fi
+        trap - EXIT HUP INT TERM
         ;;
     machine-id)
         id=

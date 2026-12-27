@@ -1,7 +1,7 @@
 //! Products and their prepared directories. Every product is the installable
 //! base system plus an overlay, as `crate::product::build` says. Both are
 //! parts (`crate::parts`): the one system part `system` is built here by
-//! `prepare_system` (the rootfs recipe's tree, its payload role and the rootfs
+//! `prepare_system` (the rootfs recipe's tree and the rootfs
 //! tools), and the overlay part `overlay-<product>` by `build_overlay` on that
 //! system's tree. Every product shares the system part, so test-installed-boot
 //! boots exactly the rootfs every ISO installs; the release medium's overlay
@@ -184,17 +184,13 @@ pub(crate) fn build_overlay(variant: &Variant, product: ProductId, rootfs: &Path
     check_live_only(overlay, rootfs)
 }
 
-/// The installable base system in `rootfs`: the rootfs recipe's tree, marked
-/// as the live init's rootfs layer (recinit's payload-role protocol), with
+/// The installable base system in `rootfs`: the rootfs recipe's tree, with
 /// the rootfs tools (recab among them), the recab app's and the Updater's
 /// programs and policies (`crate::base_apps`) and the release's group recipes
 /// (`crate::update_release::add_release_recipes`).
 pub(crate) fn prepare_system(variant: &Variant, rootfs: &Path) -> Result<()> {
     let source = materialize_rootfs_source(variant)?;
     levitate_recipe::target::merge_tree(&source, rootfs)?;
-    let role = rootfs.join(recinit::live::PAYLOAD_ROLE_FILE);
-    fs::write(&role, format!("{}\n", recinit::live::ROLE_ROOTFS))
-        .with_context(|| format!("writing {}", role.display()))?;
     add_tools(variant, rootfs, ToolLayer::Rootfs)?;
     if variant.contract.profile.has_desktop() {
         crate::base_apps::add_to_system(variant, rootfs)

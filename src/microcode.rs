@@ -226,7 +226,7 @@ pub(crate) fn require_built(path: &Path) -> Result<()> {
         .with_context(|| format!("reading {}", path.display()))?;
     if &magic != b"070701" {
         anyhow::bail!(
-            "{} has no early-microcode archive in front of its gzip stream",
+            "{} has no early-microcode archive in front of its compressed stream",
             path.display()
         );
     }

@@ -142,12 +142,12 @@ fn pam_stack(root) {
     let env = "auth      required   pam_env.so\n";
     if !text.contains(env) { throw "systemd's factory PAM system-auth no longer starts with pam_env"; }
     text = text.replace(env,
-        env + "auth      required   pam_faillock.so preauth silent audit deny=5 unlock_time=900\n");
+        env + "auth      required   pam_faillock.so preauth silent deny=5 unlock_time=900\n");
     let deny = "auth      required   pam_deny.so\n";
     if !text.contains(deny) { throw "systemd's factory PAM system-auth has no pam_deny auth line"; }
     text = text.replace(deny,
-        "auth      [default=die] pam_faillock.so authfail audit deny=5 unlock_time=900\n" +
-        "auth      sufficient pam_faillock.so authsucc audit deny=5 unlock_time=900\n" + deny);
+        "auth      [default=die] pam_faillock.so authfail deny=5 unlock_time=900\n" +
+        "auth      sufficient pam_faillock.so authsucc deny=5 unlock_time=900\n" + deny);
     let nologin = "account   required   pam_nologin.so\n";
     if !text.contains(nologin) { throw "systemd's factory PAM system-auth has no pam_nologin account line"; }
     text = text.replace(nologin, "account   required   pam_faillock.so\n" + nologin);

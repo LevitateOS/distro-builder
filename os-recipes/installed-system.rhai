@@ -191,7 +191,7 @@ fn systemd_getty(root, console, login) {
 // console. For installed systems (no autologin/launcher program), manage
 // gettys through OpenRC instead of BusyBox `::respawn:` so `rec-power` +
 // `openrc shutdown` stop them cleanly without BusyBox respawning them mid-shutdown
-// (which previously forced `killprocs` to sleep the full kill_delay every time).
+// (a new getty is one more process `killprocs` waits for).
 fn openrc_inittab(root, gettys) {
     let all_plain = true;
     for getty in gettys {
@@ -855,6 +855,45 @@ fn unmount_settings(root, init) {
     }
 }
 
+// OpenRC's killprocs sleeps kill_delay after TERM and once more before KILL,
+// also when nothing is left to end: 4 s of every shutdown. This start() waits
+// once, at most kill_delay, and only while a program is left. The rest of the
+// package's file stays; one with another start() stops the build.
+//
+// kill_all stops and continues every process each time it runs, so it runs
+// twice, as before, and nothing_left reads /proc itself. It leaves out what
+// kill_all leaves out (process 1, kernel threads, killprocs's own session and
+// the pids after -o), and zombies, which have ended already. A zombie with
+// more than one thread still runs. Two looks in a row must find nothing: a
+// program can start another one behind the first look and end. A look that
+// fails (no awk) counts as "something is left". What gets KILL is still
+// kill_all's own choice, so a wrong look changes the wait and nothing else.
+fn killprocs_wait(root) {
+    let path = "etc/init.d/killprocs";
+    let text = read_file(join_path(root, path));
+    let sleeps = "start()\n{\n\tebegin \"Terminating remaining processes\"\n\tkill_all 15 ${killall5_opts}\n\tsleep ${kill_delay:-0}\n\teend 0\n";
+    sleeps += "\tebegin \"Killing remaining processes\"\n\tsleep ${kill_delay:-0}\n\tkill_all 9 ${killall5_opts}\n\teend 0\n}\n";
+    if text.split(sleeps).len() != 2 { throw "/" + path + " no longer has the start() this recipe replaces"; }
+    let waits = "# Changed from OpenRC's: goes on as soon as no process is left.\n";
+    waits += "nothing_left()\n{\n\tlocal self\n\tread -r self < /proc/self/stat\n";
+    waits += "\tcat /proc/[0-9]*/stat 2>/dev/null | awk -v self=\"$self\" -v omit=\"$killall5_opts\" '\n";
+    waits += "\t\tBEGIN {\n\t\t\tsub(/.*\\) /, \"\", self); split(self, own, \" \")\n";
+    waits += "\t\t\tn = split(omit, pids, /[^0-9]+/); for (i = 1; i <= n; i++) skip[pids[i]]\n";
+    waits += "\t\t\tskip[1]; skip[2]\n\t\t}\n";
+    waits += "\t\t# pid (name) state parent group session ... threads (the 18th after the name)\n";
+    waits += "\t\t!/\\) / { next }\n";
+    waits += "\t\t{ pid = $1; sub(/.*\\) /, \"\") }\n";
+    waits += "\t\tpid in skip || $2 == 2 || $4 == own[4] { next }\n";
+    waits += "\t\t$1 == \"X\" || ($1 == \"Z\" && $18 < 2) { next }\n";
+    waits += "\t\t{ left = 1 }\n\t\tEND { exit left }'\n}\n\n";
+    waits += "start()\n{\n\tebegin \"Terminating remaining processes\"\n\tkill_all 15 ${killall5_opts}\n";
+    waits += "\tsleep ${kill_delay:-0} &\n";
+    waits += "\twhile kill -0 $! 2>/dev/null && ! { nothing_left && nothing_left; }; do\n\t\tsleep 0.05\n\tdone\n";
+    waits += "\tkill $! 2>/dev/null\n\teend 0\n";
+    waits += "\tebegin \"Killing remaining processes\"\n\tkill_all 9 ${killall5_opts}\n\teend 0\n}\n";
+    put(root, path, text.replace(sleeps, waits), 0o755);
+}
+
 // Startup and shutdown policy for both init systems. systemd's own time
 // limits stay (90 s): on a slow disk a shorter one turns a late device into
 // the emergency shell, and at shutdown it kills a database that is writing.
@@ -862,7 +901,9 @@ fn unmount_settings(root, init) {
 // smartd starts after everything else (on OpenRC after the login screen),
 // because it wakes every disk.
 //
-// OpenRC (AcornOS): killprocs gives a program 2 s to end, chronyd starts with
+// OpenRC (AcornOS): killprocs gives a program 4 s to end, what two sleeps of
+// 2 s gave it before, and goes on as soon as none is left (`killprocs_wait`),
+// chronyd starts with
 // FAST_STARTUP, bootmisc empties /tmp (a tmpfs on the RPM systems and on A/B),
 // and poweroff, reboot, halt and shutdown are links to /usr/bin/rec-power,
 // which runs `/sbin/openrc shutdown` without the fixed 2 s sleep of BusyBox
@@ -874,7 +915,8 @@ fn fast_boot_shutdown(root, init) {
             "[Unit]\nAfter=multi-user.target\n", 0o644);
         return;
     }
-    put(root, "etc/conf.d/killprocs", "killall5_opts=\"$( [ -r /run/rec-power.pid ] && printf -- '-o %s' \"$(cat /run/rec-power.pid)\" )\"\nkill_delay=2\n", 0o644);
+    put(root, "etc/conf.d/killprocs", "killall5_opts=\"$( [ -r /run/rec-power.pid ] && printf -- '-o %s' \"$(cat /run/rec-power.pid)\" )\"\nkill_delay=4\n", 0o644);
+    killprocs_wait(root);
     put(root, "etc/conf.d/chronyd", "FAST_STARTUP=\"yes\"\n", 0o644);
     put(root, "etc/conf.d/smartd", "SMARTD_OPTS=\"-q never\"\nrc_after=\"reclogin\"\n", 0o644);
     put(root, "etc/conf.d/bootmisc", "clean_tmp_dirs=\"/tmp\"\nwipe_tmp=\"YES\"\nlog_dmesg=\"YES\"\n", 0o644);

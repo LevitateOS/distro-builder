@@ -486,6 +486,8 @@ pub struct Invocation<'a> {
     recipe: PathBuf,
     work: PathBuf,
     args: Vec<OsString>,
+    /// The inputs only looked in for files the recipe pins (`cache_input`).
+    caches: Vec<String>,
     root: Option<(String, PathBuf)>,
     worker: Option<PathBuf>,
     cwd: Option<PathBuf>,
@@ -518,6 +520,7 @@ impl<'a> Invocation<'a> {
             recipe: recipe.into(),
             work: work.into(),
             args: Vec::new(),
+            caches: Vec::new(),
             root: None,
             worker: None,
             cwd: None,
@@ -624,6 +627,15 @@ impl<'a> Invocation<'a> {
         self.flag("--input", value)
     }
 
+    /// An input the recipe only looks in for files it pins by digest, and
+    /// downloads what is not there. What the cache holds changes the time of a
+    /// run, never its result, so the done stamp leaves its content out: the
+    /// run that fills the cache would otherwise make the next one run again.
+    pub fn cache_input(mut self, name: &str, path: &Path) -> Self {
+        self.caches.push(name.to_owned());
+        self.input(name, path)
+    }
+
     /// Run every step again, even when Recipe holds downloads or a result
     /// already: `recipe cleanup NAME` first, then the run (specification 6.3,
     /// decision 20). Producer runs otherwise follow Recipe's disk rules
@@ -728,6 +740,7 @@ impl<'a> Invocation<'a> {
                 &recipe_file,
                 work,
                 &self.args,
+                &self.caches,
                 &root_reference,
                 self.worker.as_deref(),
             )

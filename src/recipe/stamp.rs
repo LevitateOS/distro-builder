@@ -10,7 +10,8 @@
 //! result and a digest of its outputs. Its key is a SHA-256 over the phase,
 //! the recipe's source closure (`compose::recipe_identity`), the work
 //! directory, every flag with each `--input` replaced by a digest of what it
-//! names, the images the run unpacks (its own root, else the compiler image
+//! names (a cache input, `Invocation::cache_input`, by its name only: the
+//! recipe pins what it takes from it), the images the run unpacks (its own root, else the compiler image
 //! and/or the minimal image, as its recipes ask: `super::RunImages`), the
 //! worker override, and Recipe's and
 //! Ginux's behaviour versions (`prebuilt::behaviour`).
@@ -65,12 +66,14 @@ static HELD: std::sync::Mutex<Vec<fs::File>> = std::sync::Mutex::new(Vec::new())
 
 impl Stamp {
     /// The stamp of a run, or `None` when stamps never apply to it.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn for_run(
         repo: &Path,
         phase: &str,
         recipe: &Path,
         work: &Path,
         args: &[OsString],
+        caches: &[String],
         root: &str,
         worker: Option<&Path>,
     ) -> Result<Option<Self>> {
@@ -113,7 +116,9 @@ impl Stamp {
                     .to_string_lossy();
                 let (name, path) = value.split_once('=').context("--input without NAME=PATH")?;
                 field("input", name, true);
-                field("input-content", &tree_digest(Path::new(path))?, false);
+                if !caches.iter().any(|cache| cache == name) {
+                    field("input-content", &tree_digest(Path::new(path))?, false);
+                }
             } else {
                 field("arg", &arg, true);
             }

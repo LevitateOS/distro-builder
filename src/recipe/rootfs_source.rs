@@ -124,7 +124,7 @@ fn preseed(
     let store = store_dir(repo_root);
     let view = store_view(repo_root, &digests)?;
     let ctx = Invocation::new(repo_root, "install", &recipe_path, &build_dir)
-        .input("store", view.path())
+        .cache_input("store", view.path())
         .redo(refresh)
         .run()
         .with_context(|| format!("preseeding rootfs source via '{}'", recipe_path.display()))?;

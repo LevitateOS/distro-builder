@@ -137,10 +137,11 @@ const REMOVE_TOOLS: &[&str] = &[
     "usr/lib/systemd/system/recboot-refresh.service",
     "usr/lib/systemd/system/multi-user.target.wants/recboot-refresh.service",
     // recagent stays: it is the container's own first process (`recagent
-    // serve`), so OpenRC's service for it and the desktop's notice go.
+    // serve`), so OpenRC's service for it and what is for desktops go.
     "etc/init.d/recagent",
     "etc/runlevels/default/recagent",
     "etc/xdg/autostart/recagent-notice.desktop",
+    "usr/share/polkit-1/actions/org.levitateos.recagent.policy",
     "usr/bin/recguest",
     "etc/init.d/vm-guest-agents",
     "etc/runlevels/default/vm-guest-agents",

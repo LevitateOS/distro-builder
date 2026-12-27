@@ -34,8 +34,9 @@ const RECIPE_API = 1;
 // launcher, of the stop switch and of the rules that start an AI by themselves, and
 // the path unit of the rules' watcher (which runs only while there is a rule),
 // enabled from a base path, their services and folders, and
-// the notice of started AIs for login shells and desktops. The desktop entry does
-// nothing on a system without notify-send. The launcher and the other programs of
+// the notice of started AIs for login shells and desktops, and the polkit action
+// that asks for the password when an AI is started from a menu. The desktop entry
+// does nothing on a system without notify-send, nor the action without polkit. The launcher and the other programs of
 // the crate come in trees of their own.
 // recipe also installs its `licences` input under usr/share/licenses/: the
 // builder's levitate-tools/ (the project's LICENSE-MIT and LICENSE-APACHE and
@@ -330,10 +331,11 @@ fn install_recboot(root) {
     }
 }
 
-// recagent's units, or its OpenRC service, with the tmpfiles rule and the login notice, as [file of the dist input, path].
+// recagent's units, or its OpenRC service, with the tmpfiles rule, the polkit action and the login notice, as [file of the dist input, path].
 fn recagent_files() {
     if DEFINES.INIT == "openrc" {
         return [["recagent.openrc", "etc/init.d/recagent"],
+            ["org.levitateos.recagent.policy", "usr/share/polkit-1/actions/org.levitateos.recagent.policy"],
             ["recagent-notice.sh", "etc/profile.d/recagent-notice.sh"],
             ["recagent-notice.desktop", "etc/xdg/autostart/recagent-notice.desktop"]];
     }
@@ -346,6 +348,7 @@ fn recagent_files() {
      ["recagent-watch.path", "usr/lib/systemd/system/recagent-watch.path"],
      ["recagent-watch.service", "usr/lib/systemd/system/recagent-watch.service"],
      ["recagent.conf", "usr/lib/tmpfiles.d/recagent.conf"],
+     ["org.levitateos.recagent.policy", "usr/share/polkit-1/actions/org.levitateos.recagent.policy"],
      ["recagent-notice.sh", "etc/profile.d/recagent-notice.sh"],
      ["recagent-notice.desktop", "etc/xdg/autostart/recagent-notice.desktop"]]
 }

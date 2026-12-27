@@ -150,6 +150,11 @@ fn pam_stack(root) {
     if !text.contains(home_pw) { throw "systemd's factory PAM system-auth has no pam_systemd_home password line"; }
     text = text.replace(home_pw,
         home_pw + "password  requisite  pam_pwquality.so try_first_pass local_users_only retry=3 authtok_type=\n");
+    // Fedora's factory file has pam_unix's account line as `required`, Rocky
+    // Linux's as `sufficient`. Both systems get `required`.
+    let unix = "account   required   pam_unix.so\n";
+    text = text.replace("account   sufficient pam_unix.so\n", unix);
+    if !text.contains(unix) { throw "systemd's factory PAM system-auth has no pam_unix account line"; }
     text
 }
 

@@ -49,6 +49,7 @@ const TOOL_EXTRAS: &[(&str, &[&str])] = &[
     (
         "recweb",
         &[
+            "tools/recweb/data/recweb.firewalld.xml",
             "tools/recweb/data/recweb.service",
             "tools/recweb/data/recweb.socket",
             "tools/recweb/data/recweb.sysusers",
@@ -1391,6 +1392,7 @@ pub(crate) fn build_system_tool_tree(
         let ginux = super::ginux::tools(repo)?;
         invocation = invocation
             .input("catalog", &repo.join("recipes"))
+            .input("man", &repo.join("tools/recipe/docs/man"))
             .input("recipe_guard", &bins.join(RECIPE_GUARD))
             .input("ginux_cli", &ginux.cli)
             .input("ginux_helper", &ginux.helper)

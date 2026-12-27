@@ -157,11 +157,15 @@ fn seat_services(init) {
 // is a login prompt, "root" logs root in without asking, and a path runs that
 // program as root in place of login. A serial login prompt runs only when
 // the boot names the port as a console: systemd's getty generator starts it
-// then; busybox init's line runs `serial-login`, which checks the same.
+// then; busybox init's line runs `serial-login`, which checks the same. No
+// login starts on a serial port the kernel found no hardware behind (its
+// /sys/class/tty type is 0); a port without that file keeps its login.
 fn consoles(root, init, gettys) {
     check_init(init);
     if init == "systemd" {
         for getty in gettys { systemd_getty(root, getty[0], getty[1]); }
+        put(root, "usr/lib/systemd/system/serial-getty@.service.d/50-port.conf",
+            "[Service]\nExecCondition=/bin/sh -c '! grep -qx 0 /sys/class/tty/%I/type 2>/dev/null'\n", 0o644);
     } else {
         openrc_inittab(root, gettys);
     }
@@ -204,7 +208,7 @@ fn openrc_inittab(root, gettys) {
         for getty in gettys {
             let console = getty[0];
             if console.starts_with("ttyS") {
-                let sgetty = "#!/sbin/openrc-run\ndescription=\"Getty on a serial port the kernel line names as a console\"\n\nport=\"${RC_SVCNAME#*.}\"\nsupervisor=\"supervise-daemon\"\ncommand=\"/sbin/getty\"\ncommand_args=\"-L 115200 ${port} vt100\"\npidfile=\"/run/${RC_SVCNAME}.pid\"\nrespawn_delay=1\nrespawn_max=0\nrespawn_period=60\nretry=\"HUP/2/TERM/1/KILL/1\"\n\ndepend() {\n    after local\n    keyword -prefix\n}\n\nstart() {\n    for arg in $(cat /proc/cmdline); do\n        case \"$arg\" in\n            console=\"${port}\"|console=\"${port}\",*) default_start; return ;;\n        esac\n    done\n    return 0\n}\n\nstop() {\n    [ -e \"$pidfile\" ] || return 0\n    default_stop\n}\n";
+                let sgetty = "#!/sbin/openrc-run\ndescription=\"Getty on a serial port the kernel line names as a console\"\n\nport=\"${RC_SVCNAME#*.}\"\nsupervisor=\"supervise-daemon\"\ncommand=\"/sbin/getty\"\ncommand_args=\"-L 115200 ${port} vt100\"\npidfile=\"/run/${RC_SVCNAME}.pid\"\nrespawn_delay=1\nrespawn_max=0\nrespawn_period=60\nretry=\"HUP/2/TERM/1/KILL/1\"\n\ndepend() {\n    after local\n    keyword -prefix\n}\n\nstart() {\n    grep -qx 0 \"/sys/class/tty/${port}/type\" 2>/dev/null && return 0\n    for arg in $(cat /proc/cmdline); do\n        case \"$arg\" in\n            console=\"${port}\"|console=\"${port}\",*) default_start; return ;;\n        esac\n    done\n    return 0\n}\n\nstop() {\n    [ -e \"$pidfile\" ] || return 0\n    default_stop\n}\n";
                 put(root, "etc/init.d/serial-getty", sgetty, 0o755);
                 link(root, "etc/init.d/serial-getty." + console, "serial-getty");
                 link(root, "etc/runlevels/default/serial-getty." + console, "/etc/init.d/serial-getty." + console);
@@ -219,30 +223,34 @@ fn openrc_inittab(root, gettys) {
         let console = getty[0];
         let program = getty[1];
         if program == "root" { program = "/" + root_login; }
-        if console.starts_with("ttyS") && program == "" {
-            inittab += console + "::respawn:/" + serial_login + " " + console + "\n";
+        if console.starts_with("ttyS") {
+            inittab += console + "::respawn:/" + serial_login + " " + console;
+            if program != "" { inittab += " " + program; }
+            inittab += "\n";
             continue;
         }
         let line = console + "::respawn:/sbin/getty ";
-        if console.starts_with("ttyS") { line += "-L "; }
         if program != "" { line += "-n -l " + program + " "; }
-        if console.starts_with("ttyS") { line += "115200 " + console + " vt100\n"; }
-        else { line += "38400 " + console + " linux\n"; }
+        line += "38400 " + console + " linux\n";
         inittab += line;
     }
     // The live system: the installer on a console starts after the services.
     inittab += "::wait:/sbin/openrc default\n::ctrlaltdel:/sbin/reboot\n::shutdown:/sbin/openrc shutdown\n";
     put(root, "etc/inittab", inittab, 0o644);
-    if inittab.contains("/" + root_login + " ") {
+    if inittab.contains("/" + root_login) {
         put(root, root_login,
             "#!/bin/sh\n# getty runs this in place of login where root logs in without asking.\nexec /bin/login -f root\n",
             0o755);
     }
     if inittab.contains("/" + serial_login + " ") {
-        let script = "#!/bin/sh\n# A login prompt on serial port $1 when the boot names it as a console.\n";
-        script += "for arg in $(cat /proc/cmdline); do\n";
-        script += "    case \"$arg\" in console=\"$1\"|console=\"$1\",*) exec /sbin/getty -L 115200 \"$1\" vt100 ;; esac\n";
-        script += "done\ntrap 'kill \"$p\" 2>/dev/null; exit 0' TERM INT HUP\nsleep 2147483647 & p=$!\nwait \"$p\"\n";
+        let script = "#!/bin/sh\n# The login on serial port $1: program $2 where one is given, else a prompt\n";
+        script += "# when the boot names the port as a console. Neither on a port of type 0.\n";
+        script += "if ! grep -qx 0 \"/sys/class/tty/$1/type\" 2>/dev/null; then\n";
+        script += "    [ -z \"${2:-}\" ] || exec /sbin/getty -L -n -l \"$2\" 115200 \"$1\" vt100\n";
+        script += "    for arg in $(cat /proc/cmdline); do\n";
+        script += "        case \"$arg\" in console=\"$1\"|console=\"$1\",*) exec /sbin/getty -L 115200 \"$1\" vt100 ;; esac\n";
+        script += "    done\n";
+        script += "fi\ntrap 'kill \"$p\" 2>/dev/null; exit 0' TERM INT HUP\nsleep 2147483647 & p=$!\nwait \"$p\"\n";
         put(root, serial_login, script, 0o755);
     }
 }
@@ -535,8 +543,10 @@ fn guest_agent(root, init) {
 // settings are locked at this boot) the unit does not run: update-ca-trust
 // could not write, and the root's own store is used.
 //
-// AcornOS's store, /etc/ssl/certs, is removed from the stored settings the
-// same way. Alpine's folder for local CAs, /usr/local/share/ca-certificates,
+// In AcornOS's /etc/ssl/certs the installed initramfs removes only what
+// update-ca-certificates makes (ca-certificates.crt, the ca-cert-*.pem,
+// ca-local-*.pem and hash links) from the stored settings; a person's own files
+// there stay. Alpine's folder for local CAs, /usr/local/share/ca-certificates,
 // is on the locked root, so ours is /etc/ca-certificates/local, and an
 // update.d hook makes update-ca-certificates (from the desktop-libs group) take
 // it in. The `ca-anchors` service runs that at boot.

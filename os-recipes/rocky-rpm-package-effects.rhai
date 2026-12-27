@@ -35,6 +35,36 @@ fn scriptlet_accounts(root) {
     file
 }
 
+// The line `change[0]` of the tree's `path` becomes `change[1]`.
+fn replace_line(root, path, mode, change) {
+    let text = read_file(join_path(root, path));
+    let line = "\n" + change[0] + "\n";
+    if text.split(line).len() != 2 { throw "/" + path + " no longer has the line `" + change[0] + "`"; }
+    system::put(root, path, text.replace(line, "\n" + change[1] + "\n"), mode);
+}
+
+// A server keeps more audit history than audit's 40 MB, here up to 1000 MB,
+// and auditd reports a full or failing disk to syslog and is not suspended.
+fn audit_log(root) {
+    for change in [
+        ["max_log_file = 8", "max_log_file = 100"],
+        ["num_logs = 5", "num_logs = 10"],
+        ["admin_space_left_action = SUSPEND", "admin_space_left_action = SYSLOG"],
+        ["disk_full_action = SUSPEND", "disk_full_action = SYSLOG"],
+        ["disk_error_action = SUSPEND", "disk_error_action = SYSLOG"],
+    ] {
+        replace_line(root, "etc/audit/auditd.conf", 0o640, change);
+    }
+}
+
+// A changed password is hashed with yescrypt, as Rocky Linux's login.defs
+// names it for new accounts; pam_unix still checks older sha512 hashes.
+fn password_hash(root) {
+    replace_line(root, "etc/pam.d/system-auth", 0o644,
+        ["password  sufficient pam_unix.so sha512 shadow try_first_pass",
+         "password  sufficient pam_unix.so yescrypt shadow try_first_pass"]);
+}
+
 fn verify_inputs() {
     verify_composed(lock::packages());
 }
@@ -48,6 +78,8 @@ fn package_effects(root) {
     let accounts = scriptlet_accounts(root);
     rpm::package_effects(root);
     rm(join_path(root, accounts));
+    audit_log(root);
+    password_hash(root);
     progress(0, 0, "package effects: core utilities");
     utilities::make_default(root, INPUTS.coreutils, INPUTS.coreutils_notice, utilities::rpm_paths(read_file(composed_file("owners.txt"))));
     progress(0, 0, "package effects: sudo");

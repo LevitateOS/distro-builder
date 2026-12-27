@@ -149,7 +149,7 @@ fn installed_files() {
     for picture in pictures {
         files.push([brand + "backgrounds/" + picture, 0o644, "assets/" + os_id + "/backgrounds/" + picture]);
     }
-    // The guest (stage 7): where tools/reclogin/README.md, "Files under dist/
+    // The guest: where tools/reclogin/docs/how-it-works.md, "Files under dist/
     // for the guest", installs each file. The account comes with the
     // sysusers.d file above.
     for file in [

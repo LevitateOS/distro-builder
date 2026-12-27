@@ -43,6 +43,8 @@ const RECIPE_API = 1;
 // and the systems carry, recab and the install tools included) and ginux/
 // (Ginux's LICENSE and NOTICE and the notice of the crates its programs link).
 // recipe is in every base, so every update carries them.
+// recipe also installs its manual pages from its `man` input (tools/recipe/docs/man)
+// under usr/share/man/.
 // The program output is published by Recipe for the consumer to install; the
 // rootfs output is the tree it installs.
 const NEEDS = #{
@@ -50,7 +52,7 @@ const NEEDS = #{
                ginux_image: "file?", ginux_runtime: "file?", ginux_allocator: "file?",
                runtime_layout: "file?", runtime_reference: "file?", minimal_layout: "file?",
                minimal_reference: "file?", program: "file?", dist: "directory?", keys: "directory?",
-               licences: "directory?" },
+               licences: "directory?", man: "directory?" },
     defines: #{ BIN: "recstrap", INSTALL_PATH: "", INIT: "", SYSTEM_NAME: "" },
     outputs: #{ program: "file", rootfs: "directory" },
     // Packaging Recipe retains compiler outputs while copying its selected
@@ -64,6 +66,9 @@ const RUST_TARGET = "x86_64-unknown-linux-musl";
 // The licence files recipe's tree installs under usr/share/licenses/.
 const LICENCE_FILES = ["levitate-tools/LICENSE-MIT", "levitate-tools/LICENSE-APACHE",
     "levitate-tools/THIRD-PARTY-LICENSES.txt", "ginux/LICENSE", "ginux/NOTICE", "ginux/THIRD-PARTY-LICENSES.txt"];
+
+// Recipe's manual pages: [name in the `man` input, section folder].
+const MAN_PAGES = [["recipe.1", "man1"], ["recipe-recipe.5", "man5"], ["recipe-helpers.7", "man7"]];
 
 // The inputs Recipe's runtime is staged from.
 const RUNTIME_INPUTS = ["recipe_guard", "ginux_cli", "ginux_helper", "ginux_image", "ginux_runtime", "ginux_allocator",
@@ -100,6 +105,7 @@ fn build(src, out) {
         recipe_state(out.rootfs);
         recipe_runtime(out);
         install_licences(out.rootfs);
+        install_man(out.rootfs);
     }
     if bin == "recupdate" { install_recupdate(out.rootfs); }
     if bin == "recboot" { install_recboot(out.rootfs); }
@@ -176,6 +182,7 @@ fn recipe_inputs() {
     if !is_file(join_path(INPUTS.catalog, "index.json")) {
         throw "the public catalog has no index.json; run 'recipe index' in recipes/ and commit it";
     }
+    if INPUTS.man == () { throw "Recipe packaging requires the man input (tools/recipe/docs/man)"; }
     for name in RUNTIME_INPUTS {
         if INPUTS[name] == () { throw "Recipe packaging requires input " + name; }
     }
@@ -216,6 +223,19 @@ fn install_licences(root) {
         chmod(join_path(dest, file), 0o644);
         target_mode(root, "usr/share/licenses/" + file, 0o644);
     }
+}
+
+fn install_man(root) {
+    for page in MAN_PAGES {
+        let path = "usr/share/man/" + page[1] + "/" + page[0];
+        let installed = join_path(root, path);
+        mkdir(dirname(installed));
+        copy_file(join_path(INPUTS.man, page[0]), installed);
+        chmod(installed, 0o644);
+        target_mode(root, "usr/share/man/" + page[1], 0o755);
+        target_mode(root, path, 0o644);
+    }
+    target_mode(root, "usr/share/man", 0o755);
 }
 
 // recupdate's service files for the INIT define, the release keys and the revocation floor
@@ -403,6 +423,10 @@ fn verify(out) {
         }
         for file in LICENCE_FILES {
             if !is_file(join_path(out.rootfs, "usr/share/licenses/" + file)) { throw "/usr/share/licenses/" + file + " is not installed"; }
+        }
+        for page in MAN_PAGES {
+            let path = "usr/share/man/" + page[1] + "/" + page[0];
+            if !is_file(join_path(out.rootfs, path)) { throw "/" + path + " is not installed"; }
         }
     }
     if DEFINES.BIN == "recboot" {

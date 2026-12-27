@@ -6,7 +6,7 @@ import "system-files.rhai" as system;
 // The baseline rules written into a fresh /etc/audit/rules.d. The distro
 // packages seed their own "audit off" sample there; that leaves auditd running
 // without useful records. These rules watch authentication/configuration
-// changes, module loads and privileged executions without turning auditd into
+// changes, module loads, clock changes, mounts and privileged executions without turning auditd into
 // an unbounded syscall logger. `init` names the service files to watch: auditctl
 // stops at the first rule it cannot load, and a watch in a folder that is not
 // there is one.
@@ -16,10 +16,23 @@ fn baseline_rules(init) {
         "-w /etc/doas.d -p wa -k scope\n" +
         "-w /etc/init.d -p wa -k openrc\n" +
         "-w /etc/runlevels -p wa -k openrc\n" +
-        "-w /etc/conf.d -p wa -k openrc\n"
+        "-w /etc/conf.d -p wa -k openrc\n" +
+        "-w /etc/crontabs -p wa -k cron\n" +
+        "-w /etc/periodic -p wa -k cron\n"
     } else {
-        "-w /etc/systemd/system -p wa -k systemd\n"
+        "-w /etc/systemd/system -p wa -k systemd\n" +
+        "-w /etc/systemd/user -p wa -k systemd\n"
     };
+    // Setting the clock; adjtimex, which chronyd calls all the time, is not
+    // recorded. Then mounts by a logged-in person as root; services mount at
+    // every start. A string of its own: Rhai bounds the size of one expression.
+    let clock_and_mounts =
+        "-a always,exit -F arch=b64 -S settimeofday -k time-change\n" +
+        "-a always,exit -F arch=b32 -S settimeofday,stime -k time-change\n" +
+        "-a always,exit -F arch=b64 -S clock_settime -F a0=0x0 -k time-change\n" +
+        "-a always,exit -F arch=b32 -S clock_settime,clock_settime64 -F a0=0x0 -k time-change\n" +
+        "-a always,exit -F arch=b64 -S mount,umount2,move_mount,mount_setattr -F euid=0 -F auid>=1000 -F auid!=unset -k mounts\n" +
+        "-a always,exit -F arch=b32 -S mount,umount,umount2,move_mount,mount_setattr -F euid=0 -F auid>=1000 -F auid!=unset -k mounts\n";
     "## LevitateOS baseline audit rules. See auditctl(8) and audit.rules(7).\n" +
     "-D\n" +
     "-b 8192\n" +
@@ -37,11 +50,15 @@ fn baseline_rules(init) {
     "-w /etc/ssh/sshd_config -p wa -k sshd\n" +
     "-w /etc/ssh/sshd_config.d -p wa -k sshd\n" +
     services +
+    "-w /etc/sysctl.d -p wa -k sysctl\n" +
+    "-w /etc/modprobe.d -p wa -k modprobe\n" +
     "-w /etc/audit -p wa -k audit\n" +
+    "-w /var/log/audit -p wa -k audit-log\n" +
     "-a always,exit -F arch=b64 -S init_module,finit_module,delete_module -F key=module-load\n" +
     "-a always,exit -F arch=b32 -S init_module,finit_module,delete_module -F key=module-load\n" +
-    "-a always,exit -F arch=b64 -S execve -F euid=0 -F auid>=1000 -F auid!=unset -k root_exec\n" +
-    "-a always,exit -F arch=b32 -S execve -F euid=0 -F auid>=1000 -F auid!=unset -k root_exec\n"
+    "-a always,exit -F arch=b64 -S execve,execveat -F euid=0 -F auid>=1000 -F auid!=unset -k root_exec\n" +
+    "-a always,exit -F arch=b32 -S execve,execveat -F euid=0 -F auid>=1000 -F auid!=unset -k root_exec\n" +
+    clock_and_mounts
 }
 
 // What audit's scriptlet does on a new install (it seeds the rules directory

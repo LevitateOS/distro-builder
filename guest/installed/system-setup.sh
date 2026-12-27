@@ -87,20 +87,22 @@ case "${1:-}" in
         esac
         ;;
     x11-keyboard)
-        # A desktop's keyboard layout ($2, variant $3): the X server's
-        # and the login screen's (xorg.conf.d, which systemd-localed also
-        # reads), and on Plasma the default of every user's session.
-        layout=$2 variant=${3:-}
+        # A desktop's keyboard layout ($2, variant $3, XKB options $4): the X
+        # server's and the login screen's (xorg.conf.d, which systemd-localed
+        # also reads), and on Plasma the default of every user's session.
+        layout=$2 variant=${3:-} options=${4:-}
         mkdir -p /etc/X11/xorg.conf.d
         conf=/etc/X11/xorg.conf.d/00-keyboard.conf
         printf 'Section "InputClass"\n    Identifier "system-keyboard"\n    MatchIsKeyboard "on"\n    Option "XkbLayout" "%s"\n' "$layout" > "$conf"
         if [ -n "$variant" ]; then printf '    Option "XkbVariant" "%s"\n' "$variant" >> "$conf"; fi
+        if [ -n "$options" ]; then printf '    Option "XkbOptions" "%s"\n' "$options" >> "$conf"; fi
         printf 'EndSection\n' >> "$conf"
         chmod 0644 "$conf"
         if [ "$REC_DESKTOP" = plasma ]; then
             mkdir -p /etc/xdg
             printf '[Layout]\nLayoutList=%s\nUse=true\n' "$layout" > /etc/xdg/kxkbrc
             if [ -n "$variant" ]; then printf 'VariantList=%s\n' "$variant" >> /etc/xdg/kxkbrc; fi
+            if [ -n "$options" ]; then printf 'Options=%s\nResetOldOptions=true\n' "$options" >> /etc/xdg/kxkbrc; fi
             chmod 0644 /etc/xdg/kxkbrc
         fi
         ;;

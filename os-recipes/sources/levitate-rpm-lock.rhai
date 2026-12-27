@@ -5,7 +5,7 @@
 // command.
 
 fn release() { 45 }
-fn locked_on() { "2026-12-26" }
+fn locked_on() { "2026-12-27" }
 
 // [name, NEVRA, URL, SHA256]
 fn packages() {
@@ -68,6 +68,7 @@ fn packages() {
         ["hdparm", "hdparm-9.65-11.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/h/hdparm-9.65-11.fc45.x86_64.rpm", "0cc0cac2440bfd6ced807b8f180931db356703e6f2e695f713b89ac5c706381a"],
         ["htop", "htop-3.5.3-1.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/h/htop-3.5.3-1.fc45.x86_64.rpm", "a5f21195a6094f6abe43b97fb90554dc8617ff98dc8ee1ff92e85e6782719573"],
         ["hwdata", "hwdata-0.414-1.fc45.noarch", "https://kojipkgs.fedoraproject.org/packages/hwdata/0.414/1.fc45/data/signed/f577861e/noarch/hwdata-0.414-1.fc45.noarch.rpm", "c6f49c39e805895e9fcdb00f6f25848c7e671c72eb4d92be5dfcfeeec3c9acc4"],
+        ["hwinfo-libs", "hwinfo-libs-23.2-9.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/h/hwinfo-libs-23.2-9.fc45.x86_64.rpm", "f2bf512153be04f9b7bfdf229661a6394875fc760c409a33baadeb6c8a86a3de"],
         ["hwloc-libs", "hwloc-libs-2.16.0-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/hwloc/2.16.0/1.fc45/data/signed/f577861e/x86_64/hwloc-libs-2.16.0-1.fc45.x86_64.rpm", "6eb128fcfa861169e27902ce5339784b0fff6550870019ed6d6c3712db68689d"],
         ["intel-audio-firmware", "intel-audio-firmware-20261124-1.fc45.noarch", "https://kojipkgs.fedoraproject.org/packages/linux-firmware/20261124/1.fc45/data/signed/f577861e/noarch/intel-audio-firmware-20261124-1.fc45.noarch.rpm", "0ab881743eb3806ff6ed8d82800aadbaba6021c8a0861d3475c799e075f576c5"],
         ["intel-gpu-firmware", "intel-gpu-firmware-20261124-1.fc45.noarch", "https://kojipkgs.fedoraproject.org/packages/linux-firmware/20261124/1.fc45/data/signed/f577861e/noarch/intel-gpu-firmware-20261124-1.fc45.noarch.rpm", "aff2c78dc3634d583e61e089fc1b35593f281569949364c9494db76dcad0b30c"],
@@ -104,6 +105,8 @@ fn packages() {
         ["libffi", "libffi-3.5.2-3.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libffi-3.5.2-3.fc45.x86_64.rpm", "e8c4cf4b1747f677b98e9f195c14c6abc8d70f1154d0d03f4d5cdeb110a77698"],
         ["libfido2", "libfido2-1.17.0-6.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/libfido2/1.17.0/6.fc45/data/signed/f577861e/x86_64/libfido2-1.17.0-6.fc45.x86_64.rpm", "89eeea9bbd12ae8f45f37ccfc09fbc55fc7aff3a7fcea28de89e1933e0510762"],
         ["libgcc", "libgcc-16.2.1-3.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/gcc/16.2.1/3.fc45/data/signed/f577861e/x86_64/libgcc-16.2.1-3.fc45.x86_64.rpm", "57fc410c4b5939d5f85d42f90c5f0ab3514dbb74c965de1de7e3ac0d1374d606"],
+        ["libgcrypt", "libgcrypt-1.12.2-2.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libgcrypt-1.12.2-2.fc45.x86_64.rpm", "07c29cd01c4f5eabb0450cd0a971a9311f18f1b5353e95df746409dae0ff8321"],
+        ["libgpg-error", "libgpg-error-1.61-2.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libgpg-error-1.61-2.fc45.x86_64.rpm", "e6bbbcb2a73758e675a2dc799ca6dfc9c59ab338c20f5778e73d8669b078b04a"],
         ["libidn2", "libidn2-2.3.8-4.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libidn2-2.3.8-4.fc45.x86_64.rpm", "292b62009f71cc0bebfd8f1087397d507a4932ae3d081d8a1fb1b79f34705569"],
         ["liblastlog2", "liblastlog2-2.42.4-1.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/liblastlog2-2.42.4-1.fc45.x86_64.rpm", "8df2c04757f6a2a5ee32726dbc3e4a0eca43236b7a964fc8cee796b8a8c6b607"],
         ["libmnl", "libmnl-1.0.5-10.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libmnl-1.0.5-10.fc45.x86_64.rpm", "f3942db301eeb297aa67932b16c0f78a14d26161800a85b8fc9eeba61154bfc6"],
@@ -133,6 +136,7 @@ fn packages() {
         ["libutempter", "libutempter-1.2.1-21.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libutempter-1.2.1-21.fc45.x86_64.rpm", "ecf248ae591affd49c23f58cff043061e1c189cab82e30549a20d0f9129957fa"],
         ["libuuid", "libuuid-2.42.4-1.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libuuid-2.42.4-1.fc45.x86_64.rpm", "402222d9876b2dbebeffc85c995ce06669c70d1a12082cd67003e17ace1ddf5a"],
         ["libverto", "libverto-0.3.2-13.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libverto-0.3.2-13.fc45.x86_64.rpm", "ca11dc4d365f61ec2cc5a463b629311c0f58f97903497c9f760e0b410f96fbc8"],
+        ["libx86emu", "libx86emu-3.7-4.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libx86emu-3.7-4.fc45.x86_64.rpm", "811d52b60a1a551c574bbc7a73e4e9c7559f43422dcd16aee83c86d2302039ba"],
         ["libxcrypt", "libxcrypt-4.5.2-4.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libxcrypt-4.5.2-4.fc45.x86_64.rpm", "e1734d4aa06b440582bcca6f6f6769f0ac303d3ac59eee4bcc7ec3414c60de98"],
         ["libxkbcommon", "libxkbcommon-1.13.1-4.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libxkbcommon-1.13.1-4.fc45.x86_64.rpm", "c86a7e7df72ba81657ff838ec33af1ea2b52ad49f9ad1511407108685e9435f9"],
         ["libxml2", "libxml2-2.15.4-1.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libxml2-2.15.4-1.fc45.x86_64.rpm", "7c21dbf8e1dde792c35687b9a340b398b4640b1e2633a87cf6026975fd659456"],
@@ -149,6 +153,8 @@ fn packages() {
         ["nettle", "nettle-4.0-5.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/n/nettle-4.0-5.fc45.x86_64.rpm", "c6e93f21d9b7e16078f2f057f3fd1ebcd913d02a030480550a396b2a774c46b4"],
         ["ngtcp2", "ngtcp2-1.22.1-3.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/n/ngtcp2-1.22.1-3.fc45.x86_64.rpm", "a21c80bb88fbe95320028e486019b3ad998b0ded2320b3ccc458773b4b07a93c"],
         ["ngtcp2-crypto-ossl", "ngtcp2-crypto-ossl-1.22.1-3.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/n/ngtcp2-crypto-ossl-1.22.1-3.fc45.x86_64.rpm", "9306e5a00e6b6ec0f1ca0ccdc5914f4c89eb5625e68bb748fc2735051961f145"],
+        ["ntfs-3g-libs", "ntfs-3g-libs-2026.12.17-2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/ntfs-3g/2026.12.17/2.fc45/data/signed/f577861e/x86_64/ntfs-3g-libs-2026.12.17-2.fc45.x86_64.rpm", "b6106e5f438fe3bdfe024953021fcecb9243d0e61495d18fab070dbcc20464f9"],
+        ["ntfsprogs", "ntfsprogs-2026.12.17-2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/ntfs-3g/2026.12.17/2.fc45/data/signed/f577861e/x86_64/ntfsprogs-2026.12.17-2.fc45.x86_64.rpm", "ba4835bd6ca955e8a304952d6105a36ef89739b0601c70303a1ebf027da80a68"],
         ["nvidia-gpu-firmware", "nvidia-gpu-firmware-20261124-1.fc45.noarch", "https://kojipkgs.fedoraproject.org/packages/linux-firmware/20261124/1.fc45/data/signed/f577861e/noarch/nvidia-gpu-firmware-20261124-1.fc45.noarch.rpm", "e42e2b1dd554aaf6762de061e506c6a6b054af935a8015cbb988685e6e08a5d2"],
         ["openldap", "openldap-2.6.16-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/openldap/2.6.16/1.fc45/data/signed/f577861e/x86_64/openldap-2.6.16-1.fc45.x86_64.rpm", "e7b345286682ed6836c10164b9a7f629823f2860c25cf810d07b33ce75c1694a"],
         ["openssh", "openssh-10.6p1-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/openssh/10.6p1/1.fc45/data/signed/f577861e/x86_64/openssh-10.6p1-1.fc45.x86_64.rpm", "fce48605d74ec669de31cf1d240ad4771055c6ba9de64fa02e331bdad7a2a90b"],

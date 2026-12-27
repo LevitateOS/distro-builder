@@ -637,9 +637,9 @@ impl<'a> Invocation<'a> {
     }
 
     /// Run every step again, even when Recipe holds downloads or a result
-    /// already: `recipe cleanup NAME` first, then the run (specification 6.3,
-    /// decision 20). Producer runs otherwise follow Recipe's disk rules
-    /// (decision 23); the builder keeps its own stamps and passes no `--keep`.
+    /// already: `recipe cleanup NAME` first, then the run (recipe format,
+    /// section 6.3). Producer runs otherwise follow Recipe's disk rules
+    /// (section 6.5); the builder keeps its own stamps and passes no `--keep`.
     pub fn redo(mut self, redo: bool) -> Self {
         self.redo = redo;
         self

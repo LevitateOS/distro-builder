@@ -508,7 +508,7 @@ program says which: `[prebuilt] recab: local|downloaded|compiled <key16>`.
   (`recipes/login-screen.rhai`) pins its published release.
 - recweb is a tool of the `tools` family that no image carries: the `web-console` group recipe
   (`recipes/web-console.rhai`) pins its published release. Its archive holds, besides the
-  program and `THIRD-PARTY-LICENSES.txt`, `LICENSE-MIT`, `LICENSE-APACHE` and the three files of
+  program and `THIRD-PARTY-LICENSES.txt`, `LICENSE-MIT`, `LICENSE-APACHE` and the four files of
   `tools/recweb/data` (`TOOL_EXTRAS` in `src/recipe/tools.rs`). They are taken from the prepared
   source closure, so they count towards the key; the notice also carries the licence texts of
   the fonts and xterm.js that recweb embeds.

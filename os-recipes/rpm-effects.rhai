@@ -29,6 +29,11 @@ fn package_effects(root) {
     // stages from this image must carry them.
     for dir in ["proc", "sys"] { system::directory(root, dir, 0o555); }
     runtime_links(root);
+    // The packaged pkg-config asks the rpm program for the platform's name, and the base has no rpm.
+    let pkg_config = "x86_64-redhat-linux-gnu-pkg-config";
+    if is_file(join_path(root, "usr/bin/" + pkg_config)) && !exists(join_path(root, "usr/bin/rpm")) {
+        system::link(root, "usr/bin/pkg-config", pkg_config);
+    }
     progress(0, 0, "package effects: accounts (sysusers)");
     // The group of the person's AI mark, without members (sudo.rhai). In the
     // tree's /etc/group an update adds it to an installed system.
@@ -52,7 +57,7 @@ fn package_effects(root) {
         system::put(root, "etc/pam.d/" + name, "#%PAM-1.0\nauth required pam_debug.so auth=authinfo_unavail\n", 0o644);
     }
     name_services(root);
-    system::sshd_hardening(root, "");
+    system::sshd_hardening(root, "GSSAPIAuthentication no\n");
     progress(0, 0, "package effects: CA trust (update-ca-trust)");
     ca_trust(root);
     trust_module(root);
@@ -449,7 +454,7 @@ fn sysusers(root) {
     let gshadow = text.call("etc/gshadow");
     let users = ids(passwd);
     let groups = ids(group);
-    let free = |used| { let id = 999; while used.values().contains(id) { id -= 1; } id };
+    let free = |used| { let id = 999; while used.contains(id) { id -= 1; } id };
     let dir = join_path(root, "usr/lib/sysusers.d");
     let lines = [];
     for file in shell_output("ls '" + dir + "'").split("\n") {
@@ -463,7 +468,7 @@ fn sysusers(root) {
             let id = if w.len() > 2 { w[2] } else { "-" };
             if kind == "g" {
                 if name in groups { continue; }
-                let gid = if id == "-" { free.call(groups) } else { parse_int(id) };
+                let gid = if id == "-" { free.call(groups.values()) } else { parse_int(id) };
                 groups[name] = gid;
                 group += name + ":x:" + gid + ":\n";
                 gshadow += name + ":!::\n";
@@ -477,10 +482,10 @@ fn sysusers(root) {
                 uid = parse_int(parts[0]);
                 gid = if parts[1] in groups { groups[parts[1]] } else { parse_int(parts[1]) };
             } else {
-                uid = if id == "-" { free.call(users + groups) } else { parse_int(id) };
+                uid = if id == "-" { free.call(users.values() + groups.values()) } else { parse_int(id) };
                 if name in groups { gid = groups[name]; }
                 else {
-                    gid = if groups.values().contains(uid) { free.call(groups) } else { uid };
+                    gid = if groups.values().contains(uid) { free.call(groups.values()) } else { uid };
                     groups[name] = gid;
                     group += name + ":x:" + gid + ":\n";
                     gshadow += name + ":!::\n";

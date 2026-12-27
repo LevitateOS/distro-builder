@@ -25,19 +25,21 @@ fn directory(root, path, mode) {
 fn shadow_line(name, password) { name + ":" + password + ":20000:0:99999:7:::\n" }
 
 // SSH is installed but off by default; these settings apply as soon as an
-// administrator enables it, without disabling password login (a fresh server
-// may have no authorised key yet). `more` is the base distribution's own lines.
+// administrator enables it. Password login is left at sshd's default, on (a
+// fresh server may have no authorised key yet), so every setting of the
+// administrator for it takes effect. `more` is the base distribution's own lines.
 fn sshd_hardening(root, more) {
     let ssh = join_path(root, "etc/ssh");
     if !is_dir(ssh) { return; }
     let dir = join_path(ssh, "sshd_config.d");
     if !is_dir(dir) { directory(root, "etc/ssh/sshd_config.d", 0o755); }
-    // sshd keeps the first value it reads, and the distro drop-ins start at 40;
-    // this file must sort before them so X11Forwarding no wins over 50-redhat.conf.
-    put(root, "etc/ssh/sshd_config.d/10-hardening.conf",
-        "# LevitateOS SSH hardening. sshd_config includes this directory; this file is read first.\n" +
+    // sshd keeps the first value it reads, and files are read in the order of
+    // their names: 45 sorts before 50-redhat.conf, so X11Forwarding no wins over
+    // it, and after the 10- to 44- files an administrator adds, so theirs win.
+    put(root, "etc/ssh/sshd_config.d/45-levitateos.conf",
+        "# LevitateOS SSH hardening. sshd keeps the first value it reads, so a file of\n" +
+        "# this directory that sorts before this one wins.\n" +
         "PermitRootLogin prohibit-password\n" +
-        "PasswordAuthentication yes\n" +
         "KbdInteractiveAuthentication no\n" +
         "PermitEmptyPasswords no\n" +
         "X11Forwarding no\n" +

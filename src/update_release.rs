@@ -124,26 +124,19 @@ fn git(dir: &Path, args: &[&str]) -> Result<String> {
 }
 
 /// The superproject's `HEAD`, every submodule's commit (`git submodule status --recursive`)
-/// and whether the tree is dirty: uncommitted changes to tracked files in the superproject or
-/// any submodule, or a submodule checked out at another commit than the one recorded.
+/// and whether the tree is dirty: uncommitted changes or untracked files (ignored ones aside) in
+/// the superproject or any submodule, or a submodule checked out at another commit than the one
+/// `HEAD` records.
 pub fn source_facts(repo: &Path) -> Result<Source> {
     let commit = git(repo, &["rev-parse", "HEAD"])?;
     let mut changes = Vec::new();
-    let status = git(repo, &["status", "--porcelain", "--untracked-files=no", "--ignore-submodules=all"])?;
+    // `dirty` leaves the inside of the submodules to the loop below, and still lists a submodule
+    // pointer that differs from `HEAD`.
+    let status = git(repo, &["status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=dirty"])?;
     if !status.trim().is_empty() {
         changes.push(format!(
             "uncommitted changes in the superproject: {}",
             status.lines().map(|l| l.get(3..).unwrap_or(l)).collect::<Vec<_>>().join(", ")
-        ));
-    }
-    // Untracked files under distro/keys/ bypass the `--untracked-files=no` check above, yet
-    // the builder and publish read their keys from there: an untracked `.pub` would enter the
-    // next base's trust set and publish with `"dirty": false`. They are dirty by definition.
-    let untracked_keys = git(repo, &["ls-files", "--others", "--exclude-standard", "--", "distro/keys"])?;
-    if !untracked_keys.trim().is_empty() {
-        changes.push(format!(
-            "untracked files under distro/keys/: {}",
-            untracked_keys.lines().collect::<Vec<_>>().join(", ")
         ));
     }
     let mut submodules = std::collections::BTreeMap::new();
@@ -158,7 +151,7 @@ pub fn source_facts(repo: &Path) -> Result<Source> {
             '-' => continue, // not checked out: none of its files are used
             _ => {}
         }
-        let sub = git(&repo.join(path), &["status", "--porcelain", "--untracked-files=no"])?;
+        let sub = git(&repo.join(path), &["status", "--porcelain", "--untracked-files=normal"])?;
         if !sub.trim().is_empty() {
             changes.push(format!("uncommitted changes in {path}"));
         }

@@ -46,7 +46,10 @@ fn package_effects(root) {
     agent_mark(root);
     // sshd.pam for the lockout and the session of an SSH login; port forwarding
     // as on the other systems (Alpine's own file, read later, turns it off).
-    system::sshd_hardening(root, "UsePAM yes\nAllowTcpForwarding yes\n");
+    // BASH_ENV: a command sent over SSH runs in a bash that reads no profile,
+    // so Recipe's profile.d script gives it the PATH of installed programs.
+    system::sshd_hardening(root, "UsePAM yes\nAllowTcpForwarding yes\n" +
+        "SetEnv BASH_ENV=/etc/profile.d/recipe.sh\n");
     // Marvell's firmware for switches and network processors, 72 of the
     // package's 78 MB; its WiFi and Bluetooth firmware stays.
     for path in ["prestera", "cpt*"] { rm(join_path(root, "lib/firmware/mrvl/" + path)); }

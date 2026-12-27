@@ -739,6 +739,17 @@ fn openrc_parity(root, init) {
     pstore += "}\n";
     put(root, "etc/init.d/pstore-save", pstore, 0o755);
     enable(root, init, "pstore-save");
+    // systemd-coredump, with the kernel settings it ships: the kernel starts
+    // crash-record (guest/installed/crash-record.sh, the builder's
+    // `crash_record` input) for every program that crashes, also one with more
+    // rights than the user who started it. It holds at most 16 crashed programs
+    // at a time until they are recorded; the script itself stores one core at a
+    // time.
+    put(root, "usr/libexec/crash-record", read_file(INPUTS.crash_record), 0o755);
+    put(root, "usr/lib/sysctl.d/50-coredump.conf",
+        "kernel.core_pattern = |/usr/libexec/crash-record %P %u %g %s %t %d %e\nkernel.core_pipe_limit = 16\nfs.suid_dumpable = 2\n", 0o644);
+    put(root, "etc/periodic/hourly/crash-record",
+        "#!/bin/sh\n# Old crash records also go without a new crash.\nexec /usr/libexec/crash-record\n", 0o755);
 }
 
 // The variant's mark (the builder's `logo_*` inputs) as the icon

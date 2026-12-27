@@ -84,7 +84,8 @@ const REMOVE: &[&str] = &[
     // Nor devices to name: udev's hardware database.
     "usr/lib/udev/hwdb.d",
     // Nor swap, radios, backlights, crash records or disks to look after:
-    // AcornOS's services and jobs for them.
+    // AcornOS's services and jobs for them. The host's kernel says where a
+    // container's crashes go.
     "etc/periodic/hourly/fstrim",
     "etc/init.d/zram-swap",
     "etc/runlevels/boot/zram-swap",
@@ -95,6 +96,9 @@ const REMOVE: &[&str] = &[
     "etc/runlevels/boot/backlight-state",
     "etc/init.d/pstore-save",
     "etc/runlevels/default/pstore-save",
+    "usr/lib/sysctl.d/50-coredump.conf",
+    "usr/libexec/crash-record",
+    "etc/periodic/hourly/crash-record",
     "etc/conf.d/smartd",
     "etc/runlevels/default/smartd",
     // No bootloader: the systemd-boot binary and the UKI stub the ISO's UKIs

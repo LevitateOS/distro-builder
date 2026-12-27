@@ -5,7 +5,7 @@
 //! Nothing above the base is in it: the default software set is installed
 //! through Recipe during the installation (docs/product-handoff.md 2.4).
 use anyhow::{bail, Context, Result};
-use distro_contract::profile::Flavour;
+use distro_contract::profile::{Flavour, InitSystem};
 use distro_contract::{ConformanceContract, Variant};
 use distro_profile::PackageBackend;
 use std::collections::BTreeMap;
@@ -279,14 +279,14 @@ pub fn materialize_rootfs_source(variant: &Variant) -> Result<PathBuf> {
     Ok(tree)
 }
 
-/// What the system recipe installs from the builder: the setup program, the
-/// system's identity, its licence index (`licence_records`, from
-/// `licence_files::harvest`) and the root effects recipe. Each text is a
-/// field of the configured tree's key.
+/// What the system recipe installs from the builder: the setup program, on
+/// OpenRC the program that records crashes, the system's identity, its licence
+/// index (`licence_records`, from `licence_files::harvest`) and the root
+/// effects recipe. Each text is a field of the configured tree's key.
 fn system_texts(variant: &Variant, licence_records: &str) -> Result<Vec<(&'static str, String)>> {
     let privilege = variant.contract.profile.privilege;
     let effects = variant.repo_root.join(ROOT_EFFECTS_RECIPE);
-    Ok(vec![
+    let mut texts = vec![
         ("system_setup", crate::guest::render(&crate::guest::SYSTEM_SETUP, &[])?),
         ("os_release", os_release(&variant.contract)),
         ("licenses", crate::source_offer::licenses_text(variant)?),
@@ -298,7 +298,12 @@ fn system_texts(variant: &Variant, licence_records: &str) -> Result<Vec<(&'stati
             "root_effects",
             fs::read_to_string(&effects).with_context(|| format!("reading {}", effects.display()))?,
         ),
-    ])
+    ];
+    // systemd has its own (systemd-coredump).
+    if variant.contract.profile.init == InitSystem::Openrc {
+        texts.push(("crash_record", crate::guest::render(&crate::guest::CRASH_RECORD, &[])?));
+    }
+    Ok(texts)
 }
 
 /// The fields of the configured tree's key: everything steps 1 to 4 read,

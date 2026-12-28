@@ -136,7 +136,11 @@ const TOOLS: &[ToolSpec] = &[
         crate_dir: "tools/recweb",
         binaries: &["recweb"],
         backend: Backend::Rust,
-        blood: None,
+        blood: Some(BloodSpec {
+            name: "web",
+            dirs: &["web"],
+            entries: &[("web.main", "recweb")],
+        }),
     },
     ToolSpec {
         package: "recfirewall",

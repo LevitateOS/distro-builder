@@ -265,8 +265,9 @@ fn locale_archive(root) {
 // holds whatever the time, and Python still compiles a module somebody changed.
 // Only the 16-byte header changes, and only where compiling the source gives
 // the same code: the time that would tell an old module is gone by now, and
-// Python trusts the hash. The tree's own Python does it. A name Python itself cannot trace to
-// a source (ValueError: gdb's libpython3.15.so.1.0-gdb) is left alone.
+// Python trusts the hash. The tree's own Python does it. A name Python itself
+// cannot trace to a source (ValueError: gdb's libpython3.15.so.1.0-gdb) is left
+// alone.
 fn python_modules(root) {
     let python = join_path(root, "usr/bin/python3");
     if !is_file(python) { return; }

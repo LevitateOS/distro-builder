@@ -139,6 +139,8 @@ fn installed_files() {
         ["etc/reclogin.conf", 0o644, "dist/reclogin.conf"],
         ["usr/lib/sysusers.d/reclogin.conf", 0o644, "dist/sysusers/reclogin.conf"],
         [brand + "brand.json", 0o644, "assets/" + os_id + "/brand.json"],
+        [brand + "page/page.html", 0o644, "assets/" + os_id + "/page/page.html"],
+        [brand + "page/page.css", 0o644, "assets/" + os_id + "/page/page.css"],
         ["usr/share/licenses/reclogin/LICENSE-MIT", 0o644, "notice:LICENSE-MIT"],
         ["usr/share/licenses/reclogin/LICENSE-APACHE", 0o644, "notice:LICENSE-APACHE"],
         ["usr/share/licenses/reclogin/THIRD-PARTY-LICENSES.txt", 0o644, "notice:THIRD-PARTY-LICENSES.txt"],

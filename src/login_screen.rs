@@ -78,6 +78,8 @@ fn installed_sources(os_id: &str, init: &str) -> Vec<String> {
         "dist/reclogin.conf".into(),
         "dist/sysusers/reclogin.conf".into(),
         format!("assets/{os_id}/brand.json"),
+        format!("assets/{os_id}/page/page.html"),
+        format!("assets/{os_id}/page/page.css"),
         format!("dist/pam/reclogin-guest.{os_id}"),
         "dist/guest/50-reclogin-guest.limits.conf".into(),
         "dist/guest/50-reclogin-guest.sshd.conf".into(),

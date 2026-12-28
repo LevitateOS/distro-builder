@@ -27,7 +27,7 @@ const NEEDS = #{
     timeout_secs: 7200,
 };
 const PACKAGE = #{ name: "reclogin" };
-const PROGRAMS = ["reclogind", "reclogin-greeter"];
+const PROGRAMS = ["reclogind", "reclogin-greeter", "reclogin-page"];
 
 // The crate inside the closure, at its path in the repository.
 fn crate_dir() { join_path(INPUTS.source, "tools/reclogin") }
@@ -133,6 +133,7 @@ fn installed_files() {
     let files = [
         ["usr/bin/reclogind", 0o755, "program:reclogind"],
         ["usr/bin/reclogin-greeter", 0o755, "program:reclogin-greeter"],
+        ["usr/bin/reclogin-page", 0o755, "program:reclogin-page"],
         ["etc/pam.d/reclogin", 0o644, "dist/pam/reclogin." + os_id],
         ["etc/pam.d/reclogin-autologin", 0o644, "dist/pam/reclogin-autologin." + os_id],
         ["etc/reclogin.conf", 0o644, "dist/reclogin.conf"],

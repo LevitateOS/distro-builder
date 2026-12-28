@@ -349,23 +349,21 @@ base tree.
   old paths, so `rpm -V coreutils` reports the replaced files.
 - GNU stays the default for `mv` on every system: the Rust one loses the modification
   times of what it moves to another filesystem, and the set-user-ID bit of files
-  inside a moved folder (uutils/coreutils issue 6004). It stays for `sync` too: with
-  a file name the Rust one waits for every filesystem, not that file alone. And for
-  `paste` and `split`, which write each line by itself and take 10 to 40 times as
-  long on large files. `faulty()` in `core-utilities.rhai` names all four; take one
-  out when a release has it right. GNU also stays for `chcon` and `runcon`
-  (LevitateOS, EmberOS; the Rust build has no SELinux), `stdbuf` (AcornOS; the musl
-  build has none) and `who`, `users` and `pinky` (AcornOS; the static musl program
-  has no login records).
+  inside a moved folder (uutils/coreutils issue 6004). `faulty()` in
+  `core-utilities.rhai` names it; take it out when a release keeps both. It also
+  stays for `chcon` and `runcon` (LevitateOS, EmberOS; the Rust build has
+  no SELinux), `stdbuf` (AcornOS; the musl build has none) and `who`, `users` and
+  `pinky` (AcornOS; the static musl program has no login records).
 - Known differences of 0.13.0 from GNU 9.11 in the utilities that are Rust:
   `ln -f` over an existing name reads `/dev/urandom`, so it fails in a root with
   an empty `/dev`; no SELinux labels (`ls -l` dot, `-Z`); `stat -c %N` quotes
   only names that need it; `id` can name a group twice; `stty speed` is missing;
-  on AcornOS `uname -o` says `Linux`; `cp` onto another user's file in `/tmp` is
-  refused even to root. EmberOS's GNU is 9.5; of its options the Rust ones lack
-  `cp --keep-directory-symlink`, `install --debug`, `stat --cached`, `df --direct`,
-  `ln -d` and some of `pr`; `df /proc` fails there ("no file systems processed",
-  exit 1).
+  on AcornOS `uname -o` says `Linux`; `sync FILE` writes out every filesystem,
+  not that file alone, so it can wait long; `cp` onto another user's file in
+  `/tmp` is refused even to root. EmberOS's GNU is 9.5; of its options the Rust
+  ones lack `cp --keep-directory-symlink`, `install --debug`, `split -u`,
+  `stat --cached`, `df --direct`, `ln -d` and some of `pr`; `df /proc` fails there
+  ("no file systems processed", exit 1).
 - The licence and the notice of the crates in the program go to
   `/usr/share/licenses/uutils-coreutils/`. The notice is a file made once for each
   version: `distro-builder --repo-root . artifact uutils-notice` writes it, with

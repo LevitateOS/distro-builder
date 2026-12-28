@@ -18,17 +18,12 @@ fn gnu_dir() { "usr/lib/gnu-coreutils/bin" }
 fn license_dir() { "usr/share/licenses/uutils-coreutils" }
 // The folders on PATH, where a utility is replaced.
 fn program_dirs() { ["usr/bin", "usr/sbin", "bin", "sbin"] }
-// Utilities that stay GNU on every system for a fault in the Rust ones, all seen
-// in 0.13.0. Take each out when a release has it right:
-//   mv     to another filesystem gives every file the time of the move and drops
-//          the set-user-ID bit of files inside a moved folder (uutils/coreutils
-//          issue 6004)
-//   sync   `sync FILE` waits until every filesystem is written out, not that file
-//          alone, and does not tell when the file could not be written (fixed
-//          after 0.13.0, pull request 14592)
-//   paste  writes each line by itself (issue 15265)
-//   split  `-n l/N`, `-n r/N` and `-C` write each line by itself (issue 17392)
-fn faulty() { ["mv", "sync", "paste", "split"] }
+// Utilities that stay GNU on every system for a fault in the Rust ones. `mv` to
+// another filesystem gives every file the time of the move and drops the
+// set-user-ID bit of files inside a moved folder (uutils/coreutils issue 6004,
+// open at 0.13.0). Take `mv` out when a release keeps times and modes across
+// filesystems.
+fn faulty() { ["mv"] }
 // Utilities the static musl program lists and cannot do: it has no login
 // records ("may show '0 users'" in its own help), which Alpine's GNU ones read
 // through utmps.

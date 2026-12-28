@@ -48,6 +48,10 @@ const SMOKE_QUIET: Duration = Duration::from_millis(500);
 const SMOKE_CONSOLE: (u16, u16) = (80, 24);
 /// The longest OSC sequence passed on (a clipboard write carries base64 text).
 const OSC_MAX: usize = 1 << 20;
+/// Maximum number of queued OSC 52 sequences buffered per pane.
+const OSC_MAX_QUEUED: usize = 16;
+/// Maximum queued outbound PTY bytes per pane (1 MiB).
+const PENDING_OUT_MAX: usize = 1 << 20;
 /// How long to wait in `poll` before checking again when no pane has more output queued.
 const INPUT_WAIT_MS: i32 = 30;
 /// Caps on PTY output drained per pane per tick so heavy output never starves input or the other pane.
@@ -487,10 +491,47 @@ fn write_eintr(fd: RawFd, buf: &[u8]) -> io::Result<usize> {
 
 /// A running program in a PTY.
 struct Process {
-    master: Box<dyn MasterPty + Send>,
-    /// Borrowed from `master`; closed when `master` drops.
+    master: Option<Box<dyn MasterPty + Send>>,
+    /// Borrowed from `master`; `-1` once `master` is closed.
     master_fd: RawFd,
     child: Box<dyn Child + Send + Sync>,
+    stopped: bool,
+}
+
+fn kill_child_group(child: &mut Box<dyn Child + Send + Sync>) -> Result<(), String> {
+    match child.process_id() {
+        Some(pid) => {
+            let pgid = -(pid as libc::pid_t);
+            // SAFETY: child is a session/process-group leader in its PTY; kill the whole
+            // process group first so grandchildren don't survive, falling back to pid on ESRCH.
+            let rc = unsafe { libc::kill(pgid, libc::SIGKILL) };
+            if rc < 0 {
+                let err = io::Error::last_os_error();
+                if err.raw_os_error() == Some(libc::ESRCH) {
+                    let rc2 = unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
+                    if rc2 < 0 {
+                        let err2 = io::Error::last_os_error();
+                        if err2.raw_os_error() == Some(libc::ESRCH) {
+                            Ok(())
+                        } else {
+                            Err(format!("kill failed: {err2}"))
+                        }
+                    } else {
+                        Ok(())
+                    }
+                } else {
+                    Err(format!("kill failed: {err}"))
+                }
+            } else {
+                Ok(())
+            }
+        }
+        None => match child.kill() {
+            // It exited between the two calls.
+            Err(err) if err.raw_os_error() == Some(libc::ESRCH) => Ok(()),
+            result => result.map_err(|err| format!("kill failed: {err}")),
+        },
+    }
 }
 
 impl Process {
@@ -510,52 +551,46 @@ impl Process {
             .with_context(|| format!("start '{}'", argv[0]))?;
         drop(pair.slave);
         if let Err(err) = set_nonblock(master_fd) {
-            let _ = child.kill();
+            drop(pair.master);
+            let _ = kill_child_group(&mut child);
             let _ = child.wait();
             return Err(err).context("configure PTY non-blocking");
         }
         Ok(Self {
-            master: pair.master,
+            master: Some(pair.master),
             master_fd,
             child,
+            stopped: false,
         })
     }
 
     /// Stops the program (it may have exited already) and reaps it.
     fn stop(&mut self) -> Result<(), String> {
+        if self.stopped {
+            return Ok(());
+        }
+        self.stopped = true;
+        // Close master PTY fd before killing the child process group.
+        self.master_fd = -1;
+        drop(self.master.take());
         match self.child.try_wait() {
             Ok(Some(_)) => return Ok(()),
             Ok(None) => {}
             Err(err) => return Err(format!("wait failed: {err}")),
         }
-        let killed = match self.child.process_id() {
-            Some(pid) => {
-                // SAFETY: sending SIGKILL to the live child pid avoids portable-pty's
-                // hardcoded 50 ms per-child SIGHUP sleep loop (100 ms across both panes).
-                let rc = unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
-                if rc < 0 {
-                    let err = io::Error::last_os_error();
-                    if err.raw_os_error() == Some(libc::ESRCH) {
-                        Ok(())
-                    } else {
-                        Err(format!("kill failed: {err}"))
-                    }
-                } else {
-                    Ok(())
-                }
-            }
-            None => match self.child.kill() {
-                // It exited between the two calls.
-                Err(err) if err.raw_os_error() == Some(libc::ESRCH) => Ok(()),
-                result => result.map_err(|err| format!("kill failed: {err}")),
-            },
-        };
+        let killed = kill_child_group(&mut self.child);
         let waited = self
             .child
             .wait()
             .map(drop)
             .map_err(|err| format!("wait failed: {err}"));
         killed.and(waited)
+    }
+}
+
+impl Drop for Process {
+    fn drop(&mut self) {
+        let _ = self.stop();
     }
 }
 
@@ -644,7 +679,7 @@ impl Pane {
         }
     }
 
-    fn drain_output(&mut self) -> DrainResult {
+    fn drain_output(&mut self, collect_osc: bool) -> DrainResult {
         let mut result = DrainResult {
             got_output: false,
             changed: false,
@@ -672,7 +707,9 @@ impl Pane {
                 }
                 Ok(n) => {
                     let chunk = &buf[..n];
-                    self.clipboard.scan(chunk);
+                    if collect_osc {
+                        self.clipboard.scan(chunk);
+                    }
                     self.parser.process(chunk);
                     total_bytes += n;
                     result.got_output = true;
@@ -695,6 +732,18 @@ impl Pane {
             }
         }
         result
+    }
+
+    fn push_pending_bounded(&mut self, bytes: &[u8]) {
+        if self.pending_off > 0 {
+            self.pending_out.drain(..self.pending_off);
+            self.pending_off = 0;
+        }
+        let avail = PENDING_OUT_MAX.saturating_sub(self.pending_out.len());
+        if avail > 0 {
+            let take = bytes.len().min(avail);
+            self.pending_out.extend_from_slice(&bytes[..take]);
+        }
     }
 
     /// Flushes queued outbound bytes; returns true if the pane ended on a write error.
@@ -727,6 +776,9 @@ impl Pane {
         }
         self.pending_out.clear();
         self.pending_off = 0;
+        if self.pending_out.capacity() > 65536 {
+            self.pending_out.shrink_to(4096);
+        }
         false
     }
 
@@ -737,7 +789,7 @@ impl Pane {
             return false;
         }
         if self.has_pending() {
-            self.pending_out.extend_from_slice(bytes);
+            self.push_pending_bounded(bytes);
             return self.flush_pending();
         }
         let mut off = 0usize;
@@ -749,7 +801,7 @@ impl Pane {
                 }
                 Ok(n) => off += n,
                 Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
-                    self.pending_out.extend_from_slice(&bytes[off..]);
+                    self.push_pending_bounded(&bytes[off..]);
                     return false;
                 }
                 Err(err) => {
@@ -772,8 +824,8 @@ impl Pane {
     fn resize(&mut self, area: Rect) {
         self.size = pty_size_for_area(area);
         self.parser.set_size(self.size.rows, self.size.cols);
-        if let Some(process) = self.process.as_mut() {
-            if let Err(err) = process.master.resize(self.size) {
+        if let Some(master) = self.process.as_mut().and_then(|p| p.master.as_mut()) {
+            if let Err(err) = master.resize(self.size) {
                 self.end(format!("resize error: {err:#}"));
             }
         }
@@ -800,6 +852,40 @@ struct OscScan {
     found: Vec<Vec<u8>>,
 }
 
+fn is_valid_osc52(seq: &[u8]) -> bool {
+    let Some(rest) = seq.strip_prefix(b"\x1b]52;") else {
+        return false;
+    };
+    let body = if let Some(b) = rest.strip_suffix(b"\x07") {
+        b
+    } else if let Some(b) = rest.strip_suffix(b"\x1b\\") {
+        b
+    } else {
+        return false;
+    };
+    if body
+        .iter()
+        .any(|&b| b < 0x20 || (0x7f..=0x9f).contains(&b))
+    {
+        return false;
+    }
+    let Some(semi) = body.iter().position(|&b| b == b';') else {
+        return false;
+    };
+    let sel = &body[..semi];
+    let b64 = &body[semi + 1..];
+    if !sel
+        .iter()
+        .all(|&b| matches!(b, b'c' | b'p' | b's' | b'0'..=b'7'))
+    {
+        return false;
+    }
+    !b64.is_empty()
+        && b64
+            .iter()
+            .all(|&b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
+}
+
 impl OscScan {
     fn scan(&mut self, bytes: &[u8]) {
         for &byte in bytes {
@@ -819,7 +905,7 @@ impl OscScan {
             self.pending.push(byte);
             // BEL or ST (ESC \) ends an OSC; ESC followed by anything else cancels it.
             if byte == 0x07 || (after_esc && byte == b'\\') {
-                if self.pending.starts_with(b"\x1b]52;") {
+                if self.found.len() < OSC_MAX_QUEUED && is_valid_osc52(&self.pending) {
                     self.found.push(std::mem::take(&mut self.pending));
                 } else {
                     self.pending.clear();
@@ -918,7 +1004,7 @@ fn run_smoke(args: &Args) -> Result<()> {
         more_output = false;
         for (side, pfd) in fds.iter().enumerate() {
             if pfd.revents & ready_events != 0 {
-                let drained = panes[side].drain_output();
+                let drained = panes[side].drain_output(false);
                 if drained.got_output {
                     last_output[side] = Some(Instant::now());
                 }
@@ -996,6 +1082,7 @@ fn run_ui(args: &Args) -> Result<()> {
         pane
     });
     let mut focus = Side::Left;
+    let mut cache = DrawCache::default();
     let mut dirty = true;
     let mut more_output = false;
     let ready_events = libc::POLLIN | libc::POLLHUP | libc::POLLERR | libc::POLLNVAL;
@@ -1006,7 +1093,7 @@ fn run_ui(args: &Args) -> Result<()> {
         }
         if dirty {
             terminal
-                .draw(|frame| draw(frame, &panes, focus))
+                .draw(|frame| draw(frame, &panes, focus, &mut cache))
                 .context("draw")?;
             dirty = false;
         }
@@ -1059,6 +1146,7 @@ fn run_ui(args: &Args) -> Result<()> {
                     }
                 }
             }
+            cache.mark_all_dirty();
             dirty = true;
         }
 
@@ -1066,7 +1154,7 @@ fn run_ui(args: &Args) -> Result<()> {
             let revents = fds[2 + side].revents;
             if revents & ready_events != 0 {
                 let pane = &mut panes[side];
-                let drained = pane.drain_output();
+                let drained = pane.drain_output(true);
                 if drained.changed {
                     for sequence in pane.clipboard.take() {
                         let backend = terminal.backend_mut();
@@ -1075,6 +1163,7 @@ fn run_ui(args: &Args) -> Result<()> {
                             .and_then(|()| backend.flush())
                             .context("pass a pane's clipboard write to the terminal")?;
                     }
+                    cache.pane_dirty[side] = true;
                     dirty = true;
                 }
                 if drained.may_have_more {
@@ -1082,6 +1171,7 @@ fn run_ui(args: &Args) -> Result<()> {
                 }
             }
             if revents & libc::POLLOUT != 0 && panes[side].flush_pending() {
+                cache.pane_dirty[side] = true;
                 dirty = true;
             }
         }
@@ -1093,22 +1183,38 @@ fn run_ui(args: &Args) -> Result<()> {
                 break;
             }
             while event::poll(Duration::ZERO).context("poll terminal events")? {
-                dirty = true;
                 match event::read().context("read terminal event")? {
                     Event::Key(key) if key.kind != KeyEventKind::Release => match host_key(&key) {
                         Some(HostKey::Quit) => break 'ui,
-                        Some(HostKey::Switch) => focus = focus.other(),
+                        Some(HostKey::Switch) => {
+                            focus = focus.other();
+                            cache.pane_dirty = [true, true];
+                            dirty = true;
+                        }
                         None => {
-                            let pane = &mut panes[focus.index()];
+                            let idx = focus.index();
+                            let pane = &mut panes[idx];
                             if pane.process.is_none() && key.code == KeyCode::Enter {
                                 pane.start();
+                                cache.pane_dirty[idx] = true;
+                                cache.bar_dirty = true;
+                                dirty = true;
                             } else if let Some(bytes) = key_bytes(key) {
-                                pane.write(&bytes);
+                                if pane.write(&bytes) {
+                                    cache.pane_dirty[idx] = true;
+                                    cache.bar_dirty = true;
+                                    dirty = true;
+                                }
                             }
                         }
                     },
                     Event::Paste(text) => {
-                        panes[focus.index()].write(text.as_bytes());
+                        let idx = focus.index();
+                        if panes[idx].write(text.as_bytes()) {
+                            cache.pane_dirty[idx] = true;
+                            cache.bar_dirty = true;
+                            dirty = true;
+                        }
                     }
                     Event::Resize(new_cols, new_rows) => {
                         columns = new_cols;
@@ -1117,6 +1223,8 @@ fn run_ui(args: &Args) -> Result<()> {
                         for pane in &mut panes {
                             pane.resize(areas[pane.side.index()]);
                         }
+                        cache.mark_all_dirty();
+                        dirty = true;
                     }
                     _ => {}
                 }
@@ -1154,15 +1262,95 @@ fn control_byte(c: char) -> Option<u8> {
     }
 }
 
-fn draw(frame: &mut Frame, panes: &[Pane; 2], focus: Side) {
-    let layout = screen_layout(frame.area());
-    let buffer = frame.buffer_mut();
-    for pane in panes {
-        let area = layout.panes[pane.side.index()];
-        let focused = pane.side == focus;
-        let screen = pane.parser.screen();
-        render_screen(buffer, screen, area, !focused);
+/// Per-pane and keybar rendered caches so unchanged panes and the key bar skip
+/// re-rendering between frames while still supplying ratatui's double buffer.
+struct DrawCache {
+    area: Rect,
+    panes: [Buffer; 2],
+    footer: Buffer,
+    pane_dirty: [bool; 2],
+    bar_dirty: bool,
+    prev_focus: Option<Side>,
+    prev_ended: [Option<String>; 2],
+}
+
+impl Default for DrawCache {
+    fn default() -> Self {
+        Self {
+            area: Rect::default(),
+            panes: [Buffer::empty(Rect::default()), Buffer::empty(Rect::default())],
+            footer: Buffer::empty(Rect::default()),
+            pane_dirty: [true, true],
+            bar_dirty: true,
+            prev_focus: None,
+            prev_ended: [None, None],
+        }
     }
+}
+
+impl DrawCache {
+    fn mark_all_dirty(&mut self) {
+        self.pane_dirty = [true, true];
+        self.bar_dirty = true;
+    }
+}
+
+fn blit_buffer(dst: &mut Buffer, src: &Buffer) {
+    let area = src.area;
+    if area.width == 0 || area.height == 0 {
+        return;
+    }
+    let dst_w = usize::from(dst.area.width);
+    let src_w = usize::from(area.width);
+    let dx = usize::from(area.x.saturating_sub(dst.area.x));
+    let dy = usize::from(area.y.saturating_sub(dst.area.y));
+    for row in 0..usize::from(area.height) {
+        let s0 = row * src_w;
+        let d0 = (dy + row) * dst_w + dx;
+        dst.content[d0..d0 + src_w].clone_from_slice(&src.content[s0..s0 + src_w]);
+    }
+}
+
+fn draw(frame: &mut Frame, panes: &[Pane; 2], focus: Side, cache: &mut DrawCache) {
+    let frame_area = frame.area();
+    let layout = screen_layout(frame_area);
+    if cache.area != frame_area {
+        cache.area = frame_area;
+        cache.panes = [
+            Buffer::empty(layout.panes[0]),
+            Buffer::empty(layout.panes[1]),
+        ];
+        cache.footer = Buffer::empty(layout.footer);
+        cache.mark_all_dirty();
+    }
+    if cache.prev_focus != Some(focus) {
+        cache.prev_focus = Some(focus);
+        cache.pane_dirty = [true, true];
+    }
+    if cache.prev_ended[0] != panes[0].ended || cache.prev_ended[1] != panes[1].ended {
+        cache.prev_ended = [panes[0].ended.clone(), panes[1].ended.clone()];
+        cache.bar_dirty = true;
+    }
+
+    let buffer = frame.buffer_mut();
+    for (idx, pane) in panes.iter().enumerate() {
+        let area = layout.panes[idx];
+        if cache.pane_dirty[idx] {
+            cache.panes[idx].reset();
+            let focused = pane.side == focus;
+            let screen = pane.parser.screen();
+            render_screen(&mut cache.panes[idx], screen, area, !focused);
+            cache.pane_dirty[idx] = false;
+        }
+        blit_buffer(buffer, &cache.panes[idx]);
+    }
+    if cache.bar_dirty {
+        cache.footer.reset();
+        draw_key_bar(&mut cache.footer, layout.footer, panes);
+        cache.bar_dirty = false;
+    }
+    blit_buffer(buffer, &cache.footer);
+
     for pane in panes {
         if pane.side != focus || pane.process.is_none() {
             continue;
@@ -1176,7 +1364,6 @@ fn draw(frame: &mut Frame, panes: &[Pane; 2], focus: Side) {
             }
         }
     }
-    draw_key_bar(frame, layout.footer, panes);
 }
 
 /// Writes `screen`'s cells directly into `buffer`, skipping intermediate line/span allocations.
@@ -1216,8 +1403,7 @@ fn render_screen(buffer: &mut Buffer, screen: &vt100::Screen, area: Rect, dim: b
 
 /// The bottom row on the palette's sunken surface: the host's keys as keycaps at the right, and
 /// at the left what a pane whose program ended says, with Enter to restart it.
-fn draw_key_bar(frame: &mut Frame, area: Rect, panes: &[Pane; 2]) {
-    let buffer = frame.buffer_mut();
+fn draw_key_bar(buffer: &mut Buffer, area: Rect, panes: &[Pane; 2]) {
     let surface = Style::default().fg(look().label).bg(look().bar);
     for x in area.left()..area.right() {
         buffer[(x, area.y)].set_symbol(" ").set_style(surface);

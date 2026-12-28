@@ -57,6 +57,7 @@ fn package_effects(root) {
         system::put(root, "etc/pam.d/" + name, "#%PAM-1.0\nauth required pam_debug.so auth=authinfo_unavail\n", 0o644);
     }
     name_services(root);
+    login_shells(root);
     system::sshd_hardening(root, "GSSAPIAuthentication no\n");
     progress(0, 0, "package effects: CA trust (update-ca-trust)");
     ca_trust(root);
@@ -183,6 +184,37 @@ fn name_services(root) {
         "services:   files\nnetgroup:   files\nautomount:  files\n\n" +
         "aliases:    files\nethers:     files\ngshadow:    files systemd\nnetworks:   files dns\n" +
         "protocols:  files\npublickey:  files\nrpc:        files\n", 0o644);
+}
+
+// The file `path` with `changed` in the one place where it has the line `old`.
+fn replace_once(root, path, old, changed) {
+    let text = read_file(join_path(root, path));
+    if text.split(old).len() != 2 { throw "/" + path + " no longer has the line `" + old + "`"; }
+    system::put(root, path, text.replace(old, changed), 0o644);
+}
+// A login shell reads /etc/profile and /etc/profile.d. AI agents start one for
+// each command (`bash -lc`), so what those files start counts every time. Three
+// changes, none of which alters what the shell gets:
+//   - the computer's name comes from the kernel. hostnamectl asks a service for
+//     the same name, and systemd starts it anew when it was idle for 30 seconds;
+//   - the aliases of grep and which are for interactive shells alone. bash uses no
+//     alias in the others, and each file starts two programs first;
+//   - `locale` is not asked whether the settings are right when they are the
+//     locales glibc has built in.
+fn login_shells(root) {
+    let name = "HOSTNAME=$(/usr/bin/hostnamectl --transient 2>/dev/null) || \\\n";
+    replace_once(root, "etc/profile", name, "{ read -r HOSTNAME < /proc/sys/kernel/hostname; } 2>/dev/null || \\\n" + name);
+    for alias in ["colorgrep", "colorzgrep", "colorxzgrep", "which2"] {
+        let path = "etc/profile.d/" + alias + ".sh";
+        if !is_file(join_path(root, path)) { continue; }
+        system::put(root, path, "case $- in *i*) ;; *) return ;; esac\n" + read_file(join_path(root, path)), 0o644);
+    }
+    let check = "if [ -n \"$(/usr/bin/locale 2>&1 1>/dev/null)\" ]; then\n";
+    replace_once(root, "etc/profile.d/lang.sh", check,
+        "if case \"$LANG:$LC_ALL$LC_CTYPE$LC_NUMERIC$LC_TIME$LC_COLLATE$LC_MONETARY$LC_MESSAGES$LC_PAPER$LC_NAME$LC_ADDRESS$LC_TELEPHONE$LC_MEASUREMENT$LC_IDENTIFICATION\" in\n" +
+        "    :|C:|POSIX:|C.UTF-8:) false ;;\n" +
+        "    *) [ -n \"$(/usr/bin/locale 2>&1 1>/dev/null)\" ] ;;\n" +
+        "esac; then\n");
 }
 
 // p11-kit-trust's scriptlet makes libnssckbi.so, the module NSS programs

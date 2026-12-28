@@ -1172,6 +1172,11 @@ pub(crate) fn crate_closure_dirs(repo: &Path, relative: &Path) -> Result<BTreeSe
     Ok(dirs)
 }
 
+/// The crates whose build script reads only files [`crate_files`] takes. The
+/// compile gets those files alone, so a script that reads another one stops it.
+///   tools/recmcp  joins the web pages `src/web.rs` embeds into one page
+const BUILD_SCRIPTS: &[&str] = &["tools/recmcp"];
+
 /// The files of the crate at `original` its compile reads, relative to it:
 /// every file under `src/` that git knows of (tracked, or new and not
 /// ignored), every file `src/` embeds at compile time, and `extra`. The
@@ -1184,12 +1189,16 @@ pub(crate) fn crate_closure_dirs(repo: &Path, relative: &Path) -> Result<BTreeSe
 /// modules; any other argument fails, naming the macro. A bare
 /// `env!("CARGO_MANIFEST_DIR")` is a path compiled in as text, not a file the
 /// compile reads (the contract exporters' schema folders, used by
-/// `cargo xtask gen` behind the `contracts` feature), so it adds nothing. A
-/// build script would read files no scan can see: a crate with one fails here.
+/// `cargo xtask gen` behind the `contracts` feature), so it adds nothing, and
+/// neither does a file its build script makes (`env!("OUT_DIR")`). A build script
+/// can read files no scan sees: a crate with one fails here, unless
+/// [`BUILD_SCRIPTS`] names it. Its `build.rs` is then taken too, and not scanned.
 pub(crate) fn crate_files(original: &Path, extra: &[String]) -> Result<BTreeSet<PathBuf>> {
-    if original.join("build.rs").exists() {
+    let build_script = original.join("build.rs").exists();
+    if build_script && !BUILD_SCRIPTS.iter().any(|name| original.ends_with(name)) {
         bail!(
-            "'{}' has a build script: list what it reads in crate_files (distro/builder/src/recipe/tools.rs)",
+            "'{}' has a build script: when it reads only files crate_files takes, name the crate in BUILD_SCRIPTS \
+             (distro/builder/src/recipe/tools.rs)",
             original.display()
         );
     }
@@ -1211,6 +1220,9 @@ pub(crate) fn crate_files(original: &Path, extra: &[String]) -> Result<BTreeSet<
         .filter(|name| fs::symlink_metadata(original.join(name)).is_ok())
         .collect();
     let mut todo: Vec<PathBuf> = files.iter().filter(|name| name.extension().is_some_and(|e| e == "rs")).cloned().collect();
+    if build_script {
+        files.insert(PathBuf::from("build.rs"));
+    }
     let mut scanned = BTreeSet::new();
     while let Some(file) = todo.pop() {
         if !scanned.insert(file.clone()) {
@@ -1285,6 +1297,10 @@ fn embedded_paths(text: &str, file: &Path) -> Result<Vec<PathBuf>> {
                     continue;
                 }
                 let compact: String = argument.chars().filter(|c| !c.is_whitespace()).collect();
+                // Made by the crate's build script during the compile.
+                if compact.starts_with("concat!(env!(\"OUT_DIR\"),") {
+                    continue;
+                }
                 let literal = compact
                     .strip_prefix("concat!(env!(\"CARGO_MANIFEST_DIR\"),")
                     .and_then(string_literal)

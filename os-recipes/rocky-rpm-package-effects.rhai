@@ -81,7 +81,7 @@ fn package_effects(root) {
     audit_log(root);
     password_hash(root);
     progress(0, 0, "package effects: core utilities");
-    utilities::make_default(root, INPUTS.coreutils, INPUTS.coreutils_notice, utilities::rpm_paths(read_file(composed_file("owners.txt"))));
+    utilities::make_only(root, INPUTS.coreutils, INPUTS.coreutils_notice, read_file(composed_file("owners.txt")));
     progress(0, 0, "package effects: sudo");
     sudo::make_default(root, INPUTS.sudo, INPUTS.sudo_notice, read_file(composed_file("owners.txt")), lock::packages(), INPUTS.sudo_agent_mark);
 }

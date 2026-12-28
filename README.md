@@ -303,7 +303,8 @@ sections 1 and 2; `src/compose.rs`), each a timeline step:
    programs: a configuration change never reruns it. On AcornOS it
    makes no BusyBox applet link for a command the desktop lock ships (its
    `commands()`), so a group recipe's full-size tool never meets a base file.
-   Last, the Rust core utilities take the place of the GNU ones,
+   Last, the Rust core utilities take the place of the GNU ones (which stay beside
+   them on AcornOS),
    and on LevitateOS and EmberOS sudo-rs the place of C sudo (see "Core utilities" and
    "sudo" below). It publishes the tree as one archive (`tree`).
 4. **System configuration** (the variant's rootfs recipe over
@@ -319,9 +320,9 @@ sections 1 and 2; `src/compose.rs`), each a timeline step:
 
 ### Core utilities
 
-LevitateOS, EmberOS and AcornOS run uutils coreutils (Rust) and keep GNU
-coreutils beside it (`src/core_utilities.rs`); AcornOCI has them with AcornOS's
-base tree.
+LevitateOS, EmberOS and AcornOS run uutils coreutils (Rust)
+(`src/core_utilities.rs`). On LevitateOS and EmberOS it is the only one; AcornOS
+keeps GNU coreutils beside it, and AcornOCI has both with AcornOS's base tree.
 
 - The pin is `os-recipes/uutils-coreutils/metadata.rhai`, one version for all:
   upstream's glibc program for LevitateOS (it reads users and groups through
@@ -341,19 +342,24 @@ base tree.
   compiler image or a new notice, run `cargo xtask prebuilt build core-utilities ember`,
   then `publish`; an image build compiles it when no release has it.
 - `os-recipes/core-utilities.rhai` puts it into the tree: the program at
-  `/usr/lib/uutils-coreutils/coreutils`, a link to it at each path where a
-  coreutils package put a utility the program lists, and the GNU program (on
-  AcornOS a link to Alpine's one program `/bin/coreutils`) in
-  `/usr/lib/gnu-coreutils/bin`. The names are worked out at every build from the
-  package owners and `coreutils --list`. The rpm and apk databases still name the
-  old paths, so `rpm -V coreutils` reports the replaced files.
-- GNU stays the default for `mv` on every system: the Rust one loses the modification
-  times of what it moves to another filesystem, and the set-user-ID bit of files
-  inside a moved folder (uutils/coreutils issue 6004). `faulty()` in
-  `core-utilities.rhai` names it; take it out when a release keeps both. It also
-  stays for `chcon` and `runcon` (LevitateOS, EmberOS; the Rust build has
-  no SELinux), `stdbuf` (AcornOS; the musl build has none) and `who`, `users` and
-  `pinky` (AcornOS; the static musl program has no login records).
+  `/usr/lib/uutils-coreutils/coreutils` and a link to it at each path where a
+  coreutils package put a utility the program lists. The names are worked out at
+  every build from the package owners and `coreutils --list`. The rpm and apk
+  databases still name the old files, so `rpm -V coreutils coreutils-common`
+  reports the replaced and the missing ones.
+- LevitateOS and EmberOS (`make_only`): every GNU program leaves the tree, with
+  its preload library (`/usr/libexec/coreutils`; the Rust `stdbuf` carries its own),
+  translations, build-id links and release notes. `chcon` and `runcon` go with their
+  manual pages, since the Rust build has no SELinux. The other manual pages, the info
+  file, their licence and the colour settings (`/etc/DIR_COLORS*`,
+  `/etc/profile.d/colorls.*`) stay.
+- AcornOS (`make_default`): the GNU programs (links to Alpine's one program
+  `/bin/coreutils`) are in `/usr/lib/gnu-coreutils/bin`. GNU's stay the default for
+  `stdbuf` (the musl build has none), `who`, `users` and `pinky` (the static musl
+  program has no login records) and `mv` (`musl_keeps()`).
+- The Rust `mv` gives what it moves to another filesystem the time of the move, and
+  drops the set-user-ID bit of files inside a moved folder (uutils/coreutils issue
+  6004). A script that must keep them uses `cp -a` and removes the original.
 - Known differences of 0.13.0 from GNU 9.11 in the utilities that are Rust:
   `ln -f` over an existing name reads `/dev/urandom`, so it fails in a root with
   an empty `/dev`; no SELinux labels (`ls -l` dot, `-Z`); `stat -c %N` quotes

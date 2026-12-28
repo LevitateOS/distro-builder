@@ -44,7 +44,7 @@ The core utilities of the three systems are uutils coreutils (Rust):
 `uutils-coreutils.rhai` downloads the release `uutils-coreutils/metadata.rhai`
 pins (LevitateOS, AcornOS), `uutils-coreutils-build.rhai` compiles the same
 release for EmberOS, whose glibc is too old for upstream's program, and
-`core-utilities.rhai`, which the package-effects recipes import, puts it in the place of GNU coreutils and the GNU programs into
+`core-utilities.rhai`, which the package-effects recipes import, puts it in the place of GNU coreutils. On AcornOS the GNU programs stay in
 `/usr/lib/gnu-coreutils/bin` (the builder's README, "Core utilities").
 
 The sudo of LevitateOS and EmberOS is sudo-rs: `sudo-rs.rhai` downloads the

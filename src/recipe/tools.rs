@@ -290,6 +290,22 @@ fn tool_components(repo: &Path, package: &str) -> Result<Vec<crate::notices::Ent
             texts: vec![text("OFL.txt", "fonts/OFL.txt")?],
         },
         crate::notices::Entry {
+            name: "htmx.org (tools/recweb/web/vendor)".into(),
+            version: "2.0.11".into(),
+            licence: "0BSD".into(),
+            repository: "https://github.com/bigskysoftware/htmx".into(),
+            notes: vec!["Embedded in the program and served to the browser.".into()],
+            texts: vec![text("LICENSE-htmx", "vendor/LICENSE-htmx")?],
+        },
+        crate::notices::Entry {
+            name: "htmx-ext-sse (tools/recweb/web/vendor)".into(),
+            version: "2.2.4".into(),
+            licence: "0BSD".into(),
+            repository: "https://github.com/bigskysoftware/htmx-extensions".into(),
+            notes: vec!["Embedded in the program and served to the browser.".into()],
+            texts: vec![text("LICENSE-htmx-ext-sse", "vendor/LICENSE-htmx-ext-sse")?],
+        },
+        crate::notices::Entry {
             name: "@xterm/xterm (tools/recweb/web/vendor)".into(),
             version: "6.0.0".into(),
             licence: "MIT".into(),

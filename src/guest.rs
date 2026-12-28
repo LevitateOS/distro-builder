@@ -26,6 +26,7 @@ macro_rules! guest_files {
 }
 
 guest_files! {
+    CRASH_RECORD = "installed/crash-record.sh";
     INSTALL_UX = "install-ux/install-ux.sh";
     LIVE_HELP = "live/live-help.sh";
     LIVE_SHELL = "live/shell-ux.sh";

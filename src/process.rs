@@ -128,6 +128,14 @@ impl Cmd {
         self
     }
 
+    /// Send the child's stdout and stderr to `file` instead of the terminal,
+    /// for children that run beside others.
+    pub fn output_to(mut self, file: std::fs::File) -> io::Result<Self> {
+        self.command.stdout(file.try_clone()?).stderr(file);
+        self.stdout_to_stderr = false;
+        Ok(self)
+    }
+
     /// Run with output captured; fails with the child's stderr unless it succeeds.
     pub fn run(mut self) -> Result<Output> {
         self.check_dir()?;
@@ -213,7 +221,7 @@ impl Cmd {
 pub enum HostNeed {
     /// Building products and release ISOs.
     Build,
-    /// `cargo xtask base lock` (resolving and verifying the Fedora base packages).
+    /// `cargo xtask base lock` (resolving and verifying the base packages).
     BaseLock,
     /// Booting and logging in to scenario VMs.
     Scenarios,
@@ -250,7 +258,7 @@ impl HostFamily {
             .filter_map(|line| line.strip_prefix("ID=").or(line.strip_prefix("ID_LIKE=")))
             .flat_map(|value| value.trim_matches('"').split_whitespace())
             .collect();
-        if ids.iter().any(|id| ["fedora", "rhel", "centos"].contains(id)) {
+        if ids.iter().any(|id| ["fedora", "rhel", "centos", "rocky", "almalinux"].contains(id)) {
             Some(Self::Dnf)
         } else if ids.iter().any(|id| ["debian", "ubuntu"].contains(id)) {
             Some(Self::Apt)
@@ -330,16 +338,8 @@ pub const HOST_TOOLS: &[HostTool] = &[
         upstream: None,
     },
     HostTool {
-        program: "bun",
-        purpose: "compiles the TUI apps",
-        needs: &[Build],
-        dnf: &[],
-        apt: &[],
-        upstream: Some("https://bun.sh"),
-    },
-    HostTool {
         program: "curl",
-        purpose: "downloads busybox and the Fedora repository indexes",
+        purpose: "downloads the release's source packages and the base repository indexes",
         needs: &[Build, BaseLock],
         dnf: &["curl"],
         apt: &["curl"],
@@ -354,8 +354,8 @@ pub const HOST_TOOLS: &[HostTool] = &[
         upstream: None,
     },
     HostTool {
-        program: "fsck.erofs",
-        purpose: "extracts a parent product's rootfs image",
+        program: "dump.erofs",
+        purpose: "the release media gate reads the overlay image (release_media)",
         needs: &[Build],
         dnf: &["erofs-utils"],
         apt: &["erofs-utils"],
@@ -393,12 +393,14 @@ pub const HOST_TOOLS: &[HostTool] = &[
         apt: &["zstd"],
         upstream: None,
     },
+    // ukify only assembles the UKI's sections; the EFI stub it builds on comes
+    // from the rootfs (`--stub`), so no host systemd-boot package is needed.
     HostTool {
         program: "ukify",
-        purpose: "builds the UKIs",
+        purpose: "assembles the UKIs on the rootfs's EFI stub",
         needs: &[Build],
-        dnf: &["systemd-ukify", "systemd-boot-unsigned"],
-        apt: &["systemd-ukify", "systemd-boot-efi"],
+        dnf: &["systemd-ukify"],
+        apt: &["systemd-ukify"],
         upstream: None,
     },
     HostTool {
@@ -443,8 +445,8 @@ pub const HOST_TOOLS: &[HostTool] = &[
     },
     HostTool {
         program: "rpmkeys",
-        purpose: "verifies the Fedora base packages' signatures",
-        needs: &[BaseLock],
+        purpose: "verifies the signatures of the base packages and of the source RPMs the source store collects",
+        needs: &[BaseLock, Build],
         dnf: &["rpm"],
         apt: &["rpm"],
         upstream: None,

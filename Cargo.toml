@@ -2,7 +2,6 @@
 name = "distro-builder"
 version = "0.1.0"
 edition = "2021"
-autobins = false
 description = "Shared infrastructure for building LevitateOS and AcornOS ISOs"
 license = "MIT OR Apache-2.0"
 
@@ -12,18 +11,30 @@ anyhow = "1.0"
 distro-contract = { path = "../contract" }
 distro-profile = { path = "../profile" }
 recinit = { path = "../../tools/recinit" }
+# install_tools::AB_ONLY_TREE, DEFAULT_SET_DIR, RECIPE_CACHE_DIR: where the live medium keeps
+# what only an A/B system gets, the default software set and its package cache.
+recstrap = { path = "../../tools/recstrap" }
+reciso = { path = "../../tools/reciso" }
+recuki = { path = "../../tools/recuki" }
 libc = "0.2"
 levitate-recipe = { path = "../../tools/recipe" }
-# The kernel pins in recipes/kernel/metadata.rhai, read by src/pipeline/kernel.rs.
+# The kernel pins in os-recipes/kernel/metadata.rhai, read by src/pipeline/kernel.rs.
 rhai = "=1.19.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+sha2 = "0.10"
+# Checking the revocation floor's root signature (src/recipe/tools.rs copy_release_keys).
+ed25519-dalek = "2"
+base64 = "0.22"
 toml = "0.8"
 walkdir = "2"
+# The small archives of a release (boot.tar.zst, recipes.tar.zst; src/update_release.rs).
+tar = "0.4"
+# Reading the licence files out of the source bundles' distfiles (src/licence_files.rs).
+flate2 = { workspace = true }
+xz2 = "0.1"
+bzip2 = "0.5"
+zstd = "0.13"
+zip = "9"
 which = "5.0"
-time = "0.3"
 tempfile = "3"
-
-[[bin]]
-name = "distro-builder"
-path = "src/bin/distro-builder.rs"

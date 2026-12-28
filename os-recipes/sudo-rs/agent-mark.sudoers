@@ -1,0 +1,9 @@
+# The person's AI mark (docs/ai-accounts.md). These hold for a marked process
+# only: the group agentmark, which the launcher gives a mark. Where the group is
+# missing the lines match nobody.
+# Agents run `sudo -n`, which sudo-rs refuses before PAM without this.
+Defaults:%agentmark noninteractive_auth
+# Every sudo in a mark asks the check: a remembered one counts for nothing.
+Defaults:%agentmark timestamp_timeout=0
+# It still writes a record. Keyed by parent and session, a sudo on a terminal outside the mark does not look it up.
+Defaults:%agentmark timestamp_type=ppid

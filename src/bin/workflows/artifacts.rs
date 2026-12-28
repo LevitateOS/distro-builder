@@ -1,40 +1,35 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use distro_builder::recipe::rootfs_source::preseed_rootfs_source;
+use distro_builder::product::ProductId;
+use distro_contract::profile::Flavour;
+use distro_builder::recipe::rootfs_source::{preseed_apps_build, preseed_rootfs_source};
 use distro_builder::{build_erofs_default, build_overlayfs_default, PreparedProduct};
-
-pub(crate) fn build_rootfs_erofs(source_dir: &Path, output: &Path) -> Result<()> {
-    build_erofs_default(source_dir, output).with_context(|| {
-        format!(
-            "building rootfs EROFS from '{}' to '{}'",
-            source_dir.display(),
-            output.display()
-        )
-    })
-}
-
-pub(crate) fn build_overlayfs_erofs(source_dir: &Path, output: &Path) -> Result<()> {
-    build_overlayfs_default(source_dir, output).with_context(|| {
-        format!(
-            "building overlayfs EROFS from '{}' to '{}'",
-            source_dir.display(),
-            output.display()
-        )
-    })
-}
 
 pub(crate) fn build_prepared_product_erofs_cmd(prepared_dir: &Path) -> Result<()> {
     let manifest = PreparedProduct::read(prepared_dir)?;
     let rootfs_source_dir = manifest.rootfs_source(prepared_dir);
     let overlay_dir = manifest.overlay(prepared_dir);
+    // A release run's trees are links to its cached parts, which nothing may
+    // change; `product prepare` makes trees of its own.
+    for tree in [&rootfs_source_dir, &overlay_dir] {
+        if std::fs::symlink_metadata(tree)?.file_type().is_symlink() {
+            anyhow::bail!(
+                "{} links to a cached part; run this on a directory `product prepare` made",
+                tree.display()
+            );
+        }
+    }
     let rootfs_output = prepared_dir.join(&manifest.rootfs_erofs);
     let overlay_output = prepared_dir.join(&manifest.overlay_erofs);
 
-    build_rootfs_erofs(&rootfs_source_dir, &rootfs_output).with_context(|| {
+    levitate_recipe::target::finalize(&rootfs_source_dir)
+        .context("finalizing the prepared system's intended metadata")?;
+
+    build_erofs_default(&rootfs_source_dir, &rootfs_output).with_context(|| {
         format!("building the {} rootfs EROFS", manifest.product)
     })?;
-    build_overlayfs_erofs(&overlay_dir, &overlay_output).with_context(|| {
+    build_overlayfs_default(&overlay_dir, &overlay_output).with_context(|| {
         format!("building the {} overlay EROFS", manifest.product)
     })?;
 
@@ -50,15 +45,22 @@ pub(crate) fn build_prepared_product_erofs_cmd(prepared_dir: &Path) -> Result<()
     Ok(())
 }
 
-pub(crate) fn prepare_product_cmd(product: &str, distro_id: &str, output_dir: &Path) -> Result<()> {
-    let product = crate::workflows::parse_product(product)?;
-    let repo_root = crate::workflows::repo_root()?;
-    let bundle = distro_contract::load(&repo_root, distro_id)?;
-    crate::workflows::ensure_release_prerequisites(&bundle.repo_root, distro_id, product)
-        .with_context(|| {
-            format!("realizing parent release prerequisites for product '{product}' on '{distro_id}'")
-        })?;
-    let prepared = distro_builder::prepare_product(&bundle, product, output_dir)
+pub(crate) fn prepare_product_cmd(
+    repo_root: &Path,
+    product: ProductId,
+    distro_id: &str,
+    output_dir: &Path,
+) -> Result<()> {
+    let bundle = distro_contract::load(repo_root, distro_id)?;
+    if product == ProductId::Container && distro_id != "acorn" {
+        anyhow::bail!("the container product, AcornOCI, is built from acorn; '{distro_id}' has no container image");
+    }
+    // The system part carries the kernel's modules and binding.
+    let kernel = distro_contract::runs::kernel_dir(&bundle.repo_root, distro_id);
+    distro_builder::kernel::check_kernel_installed(&bundle, &kernel).with_context(|| {
+        format!("install it first: cargo xtask build kernel {distro_id} (--prebuilt downloads it)")
+    })?;
+    let prepared = distro_builder::prepare_product(&bundle, product, output_dir, &kernel)
         .with_context(|| format!("preparing {product} for '{distro_id}'"))?;
 
     println!("product '{product}' inputs prepared for {distro_id}:");
@@ -67,36 +69,61 @@ pub(crate) fn prepare_product_cmd(product: &str, distro_id: &str, output_dir: &P
     Ok(())
 }
 
-pub(crate) fn preseed_rootfs_source_cmd(distro_id: &str, refresh: bool) -> Result<()> {
-    let repo_root = crate::workflows::repo_root()?;
-    let bundle = distro_contract::load(&repo_root, distro_id)?;
-    let source = &bundle.contract.sources.rootfs_source;
-    let recipe_script = source
-        .preseed_recipe_script
-        .as_deref()
-        .with_context(|| format!("the {distro_id} rootfs source has no preseed recipe"))?;
-    let paths = preseed_rootfs_source(
-        &bundle.repo_root,
-        distro_id,
-        Path::new(recipe_script),
-        &source.preseed_outputs,
-        &source.preseed_network_hosts,
-        source.preseed_memory_mib,
-        refresh,
-    )
-    .with_context(|| format!("preseeding rootfs source for '{distro_id}'"))?;
-    println!("rootfs source preseed ready for {distro_id}:");
-    for (name, path) in paths {
-        println!("  {name}: {}", path.display());
+pub(crate) fn pack_container_cmd(repo_root: &Path, prepared_dir: &Path) -> Result<()> {
+    let manifest = PreparedProduct::read(prepared_dir)?;
+    if manifest.product != ProductId::Container.name() {
+        anyhow::bail!(
+            "'{}' is a prepared {} product, not container; prepare it with `product prepare container <distro>`",
+            prepared_dir.display(),
+            manifest.product
+        );
     }
+    if manifest.distro_id != "acorn" {
+        anyhow::bail!(
+            "the container product, AcornOCI, is built from acorn; '{}' is prepared for '{}'",
+            prepared_dir.display(),
+            manifest.distro_id
+        );
+    }
+    let bundle = distro_contract::load(repo_root, &manifest.distro_id)?;
+    let rootfs = manifest.rootfs_source(prepared_dir);
+    let packed = distro_builder::container::pack_oci(&bundle, &rootfs, prepared_dir)
+        .with_context(|| format!("packing the container image from {}", rootfs.display()))?;
+
+    println!("AcornOCI image packed from {}:", manifest.distro_id);
+    println!("  layout dir: {}", prepared_dir.join("container-layout").display());
+    println!("  layout tar: {}", packed.tar.display());
+    println!("  manifest digest: sha256:{}", packed.digest);
+    println!("  layer bytes: {}", packed.layer_bytes);
     Ok(())
 }
 
-pub(crate) fn materialize_rootfs_source_cmd(distro_id: &str) -> Result<()> {
-    let repo_root = crate::workflows::repo_root()?;
-    let bundle = distro_contract::load(&repo_root, distro_id)?;
-    let source_rootfs_dir = distro_builder::materialize_rootfs_source(&bundle)?;
-    println!("rootfs source ready for {}:", distro_id);
-    println!("  rootfs source: {}", source_rootfs_dir.display());
+pub(crate) fn preseed_rootfs_source_cmd(
+    repo_root: &Path,
+    distro_id: &str,
+    flavour: Flavour,
+    refresh: bool,
+) -> Result<()> {
+    let bundle = distro_contract::load(repo_root, distro_id)?;
+    let recipe_script = distro_builder::preseed_recipe(&bundle, flavour);
+    let paths = preseed_rootfs_source(&bundle.repo_root, distro_id, &recipe_script, flavour, refresh)
+        .with_context(|| format!("preseeding the {flavour} rootfs source for '{distro_id}'"))?;
+    println!("{flavour} rootfs source preseed ready for {distro_id}:");
+    for (name, path) in paths {
+        println!("  {name}: {}", path.display());
+    }
+    // The desktop apps (the prebuilt the rec-apps recipe pins) are compiled in
+    // a root of the variant's own packages: its downloads go with the desktop
+    // lock's.
+    if flavour == Flavour::Desktop {
+        if let Some(recipe_script) = distro_builder::apps_build_preseed_recipe(&bundle) {
+            let paths = preseed_apps_build(&bundle.repo_root, distro_id, &recipe_script, refresh)
+                .with_context(|| format!("preseeding what compiling the desktop apps needs for '{distro_id}'"))?;
+            println!("apps-build preseed ready for {distro_id}:");
+            for (name, path) in paths {
+                println!("  {name}: {}", path.display());
+            }
+        }
+    }
     Ok(())
 }

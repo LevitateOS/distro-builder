@@ -47,6 +47,12 @@ fn build(src, out) {
     if c.init == "systemd" {
         put(out, "usr/lib/systemd/journald.conf.d/50-keep.conf",
             "[Journal]\nStorage=volatile\n", 0o644);
+        // The live system has no /etc/ld.so.cache, so every start would open
+        // all libraries on the medium to make one, with everything else waiting.
+        // The loader finds libraries in /usr/lib64 without it; only folders
+        // named in /etc/ld.so.conf.d need the cache.
+        put(out, "usr/lib/systemd/system/ldconfig.service.d/50-live.conf",
+            "[Unit]\nConditionDirectoryNotEmpty=/etc/ld.so.conf.d\n", 0o644);
     }
     // OpenRC's syslogd keeps its small packaged log here, not the installed
     // system's larger one, which would not fit.

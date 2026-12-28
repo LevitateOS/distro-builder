@@ -264,7 +264,8 @@ fn locale_archive(root) {
 // each names its module by a hash of the source (PEP 552, "checked"), which
 // holds whatever the time, and Python still compiles a module somebody changed.
 // Only the 16-byte header changes, and only where the source has the size it
-// records; the tree's own Python does it.
+// records; the tree's own Python does it. A name Python itself cannot trace to
+// a source (ValueError: gdb's libpython3.15.so.1.0-gdb) is left alone.
 fn python_modules(root) {
     let python = join_path(root, "usr/bin/python3");
     if !is_file(python) { return; }
@@ -285,7 +286,7 @@ for folder, _, names in os.walk(os.path.join(sys.argv[1], "usr")):
             try:
                 with open(importlib.util.source_from_cache(path), "rb") as module:
                     source = module.read()
-            except FileNotFoundError:
+            except (FileNotFoundError, ValueError):
                 continue
             if struct.unpack("<I", header[12:])[0] != len(source):
                 continue

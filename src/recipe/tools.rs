@@ -114,7 +114,11 @@ const TOOLS: &[ToolSpec] = &[
         crate_dir: "tools/recupdate",
         binaries: &["recupdate"],
         backend: Backend::Rust,
-        blood: None,
+        blood: Some(BloodSpec {
+            name: "update",
+            dirs: &["update"],
+            entries: &[("update.main", "recupdate")],
+        }),
     },
     ToolSpec {
         package: "recmcp",
@@ -178,7 +182,11 @@ const TOOLS: &[ToolSpec] = &[
         crate_dir: "distro/builder/install-split-pane",
         binaries: &["install-split"],
         backend: Backend::Rust,
-        blood: None,
+        blood: Some(BloodSpec {
+            name: "install-split",
+            dirs: &["install-split"],
+            entries: &[("install_split.main", "install-split")],
+        }),
     },
 ];
 

@@ -263,14 +263,15 @@ fn locale_archive(root) {
 // locked root, and compiled every module it imports again at each start. Here
 // each names its module by a hash of the source (PEP 552, "checked"), which
 // holds whatever the time, and Python still compiles a module somebody changed.
-// Only the 16-byte header changes, and only where the source has the size it
-// records; the tree's own Python does it. A name Python itself cannot trace to
+// Only the 16-byte header changes, and only where compiling the source gives
+// the same code: the time that would tell an old module is gone by now, and
+// Python trusts the hash. The tree's own Python does it. A name Python itself cannot trace to
 // a source (ValueError: gdb's libpython3.15.so.1.0-gdb) is left alone.
 fn python_modules(root) {
     let python = join_path(root, "usr/bin/python3");
     if !is_file(python) { return; }
     let script = `
-import importlib.util, os, struct, sys
+import importlib.util, marshal, os, struct, sys
 done = 0
 for folder, _, names in os.walk(os.path.join(sys.argv[1], "usr")):
     if os.path.basename(folder) != "__pycache__":
@@ -289,6 +290,10 @@ for folder, _, names in os.walk(os.path.join(sys.argv[1], "usr")):
             except (FileNotFoundError, ValueError):
                 continue
             if struct.unpack("<I", header[12:])[0] != len(source):
+                continue
+            code = marshal.load(compiled)
+            level = int(name.split(".opt-")[1][0]) if ".opt-" in name else 0
+            if code != compile(source, code.co_filename, "exec", dont_inherit=True, optimize=level):
                 continue
             compiled.seek(4)
             compiled.write(struct.pack("<I", 3) + importlib.util.source_hash(source))

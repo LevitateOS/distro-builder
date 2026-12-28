@@ -169,13 +169,19 @@ const TOOLS: &[ToolSpec] = &[
     },
     // The guard is the one program Recipe's sudoers rule names; it ships in
     // the same package (`install-tools.rhai`, input `recipe_guard`).
-    // A future Blood port of Recipe uses `blood.name: "recipe"`.
     ToolSpec {
         package: "levitate-recipe",
         crate_dir: "tools/recipe",
         binaries: &["recipe", RECIPE_GUARD],
         backend: Backend::Rust,
-        blood: None,
+        blood: Some(BloodSpec {
+            name: "recipe",
+            dirs: &["recipe"],
+            entries: &[
+                ("recipe.main", "recipe"),
+                ("recipe_guard.main", RECIPE_GUARD),
+            ],
+        }),
     },
     ToolSpec {
         package: "install-split-pane",

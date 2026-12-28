@@ -58,6 +58,8 @@ pub const DEFAULT_REPO: &str = "LevitateOS/prebuilt";
 pub const REPO_ENV: &str = "LEVITATE_PREBUILT_REPO";
 /// The cargo target the tool crates compile for (`os-recipes/tool-crate.rhai`).
 pub const TOOLS_TARGET: &str = "x86_64-unknown-linux-musl";
+/// The target label Blood tool builds use (`os-recipes/blood-tool.rhai`, `BLOOD_CPU=generic`).
+pub const BLOOD_TARGET: &str = "x86_64-unknown-linux-gnu-generic";
 /// The archive format of a published family member: `<family>-<name>.tar.gz`.
 const ARCHIVE_SUFFIX: &str = "tar.gz";
 
@@ -70,8 +72,10 @@ pub fn select_no_prebuilt() {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Family {
-    /// The install tools (`recab`, `recstrap`, ...), one entry per crate.
+    /// The install tools (`recab`, `recstrap`, ...), one entry per crate (or promoted Blood port).
     Tools,
+    /// Unpromoted Blood ports (`ab`, `agent`, ...), one entry per port (`blood-tool.rhai`).
+    Blood,
     /// The TUI binary (`install-tui`).
     Tui,
     /// The Qt desktop apps tree (`tools/gui/`), one entry per distro: its `name` is the distro id.
@@ -90,11 +94,12 @@ pub enum Family {
 }
 
 impl Family {
-    pub const NAMES: &'static str = "tools, tui, desktop-apps, display-server, login-screen, core-utilities";
+    pub const NAMES: &'static str = "tools, blood, tui, desktop-apps, display-server, login-screen, core-utilities";
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Tools => "tools",
+            Self::Blood => "blood",
             Self::Tui => "tui",
             Self::DesktopApps => "desktop-apps",
             Self::DisplayServer => "display-server",
@@ -106,6 +111,7 @@ impl Family {
     pub fn parse(name: &str) -> Option<Self> {
         match name {
             "tools" => Some(Self::Tools),
+            "blood" => Some(Self::Blood),
             "tui" => Some(Self::Tui),
             "desktop-apps" => Some(Self::DesktopApps),
             "display-server" => Some(Self::DisplayServer),
@@ -387,6 +393,7 @@ impl Payload {
     fn of(family: Family, name: &str) -> Result<Self> {
         match family {
             Family::Tools => Ok(Self::Files(crate::recipe::tools::tool_prebuilt_files(name)?)),
+            Family::Blood => Ok(Self::Files(crate::recipe::tools::blood_prebuilt_files(name)?)),
             Family::Tui => Ok(Self::Files(crate::tui_binary::PREBUILT_FILES.iter().map(|f| f.to_string()).collect())),
             Family::CoreUtilities => {
                 Ok(Self::Files(crate::core_utilities::PREBUILT_FILES.iter().map(|f| f.to_string()).collect()))
@@ -781,6 +788,7 @@ fn obtain_inner(
 pub fn key_for(repo: &Path, family: Family, name: &str, distro: Option<&str>) -> Result<Key> {
     match family {
         Family::Tools => crate::recipe::tools::prebuilt_key(repo, name),
+        Family::Blood => crate::recipe::tools::blood_prebuilt_key(repo, name),
         Family::Tui => {
             let distro = distro.context("a tui key depends on the distro's libc: pass --distro <id>")?;
             let variant = distro_contract::load(repo, distro)?;
@@ -810,6 +818,11 @@ pub fn list(repo: &Path) -> Result<Vec<Part>> {
         .into_iter()
         .map(|name| Part { family: Family::Tools, name: name.to_string(), distro: None })
         .collect();
+    parts.extend(
+        crate::recipe::tools::blood_packages()
+            .into_iter()
+            .map(|name| Part { family: Family::Blood, name: name.to_string(), distro: None }),
+    );
     let mut libcs = BTreeSet::new();
     for id in distro_contract::distro_ids(repo) {
         let variant = distro_contract::load(repo, &id)?;
@@ -889,6 +902,9 @@ pub fn build(repo: &Path, family: Family, name: &str, distro: Option<&str>) -> R
         Family::Tools => {
             crate::recipe::tools::compile_crate(repo, name)?;
         }
+        Family::Blood => {
+            crate::recipe::tools::compile_blood(repo, name)?;
+        }
         Family::Tui => {
             let distro = distro.context("a tui build depends on the distro's libc: pass --distro <id>")?;
             let variant = distro_contract::load(repo, distro)?;
@@ -908,22 +924,24 @@ pub fn build(repo: &Path, family: Family, name: &str, distro: Option<&str>) -> R
 }
 
 /// Gets the tool package `name` through the path an image build uses: the local cache
-/// when it holds the current key, else a download of the release `tools-<key16>`
+/// when it holds the current key, else a download of the release `<family>-<key16>`
 /// (verified against its `prebuilt.json`), else a compile. Returns the key, the cache
 /// directory and where the programs came from. Unlike [`build`], a hit is not recompiled.
 pub fn get(repo: &Path, family: Family, name: &str) -> Result<(Key, PathBuf, Origin)> {
     if crate::recipe::exact_identity() {
         bail!("an exact (signed) build never uses the prebuilt cache; unset the signing key");
     }
-    if family != Family::Tools {
-        bail!("prebuilt get takes a tool package (family tools), not {}", family.name());
-    }
-    let (dir, origin) = crate::recipe::tools::compile_crate_with_origin(repo, name)?;
+    let (dir, origin) = match family {
+        Family::Tools => crate::recipe::tools::compile_crate_with_origin(repo, name)?,
+        Family::Blood => crate::recipe::tools::compile_blood_with_origin(repo, name)?,
+        other => bail!("prebuilt get takes a tool package (family tools or blood), not {}", other.name()),
+    };
     let key = key_for(repo, family, name, None)?;
     let expected = entry_dir(repo, family, &key);
     if dir != expected {
         bail!(
-            "tools {name} is at {}, not in the cache entry {} for key {} (the source changed meanwhile?)",
+            "{} {name} is at {}, not in the cache entry {} for key {} (the source changed meanwhile?)",
+            family.name(),
             dir.display(),
             expected.display(),
             key.short()
@@ -1342,7 +1360,7 @@ pub fn desktop_apps_key(repo: &Path, variant: &distro_contract::Variant) -> Resu
 }
 
 /// The digest of `recipe` and everything it imports ([`recipe_closure`]).
-fn recipe_digest(repo: &Path, recipe: &Path) -> Result<String> {
+pub(crate) fn recipe_digest(repo: &Path, recipe: &Path) -> Result<String> {
     let mut found = BTreeMap::new();
     recipe_closure(repo, recipe, &mut found)?;
     Ok(closure_digest(&found))

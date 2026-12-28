@@ -10,33 +10,176 @@ use crate::process::Cmd;
 /// Recipe's guard, compiled with `recipe` from the levitate-recipe crate.
 const RECIPE_GUARD: &str = "recipe-ginux-guard";
 
+/// Implementation backend that supplies a tool package's canonical `Family::Tools` prebuilt.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Backend {
+    Rust,
+    #[allow(dead_code)] // Flipped per tool when a Blood port is promoted to Family::Tools.
+    Blood,
+}
+
+/// Experimental Blood port metadata attached to a [`ToolSpec`].
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct BloodSpec {
+    /// Logical prebuilt name under `Family::Blood` (e.g. `"ab"`, `"agent"`).
+    pub(crate) name: &'static str,
+    /// Package directories under `blood/` included in the source closure.
+    pub(crate) dirs: &'static [&'static str],
+    /// `(entry, canonical_bin_name)` pairs compiled by `blood-tool.rhai`.
+    pub(crate) entries: &'static [(&'static str, &'static str)],
+}
+
+/// Declaration of a live tool package and its optional Blood port.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ToolSpec {
+    pub(crate) package: &'static str,
+    pub(crate) crate_dir: &'static str,
+    /// Canonical binary names (the first is the package's default).
+    pub(crate) binaries: &'static [&'static str],
+    pub(crate) backend: Backend,
+    pub(crate) blood: Option<BloodSpec>,
+}
+
 /// The live tools `os-recipes/install-tools.rhai` builds: package, crate directory,
-/// binaries (the first is the package's default).
-const TOOLS: &[(&str, &str, &[&str])] = &[
-    ("recpart", "tools/recpart", &["recpart"]),
-    (
-        "recstrap",
-        "tools/recstrap",
-        &["recstrap", "recchroot", "recfstab", "recsetup"],
-    ),
-    ("recab", "tools/recab", &["recab"]),
-    ("recboot", "tools/recboot", &["recboot", "recinit-boot", "rec-power"]),
-    ("recguest", "tools/recguest", &["recguest"]),
-    ("recupdate", "tools/recupdate", &["recupdate"]),
-    ("recmcp", "tools/recmcp", &["recmcp"]),
-    ("recweb", "tools/recweb", &["recweb"]),
-    ("recfirewall", "tools/recfirewall", &["recfirewall"]),
+/// binaries (the first is the package's default), promoted backend, and optional Blood port.
+/// Flipping `backend` from `Backend::Rust` to `Backend::Blood` promotes that tool into
+/// `Family::Tools` for all distros and automatically retires its `Family::Blood` entry.
+const TOOLS: &[ToolSpec] = &[
+    ToolSpec {
+        package: "recpart",
+        crate_dir: "tools/recpart",
+        binaries: &["recpart"],
+        backend: Backend::Rust,
+        blood: Some(BloodSpec {
+            name: "part",
+            dirs: &["part"],
+            entries: &[("part.main", "recpart")],
+        }),
+    },
+    ToolSpec {
+        package: "recstrap",
+        crate_dir: "tools/recstrap",
+        binaries: &["recstrap", "recchroot", "recfstab", "recsetup"],
+        backend: Backend::Rust,
+        blood: Some(BloodSpec {
+            name: "strap",
+            dirs: &["strap", "fstab"],
+            entries: &[
+                ("strap.main", "recstrap"),
+                ("chroot.main", "recchroot"),
+                ("fstab.main", "recfstab"),
+                ("setup.main", "recsetup"),
+            ],
+        }),
+    },
+    ToolSpec {
+        package: "recab",
+        crate_dir: "tools/recab",
+        binaries: &["recab"],
+        backend: Backend::Rust,
+        blood: Some(BloodSpec {
+            name: "ab",
+            dirs: &["ab"],
+            entries: &[("ab.main", "recab")],
+        }),
+    },
+    ToolSpec {
+        package: "recboot",
+        crate_dir: "tools/recboot",
+        binaries: &["recboot", "recinit-boot", "rec-power"],
+        backend: Backend::Rust,
+        blood: Some(BloodSpec {
+            name: "boot",
+            dirs: &["boot", "power"],
+            entries: &[
+                ("boot.main", "recboot"),
+                ("init_boot.main", "recinit-boot"),
+                ("power.main", "rec-power"),
+            ],
+        }),
+    },
+    ToolSpec {
+        package: "recguest",
+        crate_dir: "tools/recguest",
+        binaries: &["recguest"],
+        backend: Backend::Rust,
+        blood: Some(BloodSpec {
+            name: "guest",
+            dirs: &["guest"],
+            entries: &[("guest.main", "recguest")],
+        }),
+    },
+    ToolSpec {
+        package: "recupdate",
+        crate_dir: "tools/recupdate",
+        binaries: &["recupdate"],
+        backend: Backend::Rust,
+        blood: None,
+    },
+    ToolSpec {
+        package: "recmcp",
+        crate_dir: "tools/recmcp",
+        binaries: &["recmcp"],
+        backend: Backend::Rust,
+        blood: Some(BloodSpec {
+            name: "mcp",
+            dirs: &["mcp"],
+            entries: &[("mcp.main", "recmcp")],
+        }),
+    },
+    ToolSpec {
+        package: "recweb",
+        crate_dir: "tools/recweb",
+        binaries: &["recweb"],
+        backend: Backend::Rust,
+        blood: None,
+    },
+    ToolSpec {
+        package: "recfirewall",
+        crate_dir: "tools/recfirewall",
+        binaries: &["recfirewall"],
+        backend: Backend::Rust,
+        blood: Some(BloodSpec {
+            name: "firewall",
+            dirs: &["firewall"],
+            entries: &[("firewall.main", "recfirewall")],
+        }),
+    },
     // The person's AI mark (docs/ai-accounts.md): the command, the launcher it asks, the
     // first program of a mark, and the check sudo's PAM stack asks.
-    ("recagent", "tools/recagent", &["recagent", "recagent-check", "recagent-launcher", "recagent-start"]),
+    ToolSpec {
+        package: "recagent",
+        crate_dir: "tools/recagent",
+        binaries: &["recagent", "recagent-check", "recagent-launcher", "recagent-start"],
+        backend: Backend::Rust,
+        blood: Some(BloodSpec {
+            name: "agent",
+            dirs: &["agent"],
+            entries: &[
+                ("agent.main", "recagent"),
+                ("agent_check.main", "recagent-check"),
+                ("agent_launcher.main", "recagent-launcher"),
+                ("agent_start.main", "recagent-start"),
+            ],
+        }),
+    },
     // The guard is the one program Recipe's sudoers rule names; it ships in
     // the same package (`install-tools.rhai`, input `recipe_guard`).
-    ("levitate-recipe", "tools/recipe", &["recipe", RECIPE_GUARD]),
-    (
-        "install-split-pane",
-        "distro/builder/install-split-pane",
-        &["install-split"],
-    ),
+    // A future Blood port of Recipe uses `blood.name: "recipe"`.
+    ToolSpec {
+        package: "levitate-recipe",
+        crate_dir: "tools/recipe",
+        binaries: &["recipe", RECIPE_GUARD],
+        backend: Backend::Rust,
+        blood: None,
+    },
+    ToolSpec {
+        package: "install-split-pane",
+        crate_dir: "distro/builder/install-split-pane",
+        binaries: &["install-split"],
+        backend: Backend::Rust,
+        blood: None,
+    },
 ];
 
 /// Files a tool's prebuilt carries beside its programs and notice, as paths in
@@ -159,15 +302,45 @@ fn tool_components(repo: &Path, package: &str) -> Result<Vec<crate::notices::Ent
 
 /// Every tool package with a prebuilt (`prebuilt list`).
 pub fn tool_packages() -> Vec<&'static str> {
-    TOOLS.iter().map(|(name, _, _)| *name).collect()
+    TOOLS.iter().map(|spec| spec.package).collect()
+}
+
+/// Every unpromoted Blood port with a `Family::Blood` prebuilt (`prebuilt list`).
+/// Once a tool's `backend` flips to `Backend::Blood`, it leaves this list and
+/// ships solely under `Family::Tools`.
+pub fn blood_packages() -> Vec<&'static str> {
+    TOOLS
+        .iter()
+        .filter(|spec| spec.backend == Backend::Rust)
+        .filter_map(|spec| spec.blood.as_ref().map(|blood| blood.name))
+        .collect()
+}
+
+fn tool_spec(package: &str) -> Result<&'static ToolSpec> {
+    TOOLS
+        .iter()
+        .find(|spec| spec.package == package)
+        .with_context(|| format!("no live tool declared for package {package}"))
+}
+
+fn blood_tool(name: &str) -> Result<(&'static ToolSpec, &'static BloodSpec)> {
+    let spec = TOOLS
+        .iter()
+        .find(|spec| spec.blood.as_ref().is_some_and(|blood| blood.name == name))
+        .with_context(|| format!("no Blood port declared for '{name}'"))?;
+    if spec.backend == Backend::Blood {
+        bail!(
+            "blood/{name} was promoted to tools/{}; use family 'tools' name '{}' instead",
+            spec.package,
+            spec.package
+        );
+    }
+    Ok((spec, spec.blood.as_ref().expect("matched blood spec")))
 }
 
 fn tool(package: &str) -> Result<(&'static str, &'static str, &'static [&'static str])> {
-    TOOLS
-        .iter()
-        .copied()
-        .find(|(name, _, _)| *name == package)
-        .with_context(|| format!("no live tool declared for package {package}"))
+    let spec = tool_spec(package)?;
+    Ok((spec.package, spec.crate_dir, spec.binaries))
 }
 
 /// Prepare only the selected production crate and its local dependencies in a
@@ -267,6 +440,9 @@ pub fn tool_notice(repo: &Path, packages: &[&str], name: &str) -> Result<crate::
     let title = format!("{name} ({})", binaries.join(", "));
     let mut notice = crate::notices::Notice::new(&title);
     for package in packages {
+        if tool_spec(package)?.backend == Backend::Blood {
+            continue;
+        }
         let source = prepare_tool_source(repo, package)?;
         notice.merge(closure_notice(repo, source.path(), package, &title)?);
     }
@@ -1179,7 +1355,15 @@ pub(crate) fn compile_crate(repo: &Path, package: &str) -> Result<PathBuf> {
 /// download or this compile.
 pub(crate) fn compile_crate_with_origin(repo: &Path, package: &str) -> Result<(PathBuf, crate::prebuilt::Origin)> {
     use crate::prebuilt::{self, Family};
-    let (_, relative, binaries) = tool(package)?;
+    let spec = tool_spec(package)?;
+    if spec.backend == Backend::Blood {
+        let blood = spec
+            .blood
+            .as_ref()
+            .with_context(|| format!("package {package} selects Backend::Blood but declares no BloodSpec"))?;
+        return compile_blood_in_family(repo, Family::Tools, package, spec, blood);
+    }
+    let (_, relative, binaries) = (spec.package, spec.crate_dir, spec.binaries);
     let crates = repo.join(".artifacts/work/recipe-tools/crates");
     fs::create_dir_all(&crates)?;
     let lock = fs::OpenOptions::new()
@@ -1279,6 +1463,15 @@ fn tool_key(repo: &Path, package: &str, source: &Path) -> Result<crate::prebuilt
 /// `distro-builder prebuilt key tools <package>`: prepares the source closure and
 /// computes the key.
 pub fn prebuilt_key(repo: &Path, package: &str) -> Result<crate::prebuilt::Key> {
+    let spec = tool_spec(package)?;
+    if spec.backend == Backend::Blood {
+        let blood = spec
+            .blood
+            .as_ref()
+            .with_context(|| format!("package {package} selects Backend::Blood but declares no BloodSpec"))?;
+        let source = prepare_blood_source(repo, spec, blood)?;
+        return blood_key(repo, crate::prebuilt::Family::Tools, package, spec, blood, source.path());
+    }
     let source = prepare_tool_source(repo, package)?;
     tool_key(repo, package, source.path())
 }
@@ -1291,6 +1484,254 @@ pub fn tool_prebuilt_files(package: &str) -> Result<Vec<String>> {
     files.push(crate::notices::NOTICE_FILE.to_string());
     files.extend(tool_extras(package).iter().map(|path| extra_name(path).to_string()));
     Ok(files)
+}
+
+/// The files of an unpromoted Blood port's prebuilt (identical canonical layout
+/// to its `Family::Tools` counterpart).
+pub fn blood_prebuilt_files(name: &str) -> Result<Vec<String>> {
+    let (spec, _) = blood_tool(name)?;
+    tool_prebuilt_files(spec.package)
+}
+
+/// Copies regular files and symlinks from `src` into `dst`, skipping dotfiles and build caches.
+fn copy_blood_dir(src: &Path, dst: &Path) -> Result<()> {
+    fs::create_dir_all(dst)?;
+    for entry in walkdir::WalkDir::new(src)
+        .follow_links(false)
+        .min_depth(1)
+        .into_iter()
+        .filter_entry(|entry| {
+            let name = entry.file_name().to_string_lossy();
+            !name.starts_with('.') && name != "target"
+        })
+    {
+        let entry = entry?;
+        let rel = entry.path().strip_prefix(src)?;
+        let target = dst.join(rel);
+        let meta = fs::symlink_metadata(entry.path())?;
+        let ft = meta.file_type();
+        if ft.is_dir() {
+            fs::create_dir_all(&target)?;
+        } else if ft.is_symlink() {
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            std::os::unix::fs::symlink(fs::read_link(entry.path())?, &target)?;
+        } else if ft.is_file() {
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::copy(entry.path(), &target)
+                .with_context(|| format!("copying '{}'", entry.path().display()))?;
+        } else {
+            bail!("unsupported entry '{}' in blood source", entry.path().display());
+        }
+    }
+    Ok(())
+}
+
+/// Prepares an isolated Blood workspace source closure containing only `blood.dirs`,
+/// any `tools/...` extras of `spec.package`, and `notice/{LICENSE-MIT,LICENSE-APACHE,head.txt}`.
+fn prepare_blood_source(repo: &Path, spec: &ToolSpec, blood: &BloodSpec) -> Result<tempfile::TempDir> {
+    let blood_root = repo.join("blood");
+    if !blood_root.is_dir() {
+        bail!("blood/ submodule is missing at '{}' (run `git submodule update --init blood`)", blood_root.display());
+    }
+    let source = tempfile::Builder::new()
+        .prefix("recipe-blood-source-")
+        .tempdir()?;
+    let members: Vec<String> = blood.dirs.iter().map(|dir| format!("        \"{dir}\"")).collect();
+    let workspace = format!("Workspace {{\n    members: [\n{}\n    ]\n}}\n", members.join(",\n"));
+    fs::write(source.path().join("workspace.blood"), workspace)?;
+    for dir in blood.dirs {
+        let from = blood_root.join(dir);
+        if !from.is_dir() {
+            bail!("blood/{dir} is missing (expected by Blood port '{}')", blood.name);
+        }
+        copy_blood_dir(&from, &source.path().join(dir))
+            .with_context(|| format!("copying blood/{dir} for Blood port '{}'", blood.name))?;
+    }
+    let extras_dir = source.path().join("extras");
+    for path in tool_extras(spec.package) {
+        if path.starts_with("notice/") {
+            continue;
+        }
+        fs::create_dir_all(&extras_dir)?;
+        let from = repo.join(path);
+        fs::copy(&from, extras_dir.join(extra_name(path)))
+            .with_context(|| format!("copying extra '{path}' for Blood port '{}'", blood.name))?;
+    }
+    let notice_dir = source.path().join(crate::notices::NOTICE_DIR);
+    fs::create_dir_all(&notice_dir)?;
+    for licence in crate::notices::PROJECT_LICENCES {
+        fs::copy(repo.join(licence), notice_dir.join(licence))
+            .with_context(|| format!("copying project licence '{licence}'"))?;
+    }
+    let head = format!(
+        "{} ({}) — built with Blood v0.0.25 from blood/{}\n\
+         Project code is licensed under MIT OR Apache-2.0 (see LICENSE-MIT and LICENSE-APACHE).\n\
+         Blood compiler/runtime notices follow.\n",
+        spec.package,
+        spec.binaries.join(", "),
+        blood.dirs.join(", blood/"),
+    );
+    fs::write(notice_dir.join("head.txt"), head)?;
+    crate::prebuilt::normalize_modes(source.path())?;
+    Ok(source)
+}
+
+fn blood_entries_define(blood: &BloodSpec) -> String {
+    blood
+        .entries
+        .iter()
+        .map(|(entry, bin)| format!("{entry}:{bin}"))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn blood_key(
+    repo: &Path,
+    family: crate::prebuilt::Family,
+    name: &str,
+    spec: &ToolSpec,
+    blood: &BloodSpec,
+    source: &Path,
+) -> Result<crate::prebuilt::Key> {
+    let mut sorted = spec.binaries.to_vec();
+    sorted.sort_unstable();
+    let os_recipes = repo.join("distro/builder/os-recipes");
+    let tool_recipe = os_recipes.join("blood-tool.rhai");
+    let toolchain_recipe = os_recipes.join("blood-toolchain.rhai");
+    let mut fields = vec![
+        ("family", family.name().into()),
+        ("package", name.into()),
+        ("binaries", sorted.join(",")),
+        ("entries", blood_entries_define(blood)),
+        ("target", crate::prebuilt::BLOOD_TARGET.into()),
+        ("source_closure", crate::prebuilt::dir_digest(source)?),
+        ("blood_tool_recipe", crate::prebuilt::file_digest(&tool_recipe)?),
+        ("blood_toolchain_recipe", crate::prebuilt::recipe_digest(repo, &toolchain_recipe)?),
+    ];
+    let extras = tool_extras(spec.package);
+    if !extras.is_empty() {
+        fields.push(("extra_files", extras.join(",")));
+    }
+    fields.extend(super::RunImages::of(repo, &[&tool_recipe])?.key_fields(repo, "compiler_image", "minimal_image")?);
+    fields.push(("behaviour", crate::prebuilt::behaviour()));
+    Ok(crate::prebuilt::Key::new(&fields))
+}
+
+/// `distro-builder prebuilt key blood <name>`: prepares the Blood source closure and
+/// computes its key.
+pub fn blood_prebuilt_key(repo: &Path, name: &str) -> Result<crate::prebuilt::Key> {
+    let (spec, blood) = blood_tool(name)?;
+    let source = prepare_blood_source(repo, spec, blood)?;
+    blood_key(repo, crate::prebuilt::Family::Blood, name, spec, blood, source.path())
+}
+
+fn compile_blood_in_family(
+    repo: &Path,
+    family: crate::prebuilt::Family,
+    name: &str,
+    spec: &ToolSpec,
+    blood: &BloodSpec,
+) -> Result<(PathBuf, crate::prebuilt::Origin)> {
+    use crate::prebuilt;
+    let work_root = repo.join(".artifacts/work/recipe-tools/blood");
+    fs::create_dir_all(&work_root)?;
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(work_root.join(format!("{name}.lock")))?;
+    use std::os::fd::AsRawFd;
+    anyhow::ensure!(
+        unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX) } == 0,
+        "cannot lock the blood {name} build: {}",
+        std::io::Error::last_os_error()
+    );
+    let source = prepare_blood_source(repo, spec, blood)?;
+    let recipe = repo.join("distro/builder/os-recipes/blood-tool.rhai");
+    let extras = tool_extras(spec.package);
+    let files: Vec<&str> = spec
+        .binaries
+        .iter()
+        .copied()
+        .chain([crate::notices::NOTICE_FILE])
+        .chain(extras.iter().map(|path| extra_name(path)))
+        .collect();
+    let entries_define = blood_entries_define(blood);
+    let obtained = prebuilt::obtain(
+        repo,
+        family,
+        name,
+        || blood_key(repo, family, name, spec, blood, source.path()),
+        &files,
+        || {
+            let mut dirs: Vec<PathBuf> = blood.dirs.iter().map(|dir| PathBuf::from("blood").join(dir)).collect();
+            dirs.push(PathBuf::from("blood"));
+            prebuilt::source_commits(repo, dirs)
+        },
+        || {
+            let result = super::Invocation::new(repo, "install", &recipe, work_root.join(name))
+                .jobs(super::default_build_jobs())
+                .define("ENTRIES", &entries_define)
+                .input("source", source.path())
+                .discard_superseded()
+                .run()?;
+            let bins = result.directory("bins")?;
+            let mut compiled: Vec<(String, PathBuf)> = spec
+                .binaries
+                .iter()
+                .copied()
+                .chain([crate::notices::NOTICE_FILE])
+                .map(|bin| (bin.to_string(), bins.join(bin)))
+                .collect();
+            compiled.extend(extras.iter().map(|path| {
+                let file = extra_name(path);
+                let from = if path.starts_with("notice/") {
+                    source.path().join(crate::notices::NOTICE_DIR).join(file)
+                } else {
+                    source.path().join("extras").join(file)
+                };
+                (file.to_string(), from)
+            }));
+            Ok(compiled)
+        },
+    )?;
+    let bins = obtained
+        .path(spec.binaries[0])?
+        .parent()
+        .context("a program has a directory")?
+        .to_path_buf();
+    drop(lock);
+    Ok((bins, obtained.origin))
+}
+
+pub(crate) fn compile_blood(repo: &Path, name: &str) -> Result<PathBuf> {
+    Ok(compile_blood_with_origin(repo, name)?.0)
+}
+
+pub(crate) fn compile_blood_with_origin(repo: &Path, name: &str) -> Result<(PathBuf, crate::prebuilt::Origin)> {
+    let (spec, blood) = blood_tool(name)?;
+    compile_blood_in_family(repo, crate::prebuilt::Family::Blood, name, spec, blood)
+}
+
+/// Resolves the compiled binary directory for `package`:
+/// 1. Promoted Blood tool (`spec.backend == Backend::Blood`) -> `Family::Tools` (`tools/<package>`).
+/// 2. Unpromoted Blood port when `prefer_blood` is true (Blood OS) -> `Family::Blood` (`blood/<name>`).
+/// 3. Otherwise -> `Family::Tools` (`tools/<package>`, Rust).
+fn obtain_tool_bins(repo: &Path, package: &str, prefer_blood: bool) -> Result<(PathBuf, bool)> {
+    let spec = tool_spec(package)?;
+    if spec.backend == Backend::Blood {
+        return Ok((compile_crate(repo, package)?, true));
+    }
+    if prefer_blood {
+        if let Some(blood) = spec.blood.as_ref() {
+            return Ok((compile_blood(repo, blood.name)?, true));
+        }
+    }
+    Ok((compile_crate(repo, package)?, false))
 }
 
 /// Where the repository keeps the release public keys (`*.pub`, `*.root.pub`)
@@ -1319,7 +1760,16 @@ pub(crate) fn build_system_tool_tree(
     if !binaries.contains(&binary) {
         bail!("package {package} does not build binary {binary}");
     }
-    let source = prepare_tool_source(repo, package)?;
+    let (bins, from_blood) = obtain_tool_bins(repo, package, variant.contract.blood_tools)?;
+    let empty_source;
+    let rust_source;
+    let source_path = if from_blood {
+        empty_source = tempfile::Builder::new().prefix("recipe-blood-empty-").tempdir()?;
+        empty_source.path()
+    } else {
+        rust_source = prepare_tool_source(repo, package)?;
+        rust_source.path()
+    };
     let recipe = repo
         .join("distro/builder/os-recipes")
         .join("install-tools.rhai");
@@ -1339,11 +1789,10 @@ pub(crate) fn build_system_tool_tree(
         "recagent" if binary != "recagent" => format!("usr/libexec/recagent/{binary}"),
         _ => format!("usr/bin/{binary}"),
     };
-    let bins = compile_crate(repo, package)?;
     let mut invocation = super::Invocation::new(repo, "install", &recipe, &work)
         .define("BIN", binary)
         .define("INSTALL_PATH", &install_path)
-        .input("source", source.path())
+        .input("source", source_path)
         .input("program", &bins.join(binary));
     let keys = tempfile::Builder::new().prefix("release-keys-").tempdir()?;
     if package == "recboot" {

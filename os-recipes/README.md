@@ -101,6 +101,15 @@ notice of every workspace tool of the live medium and the systems, recab and
 the install tools included) and `usr/share/licenses/ginux/` (Ginux's `LICENSE`,
 `NOTICE` and the notice of what its programs link).
 
+Blood ports (`blood/` submodule) are compiled by `blood-tool.rhai` using
+`blood-toolchain.rhai`, which downloads the pinned Blood `v0.0.25` release and
+the locked Rocky 10 Clang RPM set written by `cargo xtask base blood-deps`
+(`sources/blood-deps-lock.rhai`). Unpromoted ports publish under the `blood`
+prebuilt family (`blood-<key16>`, `blood-<name>.tar.gz`) with canonical `rec*`
+binary names; flipping a tool's `backend` to `Backend::Blood` in
+`distro/builder/src/recipe/tools.rs` promotes it to `tools` (`tools-<key16>`)
+for all distros and retires its `blood` prebuilt entry.
+
 A system tree is made in steps the builder caches separately
 (`../README.md`, "The system tree"): `fedora-rpm-unpack.rhai` unpacks each
 locked RPM into the builder's unpack store, the builder composes them on the

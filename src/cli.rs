@@ -58,10 +58,10 @@ pub enum Command {
         tree: PathBuf,
         output: PathBuf,
     },
-    /// Print the key of a prebuilt (`prebuilt::Key`): `family` is `tools`,
+    /// Print the key of a prebuilt (`prebuilt::Key`): `family` is `tools`, `blood`,
     /// `tui`, `desktop-apps`, `display-server`, `login-screen` or `core-utilities`,
-    /// `name` a tool package, a TUI binary (`install-tui`) or, for the others, the
-    /// distro; a TUI's libc comes from `distro`.
+    /// `name` a tool package, a Blood port, a TUI binary (`install-tui`) or, for the
+    /// others, the distro; a TUI's libc comes from `distro`.
     PrebuiltKey {
         family: String,
         name: String,
@@ -87,7 +87,7 @@ pub enum Command {
     },
     /// Take a tool package the way an image build does and print its key, its cache
     /// directory and one line saying where it came from: the local cache, a download of
-    /// `tools-<key16>`, or a compile (`PrebuiltBuild` always compiles). Like every
+    /// `tools-<key16>` or `blood-<key16>`, or a compile (`PrebuiltBuild` always compiles). Like every
     /// Recipe invocation it runs where Build does.
     PrebuiltGet {
         family: String,
@@ -163,11 +163,11 @@ pub fn usage() -> String {
          artifact uutils-notice                             write the third-party notice of the pinned uutils coreutils release again (needs the network and the rust-src of the Rust it names and of the compiler image's)\n  \
          artifact sudo-rs-notice                            write the third-party notice of the pinned sudo-rs release again (needs the network and the rust-src of the Rust it names)\n  \
          artifact preseed-rootfs-source <distro> [--desktop] [--refresh]  acquire a distro's base (or desktop) lock\n  \
-         prebuilt key <tools|tui|desktop-apps|display-server|login-screen|core-utilities> <name> [--distro <id>]    print the key of a prebuilt (a tool package; install-tui, which needs --distro; or desktop-apps/display-server/login-screen/core-utilities <distro>)\n  \
+         prebuilt key <tools|blood|tui|desktop-apps|display-server|login-screen|core-utilities> <name> [--distro <id>]    print the key of a prebuilt (a tool package; an unpromoted Blood port; install-tui, which needs --distro; or desktop-apps/display-server/login-screen/core-utilities <distro>)\n  \
          prebuilt list                                      print every prebuilt part (<family> <name> [--distro <id>]), one per line\n  \
-         prebuilt build <tools|tui|desktop-apps|display-server|login-screen|core-utilities> <name> [--distro <id>]  compile that part into the local cache (no download, no ISO; needs root) and print its key and cache directory\n  \
-         prebuilt get tools <name>                          take a tool package like an image build does (local cache, else download of tools-<key16>, else compile) and print its key, cache directory and where it came from\n  \
-         prebuilt publish <tools|tui|desktop-apps|display-server|login-screen|core-utilities> <name> [--distro <id>]  upload the local cache entry of that key to the prebuilt repository's release with gh\n  \
+         prebuilt build <tools|blood|tui|desktop-apps|display-server|login-screen|core-utilities> <name> [--distro <id>]  compile that part into the local cache (no download, no ISO; needs root) and print its key and cache directory\n  \
+         prebuilt get <tools|blood> <name>                  take a tool package like an image build does (local cache, else download of tools-<key16> or blood-<key16>, else compile) and print its key, cache directory and where it came from\n  \
+         prebuilt publish <tools|blood|tui|desktop-apps|display-server|login-screen|core-utilities> <name> [--distro <id>]  upload the local cache entry of that key to the prebuilt repository's release with gh\n  \
          prebuilt publish-runtime                           compress the Recipe runtime images (compiler and minimal) and upload each to its release recipe-runtime-<digest16> with gh",
         releases = ProductId::list(ProductId::iso_products()),
         products = ProductId::list(ProductId::ALL),

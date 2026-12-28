@@ -11,10 +11,11 @@
 
 use std::{
     env,
-    io::{self, IsTerminal, Read, Write},
+    io::{self, IsTerminal, Write},
+    os::fd::RawFd,
     panic,
     path::Path,
-    sync::mpsc,
+    sync::atomic::{AtomicI32, Ordering},
     thread,
     time::{Duration, Instant},
 };
@@ -32,10 +33,9 @@ use install_split_pane::{pane_terminal_size, screen_layout};
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use ratatui::{
     backend::CrosstermBackend,
+    buffer::Buffer,
     layout::{Position, Rect},
     style::{Color, Modifier, Style},
-    text::{Line, Span, Text},
-    widgets::Paragraph,
     Frame, Terminal,
 };
 
@@ -48,8 +48,14 @@ const SMOKE_QUIET: Duration = Duration::from_millis(500);
 const SMOKE_CONSOLE: (u16, u16) = (80, 24);
 /// The longest OSC sequence passed on (a clipboard write carries base64 text).
 const OSC_MAX: usize = 1 << 20;
-/// How long to wait for a key before looking for pane output again.
-const INPUT_WAIT: Duration = Duration::from_millis(30);
+/// How long to wait in `poll` before checking again when no pane has more output queued.
+const INPUT_WAIT_MS: i32 = 30;
+/// Caps on PTY output drained per pane per tick so heavy output never starves input or the other pane.
+const DRAIN_MAX_READS: usize = 8;
+const DRAIN_MAX_BYTES: usize = 65536;
+/// How long to wait for an exiting child to be reaped after PTY EOF/EIO.
+const EXIT_REAP_WAIT: Duration = Duration::from_millis(100);
+const EXIT_REAP_POLL: Duration = Duration::from_millis(2);
 
 /// The host's own keys, all Ctrl-<char>; the footer shows this table. Ctrl-] is free
 /// in bash, less and the docs app (Ctrl-G, the obvious pick, is less's file info).
@@ -288,17 +294,193 @@ impl Side {
     }
 }
 
-/// What a pane's reader thread reports. `run` tells a restarted program's output
-/// from the previous one's.
-enum PtyEvent {
-    Output(Side, u64, Vec<u8>),
-    Closed(Side, u64, Option<String>),
+/// Non-zero when SIGTERM, SIGINT, or SIGHUP requested a clean exit.
+static EXIT_SIGNAL: AtomicI32 = AtomicI32::new(0);
+/// Write end of the SIGWINCH self-pipe, or -1 when uninstalled.
+static WINCH_WRITE_FD: AtomicI32 = AtomicI32::new(-1);
+
+extern "C" fn exit_signal_handler(sig: libc::c_int) {
+    EXIT_SIGNAL.store(sig, Ordering::Relaxed);
 }
 
-impl PtyEvent {
-    fn side(&self) -> Side {
-        match self {
-            Self::Output(side, ..) | Self::Closed(side, ..) => *side,
+extern "C" fn winch_signal_handler(_sig: libc::c_int) {
+    let fd = WINCH_WRITE_FD.load(Ordering::Relaxed);
+    if fd >= 0 {
+        // SAFETY: save/restore errno around an async-signal-safe 1-byte write to a non-blocking pipe.
+        unsafe {
+            let saved = *libc::__errno_location();
+            let byte: u8 = 1;
+            let _ = libc::write(fd, (&raw const byte).cast(), 1);
+            *libc::__errno_location() = saved;
+        }
+    }
+}
+
+/// Installed signal handlers and SIGWINCH self-pipe; restored on drop.
+struct Signals {
+    winch_read_fd: RawFd,
+    winch_write_fd: RawFd,
+    prev_winch: libc::sigaction,
+    prev_sigpipe: libc::sigaction,
+    prev_sigterm: libc::sigaction,
+    prev_sigint: libc::sigaction,
+    prev_sighup: libc::sigaction,
+}
+
+impl Signals {
+    fn install() -> Result<Self> {
+        EXIT_SIGNAL.store(0, Ordering::Relaxed);
+        let mut pipe_fds = [-1 as RawFd; 2];
+        // SAFETY: valid 2-fd array passed to pipe2 with O_CLOEXEC | O_NONBLOCK.
+        if unsafe { libc::pipe2(pipe_fds.as_mut_ptr(), libc::O_CLOEXEC | libc::O_NONBLOCK) } < 0 {
+            return Err(io::Error::last_os_error()).context("create SIGWINCH pipe");
+        }
+        let winch_read_fd = pipe_fds[0];
+        let winch_write_fd = pipe_fds[1];
+
+        let mut prev_sigpipe: libc::sigaction = unsafe { std::mem::zeroed() };
+        let mut prev_sigterm: libc::sigaction = unsafe { std::mem::zeroed() };
+        let mut prev_sigint: libc::sigaction = unsafe { std::mem::zeroed() };
+        let mut prev_sighup: libc::sigaction = unsafe { std::mem::zeroed() };
+        let mut prev_winch: libc::sigaction = unsafe { std::mem::zeroed() };
+
+        // SAFETY: installing standard sigaction handlers with zeroed structs and empty masks.
+        unsafe {
+            let mut sa_ign: libc::sigaction = std::mem::zeroed();
+            sa_ign.sa_sigaction = libc::SIG_IGN;
+            libc::sigemptyset(&raw mut sa_ign.sa_mask);
+            if libc::sigaction(libc::SIGPIPE, &raw const sa_ign, &raw mut prev_sigpipe) < 0 {
+                let err = io::Error::last_os_error();
+                libc::close(winch_read_fd);
+                libc::close(winch_write_fd);
+                return Err(err).context("ignore SIGPIPE");
+            }
+
+            let mut sa_exit: libc::sigaction = std::mem::zeroed();
+            sa_exit.sa_sigaction = exit_signal_handler as *const () as usize;
+            libc::sigemptyset(&raw mut sa_exit.sa_mask);
+            sa_exit.sa_flags = 0;
+            if libc::sigaction(libc::SIGTERM, &raw const sa_exit, &raw mut prev_sigterm) < 0 {
+                let err = io::Error::last_os_error();
+                libc::sigaction(libc::SIGPIPE, &raw const prev_sigpipe, std::ptr::null_mut());
+                libc::close(winch_read_fd);
+                libc::close(winch_write_fd);
+                return Err(err).context("install SIGTERM handler");
+            }
+            if libc::sigaction(libc::SIGINT, &raw const sa_exit, &raw mut prev_sigint) < 0 {
+                let err = io::Error::last_os_error();
+                libc::sigaction(libc::SIGTERM, &raw const prev_sigterm, std::ptr::null_mut());
+                libc::sigaction(libc::SIGPIPE, &raw const prev_sigpipe, std::ptr::null_mut());
+                libc::close(winch_read_fd);
+                libc::close(winch_write_fd);
+                return Err(err).context("install SIGINT handler");
+            }
+            if libc::sigaction(libc::SIGHUP, &raw const sa_exit, &raw mut prev_sighup) < 0 {
+                let err = io::Error::last_os_error();
+                libc::sigaction(libc::SIGINT, &raw const prev_sigint, std::ptr::null_mut());
+                libc::sigaction(libc::SIGTERM, &raw const prev_sigterm, std::ptr::null_mut());
+                libc::sigaction(libc::SIGPIPE, &raw const prev_sigpipe, std::ptr::null_mut());
+                libc::close(winch_read_fd);
+                libc::close(winch_write_fd);
+                return Err(err).context("install SIGHUP handler");
+            }
+
+            WINCH_WRITE_FD.store(winch_write_fd, Ordering::Release);
+            let mut sa_winch: libc::sigaction = std::mem::zeroed();
+            sa_winch.sa_sigaction = winch_signal_handler as *const () as usize;
+            libc::sigemptyset(&raw mut sa_winch.sa_mask);
+            sa_winch.sa_flags = libc::SA_RESTART;
+            if libc::sigaction(libc::SIGWINCH, &raw const sa_winch, &raw mut prev_winch) < 0 {
+                let err = io::Error::last_os_error();
+                WINCH_WRITE_FD.store(-1, Ordering::Release);
+                libc::sigaction(libc::SIGHUP, &raw const prev_sighup, std::ptr::null_mut());
+                libc::sigaction(libc::SIGINT, &raw const prev_sigint, std::ptr::null_mut());
+                libc::sigaction(libc::SIGTERM, &raw const prev_sigterm, std::ptr::null_mut());
+                libc::sigaction(libc::SIGPIPE, &raw const prev_sigpipe, std::ptr::null_mut());
+                libc::close(winch_read_fd);
+                libc::close(winch_write_fd);
+                return Err(err).context("install SIGWINCH handler");
+            }
+        }
+
+        Ok(Self {
+            winch_read_fd,
+            winch_write_fd,
+            prev_winch,
+            prev_sigpipe,
+            prev_sigterm,
+            prev_sigint,
+            prev_sighup,
+        })
+    }
+
+    fn drain_winch(&self) {
+        let mut buf = [0u8; 64];
+        loop {
+            // SAFETY: non-blocking read into stack buffer from owned pipe fd.
+            let n = unsafe { libc::read(self.winch_read_fd, buf.as_mut_ptr().cast(), buf.len()) };
+            if n <= 0 {
+                break;
+            }
+        }
+    }
+}
+
+impl Drop for Signals {
+    fn drop(&mut self) {
+        // Disarm the handler's fd before closing the pipe so a racing signal cannot write to a reused fd.
+        WINCH_WRITE_FD.store(-1, Ordering::Release);
+        // SAFETY: restoring previously saved sigaction structs and closing owned pipe fds.
+        unsafe {
+            libc::sigaction(libc::SIGWINCH, &raw const self.prev_winch, std::ptr::null_mut());
+            libc::sigaction(libc::SIGHUP, &raw const self.prev_sighup, std::ptr::null_mut());
+            libc::sigaction(libc::SIGINT, &raw const self.prev_sigint, std::ptr::null_mut());
+            libc::sigaction(libc::SIGTERM, &raw const self.prev_sigterm, std::ptr::null_mut());
+            libc::sigaction(libc::SIGPIPE, &raw const self.prev_sigpipe, std::ptr::null_mut());
+            libc::close(self.winch_read_fd);
+            libc::close(self.winch_write_fd);
+        }
+    }
+}
+
+fn set_nonblock(fd: RawFd) -> io::Result<()> {
+    // SAFETY: fcntl F_GETFL/F_SETFL on an open PTY master descriptor.
+    unsafe {
+        let flags = libc::fcntl(fd, libc::F_GETFL);
+        if flags < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) < 0 {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
+
+fn read_eintr(fd: RawFd, buf: &mut [u8]) -> io::Result<usize> {
+    loop {
+        // SAFETY: `buf` is valid for `buf.len()` writable bytes.
+        let n = unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) };
+        if n >= 0 {
+            return Ok(n as usize);
+        }
+        let err = io::Error::last_os_error();
+        if err.kind() != io::ErrorKind::Interrupted {
+            return Err(err);
+        }
+    }
+}
+
+fn write_eintr(fd: RawFd, buf: &[u8]) -> io::Result<usize> {
+    loop {
+        // SAFETY: `buf` is valid for `buf.len()` readable bytes.
+        let n = unsafe { libc::write(fd, buf.as_ptr().cast(), buf.len()) };
+        if n >= 0 {
+            return Ok(n as usize);
+        }
+        let err = io::Error::last_os_error();
+        if err.kind() != io::ErrorKind::Interrupted {
+            return Err(err);
         }
     }
 }
@@ -306,62 +488,37 @@ impl PtyEvent {
 /// A running program in a PTY.
 struct Process {
     master: Box<dyn MasterPty + Send>,
-    writer: Box<dyn Write + Send>,
+    /// Borrowed from `master`; closed when `master` drops.
+    master_fd: RawFd,
     child: Box<dyn Child + Send + Sync>,
 }
 
 impl Process {
-    fn spawn(
-        side: Side,
-        run: u64,
-        argv: &[String],
-        size: PtySize,
-        tx: mpsc::Sender<PtyEvent>,
-    ) -> Result<Self> {
+    fn spawn(argv: &[String], size: PtySize) -> Result<Self> {
         let pair = native_pty_system().openpty(size).context("open PTY")?;
+        let master_fd = pair
+            .master
+            .as_raw_fd()
+            .context("PTY master has no raw descriptor")?;
         let mut cmd = CommandBuilder::new(&argv[0]);
         cmd.args(&argv[1..]);
         // The panes' terminal is this program's vt100 emulator, an xterm with 256 colours.
         cmd.env("TERM", PANE_TERM);
-        let child = pair
+        let mut child = pair
             .slave
             .spawn_command(cmd)
             .with_context(|| format!("start '{}'", argv[0]))?;
         drop(pair.slave);
-        let mut reader = pair.master.try_clone_reader().context("clone PTY reader")?;
-        let writer = pair.master.take_writer().context("take PTY writer")?;
-        thread::spawn(move || {
-            let mut buf = [0_u8; 8192];
-            let error = loop {
-                match reader.read(&mut buf) {
-                    Ok(0) => break None,
-                    Ok(n) => {
-                        if tx
-                            .send(PtyEvent::Output(side, run, buf[..n].to_vec()))
-                            .is_err()
-                        {
-                            return;
-                        }
-                    }
-                    Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
-                    // EIO is how Linux reports the last writer closing the PTY.
-                    Err(err) if err.raw_os_error() == Some(libc::EIO) => break None,
-                    Err(err) => break Some(err.to_string()),
-                }
-            };
-            // A failed send means the host has stopped listening: it is shutting down.
-            let _ = tx.send(PtyEvent::Closed(side, run, error));
-        });
+        if let Err(err) = set_nonblock(master_fd) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(err).context("configure PTY non-blocking");
+        }
         Ok(Self {
             master: pair.master,
-            writer,
+            master_fd,
             child,
         })
-    }
-
-    fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
-        self.writer.write_all(bytes)?;
-        self.writer.flush()
     }
 
     /// Stops the program (it may have exited already) and reaps it.
@@ -371,14 +528,41 @@ impl Process {
             Ok(None) => {}
             Err(err) => return Err(format!("wait failed: {err}")),
         }
-        let killed = match self.child.kill() {
-            // It exited between the two calls.
-            Err(err) if err.raw_os_error() == Some(libc::ESRCH) => Ok(()),
-            result => result.map_err(|err| format!("kill failed: {err}")),
+        let killed = match self.child.process_id() {
+            Some(pid) => {
+                // SAFETY: sending SIGKILL to the live child pid avoids portable-pty's
+                // hardcoded 50 ms per-child SIGHUP sleep loop (100 ms across both panes).
+                let rc = unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
+                if rc < 0 {
+                    let err = io::Error::last_os_error();
+                    if err.raw_os_error() == Some(libc::ESRCH) {
+                        Ok(())
+                    } else {
+                        Err(format!("kill failed: {err}"))
+                    }
+                } else {
+                    Ok(())
+                }
+            }
+            None => match self.child.kill() {
+                // It exited between the two calls.
+                Err(err) if err.raw_os_error() == Some(libc::ESRCH) => Ok(()),
+                result => result.map_err(|err| format!("kill failed: {err}")),
+            },
         };
-        let waited = self.child.wait().map(drop).map_err(|err| format!("wait failed: {err}"));
+        let waited = self
+            .child
+            .wait()
+            .map(drop)
+            .map_err(|err| format!("wait failed: {err}"));
         killed.and(waited)
     }
+}
+
+struct DrainResult {
+    got_output: bool,
+    changed: bool,
+    may_have_more: bool,
 }
 
 struct Pane {
@@ -387,12 +571,13 @@ struct Pane {
     size: PtySize,
     parser: vt100::Parser,
     process: Option<Process>,
-    /// Counts starts, so output from a stopped run is ignored.
-    run: u64,
     /// Why the program isn't running, once it isn't.
     ended: Option<String>,
     /// OSC 52 sequences the program wrote, for the host's terminal.
     clipboard: OscScan,
+    /// Outbound bytes awaiting POLLOUT on a non-blocking PTY master.
+    pending_out: Vec<u8>,
+    pending_off: usize,
 }
 
 impl Pane {
@@ -403,20 +588,29 @@ impl Pane {
             size,
             parser: vt100::Parser::new(size.rows, size.cols, 0),
             process: None,
-            run: 0,
             ended: None,
             clipboard: OscScan::default(),
+            pending_out: Vec::new(),
+            pending_off: 0,
         }
     }
 
-    fn start(&mut self, tx: &mpsc::Sender<PtyEvent>) {
+    fn master_fd(&self) -> RawFd {
+        self.process.as_ref().map_or(-1, |process| process.master_fd)
+    }
+
+    fn has_pending(&self) -> bool {
+        self.pending_off < self.pending_out.len()
+    }
+
+    fn start(&mut self) {
         if let Err(err) = self.stop() {
             self.ended = Some(format!("stopping the last run: {err}"));
             return;
         }
-        self.run += 1;
         self.parser = vt100::Parser::new(self.size.rows, self.size.cols, 0);
-        match Process::spawn(self.side, self.run, &self.argv, self.size, tx.clone()) {
+        self.clipboard = OscScan::default();
+        match Process::spawn(&self.argv, self.size) {
             Ok(process) => {
                 self.process = Some(process);
                 self.ended = None;
@@ -425,29 +619,146 @@ impl Pane {
         }
     }
 
-    fn on_event(&mut self, event: PtyEvent) {
-        match event {
-            PtyEvent::Output(_, run, bytes) if run == self.run => {
-                self.clipboard.scan(&bytes);
-                self.parser.process(&bytes);
-            }
-            PtyEvent::Closed(_, run, error) if run == self.run => {
-                let status = self
-                    .process
-                    .as_mut()
-                    .map(|process| process.child.try_wait());
-                let reason = match (error, status) {
-                    (Some(error), _) => format!("read error: {error}"),
-                    (None, Some(Err(err))) => format!("wait failed: {err}"),
-                    (None, Some(Ok(Some(status)))) if !status.success() => {
-                        format!("exit {}", status.exit_code())
-                    }
-                    _ => "exited".to_string(),
-                };
-                self.end(reason);
-            }
-            _ => {}
+    fn close_reason(&mut self, error: Option<String>) -> String {
+        if let Some(error) = error {
+            return format!("read error: {error}");
         }
+        let Some(process) = self.process.as_mut() else {
+            return "exited".to_string();
+        };
+        let deadline = Instant::now() + EXIT_REAP_WAIT;
+        loop {
+            match process.child.try_wait() {
+                Ok(Some(status)) if !status.success() => {
+                    return format!("exit {}", status.exit_code());
+                }
+                Ok(Some(_)) => return "exited".to_string(),
+                Ok(None) => {
+                    if Instant::now() >= deadline {
+                        return "exited".to_string();
+                    }
+                    thread::sleep(EXIT_REAP_POLL);
+                }
+                Err(err) => return format!("wait failed: {err}"),
+            }
+        }
+    }
+
+    fn drain_output(&mut self) -> DrainResult {
+        let mut result = DrainResult {
+            got_output: false,
+            changed: false,
+            may_have_more: false,
+        };
+        let fd = self.master_fd();
+        if fd < 0 {
+            return result;
+        }
+        let mut reads = 0usize;
+        let mut total_bytes = 0usize;
+        let mut buf = [0u8; 8192];
+        loop {
+            if reads >= DRAIN_MAX_READS || total_bytes >= DRAIN_MAX_BYTES {
+                result.may_have_more = true;
+                break;
+            }
+            reads += 1;
+            match read_eintr(fd, &mut buf) {
+                Ok(0) => {
+                    let reason = self.close_reason(None);
+                    self.end(reason);
+                    result.changed = true;
+                    break;
+                }
+                Ok(n) => {
+                    let chunk = &buf[..n];
+                    self.clipboard.scan(chunk);
+                    self.parser.process(chunk);
+                    total_bytes += n;
+                    result.got_output = true;
+                    result.changed = true;
+                }
+                Err(err) if err.kind() == io::ErrorKind::WouldBlock => break,
+                // EIO is how Linux reports the last writer closing the PTY.
+                Err(err) if err.raw_os_error() == Some(libc::EIO) => {
+                    let reason = self.close_reason(None);
+                    self.end(reason);
+                    result.changed = true;
+                    break;
+                }
+                Err(err) => {
+                    let reason = self.close_reason(Some(err.to_string()));
+                    self.end(reason);
+                    result.changed = true;
+                    break;
+                }
+            }
+        }
+        result
+    }
+
+    /// Flushes queued outbound bytes; returns true if the pane ended on a write error.
+    fn flush_pending(&mut self) -> bool {
+        let fd = self.master_fd();
+        if fd < 0 || !self.has_pending() {
+            return false;
+        }
+        while self.pending_off < self.pending_out.len() {
+            match write_eintr(fd, &self.pending_out[self.pending_off..]) {
+                Ok(0) => {
+                    self.end("write error: short write".to_string());
+                    return true;
+                }
+                Ok(n) => {
+                    self.pending_off += n;
+                }
+                Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
+                    if self.pending_off > 4096 && self.pending_off >= self.pending_out.len() / 2 {
+                        self.pending_out.drain(..self.pending_off);
+                        self.pending_off = 0;
+                    }
+                    return false;
+                }
+                Err(err) => {
+                    self.end(format!("write error: {err}"));
+                    return true;
+                }
+            }
+        }
+        self.pending_out.clear();
+        self.pending_off = 0;
+        false
+    }
+
+    /// Writes bytes to the PTY master without blocking; returns true if the pane ended on error.
+    fn write(&mut self, bytes: &[u8]) -> bool {
+        let fd = self.master_fd();
+        if fd < 0 || bytes.is_empty() {
+            return false;
+        }
+        if self.has_pending() {
+            self.pending_out.extend_from_slice(bytes);
+            return self.flush_pending();
+        }
+        let mut off = 0usize;
+        while off < bytes.len() {
+            match write_eintr(fd, &bytes[off..]) {
+                Ok(0) => {
+                    self.end("write error: short write".to_string());
+                    return true;
+                }
+                Ok(n) => off += n,
+                Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
+                    self.pending_out.extend_from_slice(&bytes[off..]);
+                    return false;
+                }
+                Err(err) => {
+                    self.end(format!("write error: {err}"));
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     /// The program is done for: stop it, so Enter restarts it, and show why.
@@ -456,14 +767,6 @@ impl Pane {
             Ok(()) => reason,
             Err(err) => format!("{reason}; {err}"),
         });
-    }
-
-    fn write(&mut self, bytes: &[u8]) {
-        if let Some(process) = self.process.as_mut() {
-            if let Err(err) = process.write(bytes) {
-                self.end(format!("write error: {err}"));
-            }
-        }
     }
 
     fn resize(&mut self, area: Rect) {
@@ -478,6 +781,8 @@ impl Pane {
 
     /// Stops the program if it runs.
     fn stop(&mut self) -> Result<(), String> {
+        self.pending_out.clear();
+        self.pending_off = 0;
         match self.process.take() {
             Some(mut process) => process.stop(),
             None => Ok(()),
@@ -501,7 +806,10 @@ impl OscScan {
             let in_osc = self.pending.starts_with(b"\x1b]");
             if !in_osc {
                 match (self.pending.as_slice(), byte) {
-                    (_, 0x1b) => self.pending = vec![byte],
+                    (_, 0x1b) => {
+                        self.pending.clear();
+                        self.pending.push(byte);
+                    }
                     ([0x1b], b']') => self.pending.push(byte),
                     _ => self.pending.clear(),
                 }
@@ -511,9 +819,10 @@ impl OscScan {
             self.pending.push(byte);
             // BEL or ST (ESC \) ends an OSC; ESC followed by anything else cancels it.
             if byte == 0x07 || (after_esc && byte == b'\\') {
-                let sequence = std::mem::take(&mut self.pending);
-                if sequence.starts_with(b"\x1b]52;") {
-                    self.found.push(sequence);
+                if self.pending.starts_with(b"\x1b]52;") {
+                    self.found.push(std::mem::take(&mut self.pending));
+                } else {
+                    self.pending.clear();
                 }
             } else if (after_esc && byte != 0x1b) || self.pending.len() > OSC_MAX {
                 self.pending.clear();
@@ -526,6 +835,19 @@ impl OscScan {
     }
 }
 
+fn poll_fds(fds: &mut [libc::pollfd], timeout_ms: i32) -> io::Result<i32> {
+    // SAFETY: `fds` is a valid mutable slice of `libc::pollfd`.
+    let rc = unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, timeout_ms) };
+    if rc < 0 {
+        let err = io::Error::last_os_error();
+        if err.kind() == io::ErrorKind::Interrupted {
+            return Ok(0);
+        }
+        return Err(err);
+    }
+    Ok(rc)
+}
+
 /// Starts both panes as the screen does, at the pane sizes of this terminal (or of
 /// the serial console without one), and checks that each program draws and is still
 /// running once its output goes quiet.
@@ -536,39 +858,74 @@ fn run_smoke(args: &Args) -> Result<()> {
         SMOKE_CONSOLE
     };
     let areas = screen_layout(Rect::new(0, 0, columns, rows)).panes;
-    let (tx, rx) = mpsc::channel::<PtyEvent>();
     let mut panes = [Side::Left, Side::Right].map(|side| {
         let mut pane = Pane::new(
             side,
             args.panes[side.index()].clone(),
             pty_size_for_area(areas[side.index()]),
         );
-        pane.start(&tx);
+        pane.start();
         pane
     });
-    drop(tx);
 
     let deadline = Instant::now() + SMOKE_TIMEOUT;
     let mut last_output: [Option<Instant>; 2] = [None, None];
+    let mut more_output = false;
+    let ready_events = libc::POLLIN | libc::POLLHUP | libc::POLLERR | libc::POLLNVAL;
     loop {
         let now = Instant::now();
         let settled = |side: usize| {
             panes[side].ended.is_some()
-                || last_output[side].is_some_and(|at| now - at >= SMOKE_QUIET)
+                || last_output[side].is_some_and(|at| now.saturating_duration_since(at) >= SMOKE_QUIET)
         };
         if now >= deadline || (settled(0) && settled(1)) {
             break;
         }
-        match rx.recv_timeout(Duration::from_millis(50)) {
-            Ok(event) => {
-                let side = event.side().index();
-                if matches!(event, PtyEvent::Output(..)) {
+        let timeout_ms = if more_output {
+            0
+        } else {
+            let mut wait_until = deadline;
+            for (side, last) in last_output.iter().enumerate() {
+                if !settled(side) {
+                    if let Some(at) = last {
+                        wait_until = wait_until.min(*at + SMOKE_QUIET);
+                    }
+                }
+            }
+            let remaining = wait_until.saturating_duration_since(now);
+            if remaining.is_zero() {
+                0
+            } else {
+                remaining
+                    .as_nanos()
+                    .div_ceil(1_000_000)
+                    .min(i32::MAX as u128) as i32
+            }
+        };
+        let mut fds = [
+            libc::pollfd {
+                fd: panes[0].master_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: panes[1].master_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+        ];
+        poll_fds(&mut fds, timeout_ms).context("poll pane PTYs")?;
+        more_output = false;
+        for (side, pfd) in fds.iter().enumerate() {
+            if pfd.revents & ready_events != 0 {
+                let drained = panes[side].drain_output();
+                if drained.got_output {
                     last_output[side] = Some(Instant::now());
                 }
-                panes[side].on_event(event);
+                if drained.may_have_more {
+                    more_output = true;
+                }
             }
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
-            Err(mpsc::RecvTimeoutError::Disconnected) => break,
         }
     }
 
@@ -616,6 +973,9 @@ fn tail(s: &str) -> &str {
 }
 
 fn run_ui(args: &Args) -> Result<()> {
+    // Dropped in reverse: terminal is restored first while SIGPIPE is still ignored,
+    // then previous signal handlers and the SIGWINCH pipe are restored.
+    let signals = Signals::install()?;
     let _restore = TerminalRestore;
     install_panic_hook();
     enable_raw_mode().context("enable raw mode")?;
@@ -624,33 +984,25 @@ fn run_ui(args: &Args) -> Result<()> {
         Terminal::new(CrosstermBackend::new(io::stdout())).context("create terminal backend")?;
     terminal.clear().context("clear terminal")?;
 
-    let (columns, rows) = size().context("read terminal size")?;
+    let (mut columns, mut rows) = size().context("read terminal size")?;
     let areas = screen_layout(Rect::new(0, 0, columns, rows)).panes;
-    let (tx, rx) = mpsc::channel::<PtyEvent>();
     let mut panes = [Side::Left, Side::Right].map(|side| {
         let mut pane = Pane::new(
             side,
             args.panes[side.index()].clone(),
             pty_size_for_area(areas[side.index()]),
         );
-        pane.start(&tx);
+        pane.start();
         pane
     });
     let mut focus = Side::Left;
-
     let mut dirty = true;
-    loop {
-        while let Ok(event) = rx.try_recv() {
-            let pane = &mut panes[event.side().index()];
-            pane.on_event(event);
-            for sequence in pane.clipboard.take() {
-                let backend = terminal.backend_mut();
-                backend
-                    .write_all(&sequence)
-                    .and_then(|()| backend.flush())
-                    .context("pass a pane's clipboard write to the terminal")?;
-            }
-            dirty = true;
+    let mut more_output = false;
+    let ready_events = libc::POLLIN | libc::POLLHUP | libc::POLLERR | libc::POLLNVAL;
+
+    'ui: loop {
+        if EXIT_SIGNAL.load(Ordering::Relaxed) != 0 {
+            break;
         }
         if dirty {
             terminal
@@ -658,31 +1010,117 @@ fn run_ui(args: &Args) -> Result<()> {
                 .context("draw")?;
             dirty = false;
         }
-        if !event::poll(INPUT_WAIT).context("poll terminal events")? {
-            continue;
+
+        let pane_events = |pane: &Pane| {
+            if pane.has_pending() {
+                libc::POLLIN | libc::POLLOUT
+            } else {
+                libc::POLLIN
+            }
+        };
+        let mut fds = [
+            libc::pollfd {
+                fd: libc::STDIN_FILENO,
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: signals.winch_read_fd,
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: panes[0].master_fd(),
+                events: pane_events(&panes[0]),
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: panes[1].master_fd(),
+                events: pane_events(&panes[1]),
+                revents: 0,
+            },
+        ];
+        let timeout_ms = if more_output { 0 } else { INPUT_WAIT_MS };
+        poll_fds(&mut fds, timeout_ms).context("poll terminal events")?;
+        if EXIT_SIGNAL.load(Ordering::Relaxed) != 0 {
+            break;
         }
-        dirty = true;
-        match event::read().context("read terminal event")? {
-            Event::Key(key) if key.kind != KeyEventKind::Release => match host_key(&key) {
-                Some(HostKey::Quit) => break,
-                Some(HostKey::Switch) => focus = focus.other(),
-                None => {
-                    let pane = &mut panes[focus.index()];
-                    if pane.process.is_none() && key.code == KeyCode::Enter {
-                        pane.start(&tx);
-                    } else if let Some(bytes) = key_bytes(key) {
-                        pane.write(&bytes);
+        more_output = false;
+
+        if fds[1].revents != 0 {
+            signals.drain_winch();
+            if let Ok((new_cols, new_rows)) = size() {
+                if new_cols != columns || new_rows != rows {
+                    columns = new_cols;
+                    rows = new_rows;
+                    let areas = screen_layout(Rect::new(0, 0, columns, rows)).panes;
+                    for pane in &mut panes {
+                        pane.resize(areas[pane.side.index()]);
                     }
                 }
-            },
-            Event::Paste(text) => panes[focus.index()].write(text.as_bytes()),
-            Event::Resize(columns, rows) => {
-                let areas = screen_layout(Rect::new(0, 0, columns, rows)).panes;
-                for pane in &mut panes {
-                    pane.resize(areas[pane.side.index()]);
+            }
+            dirty = true;
+        }
+
+        for side in 0..2 {
+            let revents = fds[2 + side].revents;
+            if revents & ready_events != 0 {
+                let pane = &mut panes[side];
+                let drained = pane.drain_output();
+                if drained.changed {
+                    for sequence in pane.clipboard.take() {
+                        let backend = terminal.backend_mut();
+                        backend
+                            .write_all(&sequence)
+                            .and_then(|()| backend.flush())
+                            .context("pass a pane's clipboard write to the terminal")?;
+                    }
+                    dirty = true;
+                }
+                if drained.may_have_more {
+                    more_output = true;
                 }
             }
-            _ => {}
+            if revents & libc::POLLOUT != 0 && panes[side].flush_pending() {
+                dirty = true;
+            }
+        }
+
+        if fds[0].revents != 0 {
+            if fds[0].revents & libc::POLLIN == 0
+                && fds[0].revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0
+            {
+                break;
+            }
+            while event::poll(Duration::ZERO).context("poll terminal events")? {
+                dirty = true;
+                match event::read().context("read terminal event")? {
+                    Event::Key(key) if key.kind != KeyEventKind::Release => match host_key(&key) {
+                        Some(HostKey::Quit) => break 'ui,
+                        Some(HostKey::Switch) => focus = focus.other(),
+                        None => {
+                            let pane = &mut panes[focus.index()];
+                            if pane.process.is_none() && key.code == KeyCode::Enter {
+                                pane.start();
+                            } else if let Some(bytes) = key_bytes(key) {
+                                pane.write(&bytes);
+                            }
+                        }
+                    },
+                    Event::Paste(text) => {
+                        panes[focus.index()].write(text.as_bytes());
+                    }
+                    Event::Resize(new_cols, new_rows) => {
+                        columns = new_cols;
+                        rows = new_rows;
+                        let areas = screen_layout(Rect::new(0, 0, columns, rows)).panes;
+                        for pane in &mut panes {
+                            pane.resize(areas[pane.side.index()]);
+                        }
+                    }
+                    _ => {}
+                }
+            }
         }
     }
     let errors: Vec<String> = panes
@@ -718,20 +1156,20 @@ fn control_byte(c: char) -> Option<u8> {
 
 fn draw(frame: &mut Frame, panes: &[Pane; 2], focus: Side) {
     let layout = screen_layout(frame.area());
+    let buffer = frame.buffer_mut();
     for pane in panes {
         let area = layout.panes[pane.side.index()];
         let focused = pane.side == focus;
         let screen = pane.parser.screen();
-        frame.render_widget(
-            Paragraph::new(Text::from(screen_lines(
-                screen,
-                area.height,
-                area.width,
-                !focused,
-            ))),
-            area,
-        );
-        if focused && pane.process.is_some() && !screen.hide_cursor() {
+        render_screen(buffer, screen, area, !focused);
+    }
+    for pane in panes {
+        if pane.side != focus || pane.process.is_none() {
+            continue;
+        }
+        let screen = pane.parser.screen();
+        if !screen.hide_cursor() {
+            let area = layout.panes[pane.side.index()];
             let (row, col) = screen.cursor_position();
             if row < area.height && col < area.width {
                 frame.set_cursor_position(Position::new(area.x + col, area.y + row));
@@ -739,6 +1177,41 @@ fn draw(frame: &mut Frame, panes: &[Pane; 2], focus: Side) {
         }
     }
     draw_key_bar(frame, layout.footer, panes);
+}
+
+/// Writes `screen`'s cells directly into `buffer`, skipping intermediate line/span allocations.
+fn render_screen(buffer: &mut Buffer, screen: &vt100::Screen, area: Rect, dim: bool) {
+    let (rows, cols) = screen.size();
+    let max_rows = rows.min(area.height);
+    let max_cols = cols.min(area.width);
+    for row in 0..max_rows {
+        let y = area.y + row;
+        for col in 0..max_cols {
+            let Some(cell) = screen.cell(row, col) else {
+                continue;
+            };
+            if cell.is_wide_continuation() {
+                continue;
+            }
+            let x = area.x + col;
+            let style = cell_style(cell, dim);
+            let wide = cell.is_wide();
+            if wide && col + 1 >= area.width {
+                buffer[(x, y)].set_symbol(" ").set_style(style);
+                continue;
+            }
+            let contents = cell.contents();
+            let symbol = if contents.is_empty() {
+                " "
+            } else {
+                contents.as_str()
+            };
+            buffer[(x, y)].set_symbol(symbol).set_style(style);
+            if wide {
+                buffer[(x + 1, y)].reset();
+            }
+        }
+    }
 }
 
 /// The bottom row on the palette's sunken surface: the host's keys as keycaps at the right, and
@@ -750,23 +1223,22 @@ fn draw_key_bar(frame: &mut Frame, area: Rect, panes: &[Pane; 2]) {
         buffer[(x, area.y)].set_symbol(" ").set_style(surface);
     }
     let cap = Style::default().fg(look().text).bg(look().rule);
-    let mut keys: Vec<(String, &str)> = Vec::new();
-    for (_, _, key, action) in HOST_KEYS {
-        keys.push((format!(" {key} "), action));
-    }
-    let width: usize = keys
+    let width: usize = HOST_KEYS
         .iter()
-        .map(|(cap, action)| cap.chars().count() + 1 + action.chars().count() + 2)
+        .map(|(_, _, key, action)| key.chars().count() + 2 + 1 + action.chars().count() + 2)
         .sum::<usize>()
         .saturating_sub(2);
     let mut x = area.right().saturating_sub(width as u16).max(area.left());
     let keys_start = x;
-    for (index, (key, action)) in keys.iter().enumerate() {
+    for (index, (_, _, key, action)) in HOST_KEYS.iter().enumerate() {
         if index > 0 {
             x = put(buffer, x, area, "  ", surface);
         }
+        x = put(buffer, x, area, " ", cap);
         x = put(buffer, x, area, key, cap);
-        x = put(buffer, x, area, &format!(" {action}"), surface);
+        x = put(buffer, x, area, " ", cap);
+        x = put(buffer, x, area, " ", surface);
+        x = put(buffer, x, area, action, surface);
     }
     let notice: Vec<String> = panes
         .iter()
@@ -780,74 +1252,42 @@ fn draw_key_bar(frame: &mut Frame, area: Rect, panes: &[Pane; 2]) {
         return;
     }
     let room = usize::from(keys_start.saturating_sub(area.left())).saturating_sub(3);
-    let mut text = format!("{}.  Enter restarts", notice.join(", "));
+    if room <= 1 {
+        return;
+    }
+    let warn = Style::default().fg(look().warn).bg(look().bar);
+    let text = format!("{}.  Enter restarts", notice.join(", "));
     if text.chars().count() > room {
-        text = text.chars().take(room.saturating_sub(1)).collect::<String>() + "…";
+        let end_x = put_chars(buffer, area.left() + 1, area, &text, room.saturating_sub(1), warn);
+        put(buffer, end_x, area, "…", warn);
+    } else {
+        put(buffer, area.left() + 1, area, &text, warn);
     }
-    if room > 1 {
-        put(
-            buffer,
-            area.left() + 1,
-            area,
-            &text,
-            Style::default().fg(look().warn).bg(look().bar),
-        );
-    }
+}
+
+/// Writes up to `limit` chars of `text` on the bar's row from column `x` without allocating.
+fn put_chars(
+    buffer: &mut Buffer,
+    x: u16,
+    area: Rect,
+    text: &str,
+    limit: usize,
+    style: Style,
+) -> u16 {
+    let room = usize::from(area.right().saturating_sub(x)).min(limit);
+    let end_byte = text
+        .char_indices()
+        .nth(room)
+        .map_or(text.len(), |(idx, _)| idx);
+    let (end, _) = buffer.set_stringn(x, area.y, &text[..end_byte], room, style);
+    end
 }
 
 /// Writes `text` on the bar's row from column `x`, stopping at the bar's end, and
 /// returns the column after it.
-fn put(
-    buffer: &mut ratatui::buffer::Buffer,
-    x: u16,
-    area: Rect,
-    text: &str,
-    style: Style,
-) -> u16 {
+fn put(buffer: &mut Buffer, x: u16, area: Rect, text: &str, style: Style) -> u16 {
     let room = usize::from(area.right().saturating_sub(x));
-    let text: String = text.chars().take(room).collect();
-    let (end, _) = buffer.set_stringn(x, area.y, &text, room, style);
-    end
-}
-
-fn screen_lines(
-    screen: &vt100::Screen,
-    max_rows: u16,
-    max_cols: u16,
-    dim: bool,
-) -> Vec<Line<'static>> {
-    let (rows, cols) = screen.size();
-    let cols = cols.min(max_cols);
-    (0..rows.min(max_rows))
-        .map(|row| {
-            let mut spans: Vec<Span<'static>> = Vec::new();
-            let mut run = String::new();
-            let mut run_style = None;
-            for col in 0..cols {
-                let Some(cell) = screen.cell(row, col) else {
-                    continue;
-                };
-                if cell.is_wide_continuation() {
-                    continue;
-                }
-                let style = cell_style(cell, dim);
-                if run_style != Some(style) {
-                    if let Some(previous) = run_style {
-                        spans.push(Span::styled(std::mem::take(&mut run), previous));
-                    }
-                    run_style = Some(style);
-                }
-                match cell.contents() {
-                    text if text.is_empty() => run.push(' '),
-                    text => run.push_str(&text),
-                }
-            }
-            if let Some(style) = run_style {
-                spans.push(Span::styled(run, style));
-            }
-            Line::from(spans)
-        })
-        .collect()
+    put_chars(buffer, x, area, text, room, style)
 }
 
 /// A cell's style; when `dim`, its foreground faded toward its background (the

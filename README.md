@@ -296,7 +296,8 @@ sections 1 and 2; `src/compose.rs`), each a timeline step:
    `rpm-effects.rhai` and differ only in their lock): copies the composed tree (AcornOS: the base tree),
    applies
    what the packages' scripts would have done (on Fedora that includes the CA
-   trust bundles `update-ca-trust` writes, which the builder generates), completes
+   trust bundles `update-ca-trust` writes, which the builder generates), makes Python's
+   compiled modules valid whatever the files' times (`python_modules`), completes
    the target metadata and drops caches and logs. Its inputs are the composed tree,
    (AcornOS) the APKs, the uutils coreutils program, and (LevitateOS, EmberOS) the sudo-rs
    programs: a configuration change never reruns it. On AcornOS it

@@ -67,6 +67,8 @@ fn package_effects(root) {
     hardware_database(root);
     progress(0, 0, "package effects: locale archive (glibc-all-langpacks)");
     locale_archive(root);
+    progress(0, 0, "package effects: Python's compiled modules");
+    python_modules(root);
     progress(0, 0, "package effects: audit rules (augenrules)");
     audit_rules(root);
 }
@@ -285,6 +287,58 @@ fn locale_archive(root) {
     if !is_file(join_path(root, "usr/lib/locale/locale-archive")) {
         throw "the locked glibc-all-langpacks lacks /usr/lib/locale/locale-archive";
     }
+}
+
+// Python's compiled modules (.pyc) name the module they were made from by its
+// modification time. The image gives every file one time (IMAGE_TIMESTAMP), so
+// Python found all of them out of date, could not write new ones into the
+// locked root, and compiled every module it imports again at each start. Here
+// each names its module by a hash of the source (PEP 552, "checked"), which
+// holds whatever the time, and Python still compiles a module somebody changed.
+// Only the 16-byte header changes, and only where compiling the source gives
+// the same code: the time that would tell an old module is gone by now, and
+// Python trusts the hash. The tree's own Python does it. A name Python itself
+// cannot trace to a source (ValueError: gdb's libpython3.15.so.1.0-gdb) is left
+// alone.
+fn python_modules(root) {
+    let python = join_path(root, "usr/bin/python3");
+    if !is_file(python) { return; }
+    let script = `
+import importlib.util, marshal, os, struct, sys
+done = 0
+for folder, _, names in os.walk(os.path.join(sys.argv[1], "usr")):
+    if os.path.basename(folder) != "__pycache__":
+        continue
+    for name in names:
+        path = os.path.join(folder, name)
+        if os.path.islink(path) or not name.endswith(".pyc"):
+            continue
+        with open(path, "r+b") as compiled:
+            header = compiled.read(16)
+            if len(header) != 16 or header[:8] != importlib.util.MAGIC_NUMBER + bytes(4):
+                continue
+            try:
+                with open(importlib.util.source_from_cache(path), "rb") as module:
+                    source = module.read()
+            except (FileNotFoundError, ValueError):
+                continue
+            if struct.unpack("<I", header[12:])[0] != len(source):
+                continue
+            code = marshal.load(compiled)
+            level = int(name.split(".opt-")[1][0]) if ".opt-" in name else 0
+            if code != compile(source, code.co_filename, "exec", dont_inherit=True, optimize=level):
+                continue
+            compiled.seek(4)
+            compiled.write(struct.pack("<I", 3) + importlib.util.source_hash(source))
+            done += 1
+print(done)
+`;
+    let loader = join_path(root, "usr/lib64/ld-linux-x86-64.so.2");
+    chmod(loader, 0o755);
+    let done = trim(exec_output(loader, ["--library-path", join_path(root, "usr/lib64"), python, "-B", "-s", "-c", script, root],
+        #{ env: #{ PYTHONHOME: join_path(root, "usr") } }));
+    if done == "0" { throw "the locked python3 has no compiled modules that name their module by its time; rewrite python_modules"; }
+    log("  " + done + " compiled modules");
 }
 
 // What audit's scriptlet does on a new install and what the

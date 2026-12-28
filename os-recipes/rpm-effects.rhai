@@ -196,11 +196,14 @@ fn replace_once(root, path, old, changed) {
 }
 // A login shell reads /etc/profile and /etc/profile.d. AI agents start one for
 // each command (`bash -lc`), so what those files start counts every time. Three
-// changes, none of which alters what the shell gets:
+// changes:
 //   - the computer's name comes from the kernel. hostnamectl asks a service for
 //     the same name, and systemd starts it anew when it was idle for 30 seconds;
-//   - the aliases of grep and which are for interactive shells alone. bash uses no
-//     alias in the others, and each file starts two programs first;
+//   - the aliases of grep and which are for interactive shells alone, and each file
+//     starts two programs first. bash uses no alias in the others; started as `sh`
+//     it does, so there `which` and `grep` are the plain programs now. The files
+//     return 0: a script with `set -e` that reads /etc/profile ends on any other
+//     status;
 //   - `locale` is not asked whether the settings are right when they are the
 //     locales glibc has built in.
 fn login_shells(root) {
@@ -209,7 +212,7 @@ fn login_shells(root) {
     for alias in ["colorgrep", "colorzgrep", "colorxzgrep", "which2"] {
         let path = "etc/profile.d/" + alias + ".sh";
         if !is_file(join_path(root, path)) { continue; }
-        system::put(root, path, "case $- in *i*) ;; *) return ;; esac\n" + read_file(join_path(root, path)), 0o644);
+        system::put(root, path, "case $- in *i*) ;; *) return 0 ;; esac\n" + read_file(join_path(root, path)), 0o644);
     }
     let check = "if [ -n \"$(/usr/bin/locale 2>&1 1>/dev/null)\" ]; then\n";
     replace_once(root, "etc/profile.d/lang.sh", check,

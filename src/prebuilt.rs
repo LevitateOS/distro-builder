@@ -236,15 +236,16 @@ pub fn file_digest(path: &Path) -> Result<String> {
 }
 
 /// A digest of a directory tree: every entry's relative path, kind, mode and
-/// content (a link's target), in sorted order.
+/// content (a link's target), in sorted order. The files are read on several
+/// threads: a prepared source holds up to 14,000 vendored files.
 pub fn dir_digest(root: &Path) -> Result<String> {
-    let mut hash = Sha256::new();
-    for entry in walkdir::WalkDir::new(root)
+    let entries = walkdir::WalkDir::new(root)
         .follow_links(false)
         .min_depth(1)
         .sort_by_file_name()
-    {
-        let entry = entry?;
+        .into_iter()
+        .collect::<walkdir::Result<Vec<_>>>()?;
+    let lines = crate::licence_files::parallel(&entries, |entry| -> Result<String> {
         let relative = entry.path().strip_prefix(root)?;
         let metadata = entry.path().symlink_metadata()?;
         let mode = metadata.permissions().mode() & 0o7777;
@@ -257,7 +258,11 @@ pub fn dir_digest(root: &Path) -> Result<String> {
         } else {
             bail!("unsupported entry '{}' in a prebuilt source", entry.path().display());
         };
-        hash.update(format!("{kind}\0{}\0{mode:o}\0{content}\n", relative.display()));
+        Ok(format!("{kind}\0{}\0{mode:o}\0{content}\n", relative.display()))
+    });
+    let mut hash = Sha256::new();
+    for line in lines {
+        hash.update(line?);
     }
     Ok(hex(&hash.finalize()))
 }

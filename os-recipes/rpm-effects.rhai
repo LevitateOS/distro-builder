@@ -32,6 +32,7 @@ fn package_effects(root) {
     // The packaged pkg-config asks the rpm program for the platform's name, and the base has no rpm.
     let pkg_config = "x86_64-redhat-linux-gnu-pkg-config";
     if is_file(join_path(root, "usr/bin/" + pkg_config)) && !exists(join_path(root, "usr/bin/rpm")) {
+        target_remove(root, "usr/bin/pkg-config");
         system::link(root, "usr/bin/pkg-config", pkg_config);
     }
     progress(0, 0, "package effects: accounts (sysusers)");

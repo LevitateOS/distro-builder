@@ -18,7 +18,7 @@ pub(crate) enum Backend {
     Blood,
 }
 
-/// Experimental Blood port metadata attached to a [`ToolSpec`].
+/// Blood port metadata attached to a [`ToolSpec`].
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct BloodSpec {
     /// Logical prebuilt name under `Family::Blood` (e.g. `"ab"`, `"agent"`).
@@ -1855,7 +1855,7 @@ pub(crate) fn compile_blood_with_origin(repo: &Path, name: &str) -> Result<(Path
 
 /// Resolves the compiled binary directory for `package`:
 /// 1. Promoted Blood tool (`spec.backend == Backend::Blood`) -> `Family::Tools` (`tools/<package>`).
-/// 2. Unpromoted Blood port when `prefer_blood` is true (Blood OS) -> `Family::Blood` (`blood/<name>`).
+/// 2. Unpromoted Blood port when `prefer_blood` is true (BLOODLOSS) -> `Family::Blood` (`blood/<name>`).
 /// 3. Otherwise -> `Family::Tools` (`tools/<package>`, Rust).
 fn obtain_tool_bins(repo: &Path, package: &str, prefer_blood: bool) -> Result<(PathBuf, bool)> {
     let spec = tool_spec(package)?;

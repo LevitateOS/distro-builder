@@ -34,11 +34,11 @@ const NEEDS = #{
     // dependency's ~19k-entry tools tree) plus /out.
     storage_max_objects: 65536,
 };
-const PACKAGE = #{ name: "busybox-static", version: "1.37.0", description: "Static busybox for the initramfs" };
+const PACKAGE = #{ name: "busybox-static", version: "1.38.0", description: "Static busybox for the initramfs" };
 const SOURCES = #{
     busybox: #{
-        url: "https://busybox.net/downloads/busybox-1.37.0.tar.bz2",
-        sha256: "3311dff32e746499f4df0d5df04d7eb396382d7e108bb9250e7b519b837043a4",
+        url: "https://busybox.net/downloads/busybox-1.38.0.tar.bz2",
+        sha256: "34f9ea6ff8636f2c9241153b9114eefa9e65674a45318ae1ef95bb5f31c53bb2",
     },
     musl: #{
         url: "https://musl.libc.org/releases/musl-1.2.6.tar.gz",
@@ -48,9 +48,9 @@ const SOURCES = #{
 
 let build_deps = ["linux-deps"];
 
-// The build time every timestamp in the binary takes: busybox 1.37.0's
-// release day, 2024-09-27 00:00:00 UTC.
-const BUILD_EPOCH = "1727395200";
+// The build time every timestamp in the binary takes: busybox 1.38.0's
+// release day, 2026-05-13 00:00:00 UTC.
+const BUILD_EPOCH = "1778630400";
 
 // The kernel header folders busybox includes, copied from the tools root's
 // kernel-headers into musl's include folder.

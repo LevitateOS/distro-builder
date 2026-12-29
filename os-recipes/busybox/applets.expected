@@ -182,6 +182,7 @@ lpq
 lpr
 ls
 lsattr
+lsblk
 lsmod
 lsof
 lspci
@@ -299,6 +300,7 @@ setuidgid
 sh
 sha1sum
 sha256sum
+sha384sum
 sha3sum
 sha512sum
 showkey
@@ -379,9 +381,11 @@ users
 usleep
 uudecode
 uuencode
+uuidgen
 vconfig
 vi
 vlock
+vmstat
 volname
 w
 wall

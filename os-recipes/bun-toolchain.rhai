@@ -12,11 +12,11 @@ const NEEDS = #{
     timeout_secs: 600,
     runtime: "minimal",
 };
-const PACKAGE = #{ name: "bun-toolchain", version: "1.4.2", description: "Pinned Bun compiler and target runtime for the TUI producer" };
+const PACKAGE = #{ name: "bun-toolchain", version: "1.5.0", description: "Pinned Bun compiler and target runtime for the TUI producer" };
 
 fn digest(target) {
-    if target == "bun-linux-x64" { return "36368faef7527875d5ffa52e53cd48021741f2a83eb6208a8dd64068d422a913"; }
-    if target == "bun-linux-x64-musl" { return "4835eca59d6da70f4674f5642f6e459dcadab773695b2ed9922d131057989742"; }
+    if target == "bun-linux-x64" { return "a88270d43012c3dd0bf41f1977af753851c383b179c889ae1dba822c43533b8e"; }
+    if target == "bun-linux-x64-musl" { return "f8fbc2b0bdb495733e70306a627e4ea86d82ae6d4193b7f0a1c941a7c33f7d71"; }
     throw "unsupported Bun target: " + target;
 }
 
@@ -32,7 +32,7 @@ fn build(src, out) {
     mkdir(unpacked);
     for name in targets {
         let archive = join_path(WORK, name + ".zip");
-        download("https://github.com/oven-sh/bun/releases/download/bun-v1.4.2/" + name + ".zip",
+        download("https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/" + name + ".zip",
             archive, digest(name));
         extract_with_format(archive, unpacked, "zip");
         if !is_file(join_path(unpacked, name + "/bun")) { throw "Bun archive lacks " + name + "/bun"; }

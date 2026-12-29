@@ -50,31 +50,28 @@ const ACCOUNT_BIN: &str = "/var/home/acorn/.local/share/recipe/profile/bin";
 /// writes to them.
 const SYSTEM_BINS: &str = "/var/lib/recipe/profile/bin:/usr/lib/recipe/profile/bin";
 
+/// The system's own programs a container leaves out, as `own-programs.json` of
+/// the base names them: their files go, their recipes and their places in the
+/// list. No A/B and no recab at all (human decision 2026-12-13), no desktop, no
+/// updates of a whole system, no boot loader and no virtual machine. Full
+/// systems carry recmcp with its `system` feature and its system files; the
+/// container has its own container-only recmcp (without the feature), installed
+/// by `install_recmcp` after this filter.
+const REMOVE_PROGRAMS: &[&str] =
+    &["recab", "recab-gui", "updater-gui", "recupdate", "recboot", "recguest", "recmcp"];
+
 /// Tree members a container must not carry, relative to the rootfs.
 /// Missing members are left alone.
 const REMOVE: &[&str] = &[
     // Recipe injects this into every run; an image must not contain it.
     "etc/hosts",
-    // No A/B and no recab at all (human decision 2026-12-13): the binary, the
-    // desktop GUI programs, their policies, the A/B state, and the
-    // recab-started service on either init system.
-    "usr/bin/recab",
-    "usr/bin/recab-gui",
-    "usr/bin/updater-gui",
-    "usr/share/polkit-1/actions/org.levitateos.recab.policy",
-    "usr/share/polkit-1/actions/org.levitateos.updater.policy",
+    // recab's A/B state, and the recab-started service it writes itself on
+    // either init system.
     "usr/lib/recab",
     "usr/lib/systemd/system/recab-started.service",
     "etc/systemd/system/sysinit.target.wants/recab-started.service",
     "etc/init.d/recab-started",
     "etc/runlevels/boot/recab-started",
-    // Full systems carry recmcp with its `system` feature and its system
-    // files; the container has its own container-only recmcp (without the
-    // feature), installed by `install_recmcp` after this filter.
-    "usr/bin/recmcp",
-    "etc/codex/config.toml",
-    "etc/profile.d/recmcp-connect.sh",
-    "etc/bash/recmcp-connect.sh",
     // No kernel to boot: modules (plus Acorn's legacy `/lib` view of them).
     "usr/lib/modules",
     "lib/modules",
@@ -111,42 +108,21 @@ const REMOVE: &[&str] = &[
     "usr/share/recipe/runtime/compiler.oci.tar",
 ];
 
-/// Also not carried: the update tools and what they start (`recupdate`,
-/// `recboot`, `recguest`, on either init system, with their enable links),
-/// Recipe's root effects recipe (a container root has no whole-root caches to
+/// Also not carried: recupdate's state, `recinit-boot` (a file of the base, not
+/// of recboot's package), Recipe's root effects recipe (a container root has no whole-root caches to
 /// rebuild), the desktop wallpapers and the keyboard maps
 /// with the console services that load them. Their links are listed too, so
 /// nothing dangles. `usr/share/levitate/release-keys` stays: it is Recipe's own
 /// check of a release.
 const REMOVE_TOOLS: &[&str] = &[
-    "usr/bin/recupdate",
-    "etc/init.d/recupdate-after-update",
-    "etc/runlevels/default/recupdate-after-update",
-    "etc/periodic/hourly/recupdate-notice",
-    "etc/xdg/autostart/recupdate-notify.desktop",
-    "usr/lib/systemd/system/recupdate-notice.service",
-    "usr/lib/systemd/system/recupdate-notice.timer",
-    "usr/lib/systemd/system/recupdate-after-update.service",
-    "etc/systemd/system/timers.target.wants/recupdate-notice.timer",
-    "usr/lib/systemd/system/multi-user.target.wants/recupdate-after-update.service",
     "var/lib/recupdate",
-    "usr/bin/recboot",
     "usr/bin/recinit-boot",
-    "etc/init.d/recboot-refresh",
-    "etc/runlevels/default/recboot-refresh",
-    "usr/lib/systemd/system/recboot-refresh.service",
-    "usr/lib/systemd/system/multi-user.target.wants/recboot-refresh.service",
     // recagent stays: it is the container's own first process (`recagent
     // serve`), so OpenRC's service for it and what is for desktops go.
     "etc/init.d/recagent",
     "etc/runlevels/default/recagent",
     "etc/xdg/autostart/recagent-notice.desktop",
     "usr/share/polkit-1/actions/org.levitateos.recagent.policy",
-    "usr/bin/recguest",
-    "etc/init.d/vm-guest-agents",
-    "etc/runlevels/default/vm-guest-agents",
-    "usr/lib/systemd/system/recguest.service",
-    "usr/lib/udev/rules.d/60-recguest.rules",
     "usr/lib/recipe/effects.rhai",
     "usr/share/wallpapers",
     "usr/share/keymaps",
@@ -185,7 +161,18 @@ fn install_recmcp(variant: &Variant, rootfs: &Path) -> Result<()> {
 /// give it its own name, then re-finalize its target metadata from what is on
 /// disk.
 pub(crate) fn filter_tree(variant: &Variant, rootfs: &Path) -> Result<()> {
-    for member in REMOVE.iter().chain(REMOVE_TOOLS) {
+    let receipt = levitate_recipe::system::read_receipt(rootfs).context("reading the base record of the container tree")?;
+    let list = receipt.own.as_ref().context("the base names none of the system's own programs")?;
+    let mut members: Vec<String> = REMOVE.iter().chain(REMOVE_TOOLS).map(|member| member.to_string()).collect();
+    for name in REMOVE_PROGRAMS {
+        // A headless base has no apps.
+        let Some(program) = list.program(name) else { continue };
+        // `poweroff` and `reboot` of the base are links to rec-power: it stays, as the base's.
+        members.extend(program.files.iter().filter(|file| *file != "usr/bin/rec-power").cloned());
+        members.push(format!("usr/share/licenses/{name}"));
+        members.push(format!("{}/{name}.rhai", levitate_recipe::sources::RELEASE_RECIPES));
+    }
+    for member in &members {
         let path = rootfs.join(member);
         match fs::symlink_metadata(&path) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
@@ -215,7 +202,7 @@ pub(crate) fn filter_tree(variant: &Variant, rootfs: &Path) -> Result<()> {
             fs::remove_dir(&path).with_context(|| format!("removing {}", path.display()))?;
         }
     }
-    prune_base_record(rootfs)?;
+    prune_base_record(rootfs, receipt)?;
     name_os_release(rootfs)?;
     add_account(rootfs)?;
     install_recmcp(variant, rootfs)?;
@@ -228,18 +215,32 @@ pub(crate) fn filter_tree(variant: &Variant, rootfs: &Path) -> Result<()> {
 /// `recipe --system installed` reads the record alone, so it keeps listing the
 /// base either way; the record is pruned so that it does not claim firmware,
 /// modules and the tools removed above (a later `apply-release` or a check of
-/// the base would otherwise look for them).
-fn prune_base_record(rootfs: &Path) -> Result<()> {
-    use levitate_recipe::{system, target};
-    let mut receipt = system::read_receipt(rootfs).context("reading the base record of the container tree")?;
-    for package in receipt.packages.values_mut() {
-        package.files.retain(|path, _| match target::resolve_member(rootfs, Path::new(path)) {
-            Ok(resolved) => fs::symlink_metadata(resolved).is_ok(),
-            Err(_) => true,
-        });
+/// the base would otherwise look for them). So is the list of the system's own
+/// programs. `receipt` is that record as it was before anything was removed.
+fn prune_base_record(rootfs: &Path, mut receipt: levitate_recipe::system::Receipt) -> Result<()> {
+    use levitate_recipe::{own_programs, system, target};
+    let there = |path: &str| match target::resolve_member(rootfs, Path::new(path)) {
+        Ok(resolved) => fs::symlink_metadata(resolved).is_ok(),
+        Err(_) => true,
+    };
+    let list = receipt.own.as_mut().context("the base names none of the system's own programs")?;
+    list.programs.retain(|program| !REMOVE_PROGRAMS.contains(&program.name.as_str()));
+    for program in &mut list.programs {
+        program.files.retain(|path| there(path));
     }
-    let path = rootfs.join(system::RECEIPT);
-    fs::write(&path, serde_json::to_vec(&receipt)?).with_context(|| format!("writing {}", path.display()))
+    crate::own_programs::write_list(rootfs, list)?;
+    receipt.packages.retain(|name, _| !REMOVE_PROGRAMS.contains(&name.as_str()));
+    let (sha256, _) = file_sha256(&rootfs.join(own_programs::LIST))?;
+    receipt
+        .packages
+        .get_mut(system::BASE_PACKAGE)
+        .and_then(|base| base.files.get_mut(own_programs::LIST))
+        .context("the base's record does not name the list of the system's own programs")?
+        .sha256 = Some(sha256);
+    for package in receipt.packages.values_mut() {
+        package.files.retain(|path, _| there(path));
+    }
+    system::write_receipt(rootfs, &receipt).context("writing the base record of the container tree")
 }
 
 /// Add the account [`ACCOUNT`] (uid and gid 1000, locked password, in `wheel`, so that

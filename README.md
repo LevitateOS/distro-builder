@@ -441,15 +441,16 @@ The contribution queue owns current results and final delivery dependencies.
 
 - On the live medium only (the product's overlay): `recpart`, `recstrap`,
   `recfstab`, `recchroot`, `recsetup` and `install-split`.
-- On the live medium, for one install mode only: the recab app
-  (`AB_DESKTOP_APP_FILES`, carried under `/usr/lib/recsetup/ab-only`) and the
-  Updater app (`MUTABLE_DESKTOP_APP_FILES`, carried under
-  `/usr/lib/recsetup/mutable-only`), which `recsetup`'s boot step of that mode
-  copies into the target. Of them only the launcher and the icon are not in
-  every base, so each kind of system shows only its own app.
+- On the live medium, the recipes of the recab app and the Updater app, of
+  which `recsetup` installs the one that fits the install with the default
+  software set: `recab-gui` on A/B, `updater-gui` on a mutable system.
+- The system's own programs (`src/own_programs.rs`) are Recipe packages: each is
+  packed, unpacked into the base by its own repository's recipe, and named with
+  its files in `/usr/lib/recipe/own-programs.json`. Their archives stay beside
+  the ISO in `programs/`; the recipes in that image name exactly those bytes.
 - In the system image, on both install modes: `recab`, the programs and
   polkit policies of the recab app and the Updater (`BASE_DESKTOP_APP_FILES`,
-  `src/base_apps.rs`), `recipe`, `recguest` and `recupdate`. So every update
+  `src/base_apps.rs`, for the systems that come from 1.3), `recipe`, `recguest` and `recupdate`. So every update
   replaces them. Only an A/B install's boot step writes and enables
   `recab-started`; on a mutable system every A/B command of recab refuses. Every system
   starts `recguest` only when the machine has its virtio port. `recupdate`'s

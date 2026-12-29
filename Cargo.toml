@@ -11,8 +11,8 @@ anyhow = "1.0"
 distro-contract = { path = "../contract" }
 distro-profile = { path = "../profile" }
 recinit = { path = "../../tools/recinit" }
-# install_tools::AB_ONLY_TREE, DEFAULT_SET_DIR, RECIPE_CACHE_DIR: where the live medium keeps
-# what only an A/B system gets, the default software set and its package cache.
+# install_tools::DEFAULT_SET_DIR, RECIPE_CACHE_DIR: where the live medium keeps
+# the default software set and its package cache.
 recstrap = { path = "../../tools/recstrap" }
 reciso = { path = "../../tools/reciso" }
 recuki = { path = "../../tools/recuki" }

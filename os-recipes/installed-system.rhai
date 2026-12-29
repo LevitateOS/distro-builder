@@ -505,32 +505,6 @@ fn no_shutdown_watchdog(root, init) {
         "[Manager]\nRebootWatchdogSec=off\n", 0o644);
 }
 
-// Our QEMU guest agent, recguest (a rootfs tool the builder adds to every
-// system), starts only when the machine has its virtio port: a systemd unit
-// that udev starts when the port appears, and on OpenRC the `vm-guest-agents` wrapper, so real
-// hardware shows no failed service. (spice-vdagent is the vm-guest group's.)
-fn guest_agent(root, init) {
-    check_init(init);
-    if init == "openrc" {
-        let agents = "#!/sbin/openrc-run\ndescription=\"Start the VM guest agent when the machine is a VM with its port\"\n\n";
-        agents += "depend() {\n    need localmount\n    after udev-trigger reclogin\n}\n\nstart() {\n";
-        // The port's link is udev's work, which nothing before this waits for.
-        agents += "    [ -d /sys/class/virtio-ports ] && udevadm settle --timeout=10 --exit-if-exists=/dev/virtio-ports/org.qemu.guest_agent.0\n";
-        agents += "    [ -e /dev/virtio-ports/org.qemu.guest_agent.0 ] || return 0\n";
-        agents += "    start-stop-daemon --start --background --make-pidfile --pidfile /run/recguest.pid --stderr-logger \"logger -t recguest -p daemon.info\" --exec /usr/bin/recguest\n";
-        agents += "}\n\nstop() {\n";
-        agents += "    [ -f /run/recguest.pid ] && start-stop-daemon --stop --quiet --pidfile /run/recguest.pid\n";
-        agents += "    return 0\n}\n";
-        put(root, "etc/init.d/vm-guest-agents", agents, 0o755);
-        enable(root, init, "vm-guest-agents");
-        return;
-    }
-    put(root, "usr/lib/systemd/system/recguest.service",
-        "[Unit]\nDescription=QEMU guest agent (recguest)\nConditionPathExists=/dev/virtio-ports/org.qemu.guest_agent.0\n\n[Service]\nExecStart=/usr/bin/recguest\n", 0o644);
-    put(root, "usr/lib/udev/rules.d/60-recguest.rules",
-        "SUBSYSTEM==\"virtio-ports\", ATTR{name}==\"org.qemu.guest_agent.0\", TAG+=\"systemd\", ENV{SYSTEMD_WANTS}+=\"recguest.service\"\n", 0o644);
-}
-
 // The user's own CAs. LevitateOS's trust store,
 // /etc/pki/ca-trust/extracted, is generated from the release's bundle and the
 // anchors, and an A/B boot starts again from the store the root ships: the
@@ -945,7 +919,6 @@ fn apply(root, init) {
     admin_rule(root);
     no_hibernation(root, init);
     no_shutdown_watchdog(root, init);
-    guest_agent(root, init);
     ca_anchors(root, init);
     chrony_pools(root, init);
     zram_swap(root, init);

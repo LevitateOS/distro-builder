@@ -44,22 +44,16 @@ const fn tool(package: &'static str, binary: Option<&'static str>, layer: ToolLa
     }
 }
 
-/// The install tools, on the live medium only. Then recab, recipe (the
-/// package manager of every system), recguest and recupdate (the release
-/// checker, with its daily notice, its after-update check and the release
-/// public keys) in the rootfs, so every system's base carries them and every
-/// update replaces them. recmcp comes in that same rootfs layer for every
-/// system, built with its `system` feature and the system files its init uses;
-/// AcornOCI filters the base's recmcp out and installs its own container-only
-/// build. recab is in the base of both install modes; only an
-/// A/B install's boot step (`recsetup --boot ab`) writes and enables its
-/// `recab-started` service, and on a mutable system every A/B command
-/// refuses. recboot (the loader on the ESP, its fallback copy and the
-/// firmware boot entry) is in the base of both install modes too, with its
-/// `recboot-refresh` service enabled. recagent (the command that starts a
-/// person's AI, its launcher with that socket and the stop switch's enabled, the
-/// notice at login, and the check sudo's PAM stack asks, `os-recipes/sudo.rhai`) is in the base of every system,
-/// with the service files of its init. Last, the install screen's split pane.
+/// The install tools and the install screen's split pane, on the live medium
+/// only. The others are the system's own programs, in every system's base and
+/// each a package (`crate::own_programs`), so every release replaces them and
+/// an update can bring one by itself: recab, recboot, recguest, recipe,
+/// recupdate, recmcp (built with its `system` feature; AcornOCI leaves it out
+/// and installs its own container-only build) and recagent. recab is in the
+/// base of both install modes; only an A/B install's boot step (`recsetup
+/// --boot ab`) writes and enables its `recab-started` service, and on a mutable
+/// system every A/B command refuses. recinit-boot is built with recboot and
+/// belongs to the base itself.
 pub(crate) const LIVE_TOOLS: &[LiveTool] = &[
     tool("recpart", None, ToolLayer::Overlay),
     tool("recstrap", None, ToolLayer::Overlay),
@@ -81,14 +75,13 @@ pub(crate) const LIVE_TOOLS: &[LiveTool] = &[
     tool("install-split-pane", Some("install-split"), ToolLayer::Overlay),
 ];
 
-/// Builds the tools of `layer` into `root`, the layer's tree: test-base-rootfs
-/// takes the rootfs tools, test-install-base' overlay the others.
-pub(crate) fn add_tools(variant: &Variant, root: &Path, layer: ToolLayer) -> Result<()> {
+/// Builds the live medium's tools into `overlay`.
+pub(crate) fn add_tools(variant: &Variant, overlay: &Path) -> Result<()> {
     let distro_id = &variant.id;
-    for tool in LIVE_TOOLS.iter().filter(|tool| tool.layer == layer && tool.carried_by(variant)) {
+    for tool in LIVE_TOOLS.iter().filter(|tool| tool.layer == ToolLayer::Overlay && tool.carried_by(variant)) {
         let tree = crate::recipe::tools::build_system_tool_tree(variant, tool.package, tool.binary)
             .with_context(|| format!("preparing {} for {distro_id}", tool.package))?;
-        levitate_recipe::target::merge_tree(&tree, root)?;
+        levitate_recipe::target::merge_tree(&tree, overlay)?;
     }
     Ok(())
 }

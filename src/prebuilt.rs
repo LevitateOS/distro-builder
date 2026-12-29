@@ -1213,6 +1213,11 @@ fn same_prebuilt(path: &Path, key: &Key, archive_sha: &str) -> bool {
     read_manifest(path).is_ok_and(|m| m.key == key.hex && m.archive.is_some_and(|a| a.sha256 == archive_sha))
 }
 
+/// [`make_archive`] of the tree `dir`.
+pub(crate) fn archive_tree(dir: &Path, output: &Path) -> Result<()> {
+    make_archive(dir, &Payload::Tree, output)
+}
+
 /// The same bytes for the same files: names sorted, owners and times zeroed, no
 /// gzip name or time. A tree's archive holds its contents at the root (`./usr/...`), with
 /// exact modes and links, hard links stored as separate files.

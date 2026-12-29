@@ -20,15 +20,16 @@ const RECIPE_API = 1;
 // crond runs it; it checks once a day); on both the per-user autostart entry, and the after-update check
 // that runs once per release at boot (on systemd its service, enabled by a link
 // under /usr/lib/systemd/system so the base carries it; on OpenRC its script in
-// the default runlevel). Its `keys` input holds
-// the release public keys (`*.pub`, possibly none), installed at
-// /usr/share/levitate/release-keys/; without one the system refuses every
-// release (docs/release-engineering.md, sections 2 and 10).
+// the default runlevel).
 // recboot (the loader on the ESP, its fallback and the firmware boot entry, in
 // every system's base) installs its `dist` input (tools/recboot/dist) for INIT:
 // the recboot-refresh service, enabled from a base path (systemd: a link under
 // /usr/lib/systemd/system; OpenRC: its script in the default runlevel). It runs
 // once per boot and changes the ESP only after a proven boot.
+// recguest (the guest agent) installs its `dist` input (tools/recguest/dist): the
+// service and the device rule that starts it, or the OpenRC script, enabled.
+// Every link that switches a service on is relative: these trees are what the
+// programs' packages are made of, and Recipe refuses an absolute one.
 // recagent (the command that starts a person's AI, on the systems with sudo and
 // systemd) installs its `dist` input (tools/recagent/dist): the sockets of the
 // launcher, of the stop switch and of the rules that start an AI by themselves, and
@@ -52,7 +53,7 @@ const NEEDS = #{
     inputs: #{ source: "directory", catalog: "directory?", recipe_guard: "file?", ginux_cli: "file?", ginux_helper: "file?",
                ginux_image: "file?", ginux_runtime: "file?", ginux_allocator: "file?",
                runtime_layout: "file?", runtime_reference: "file?", minimal_layout: "file?",
-               minimal_reference: "file?", program: "file?", dist: "directory?", keys: "directory?",
+               minimal_reference: "file?", program: "file?", dist: "directory?",
                licences: "directory?", man: "directory?" },
     defines: #{ BIN: "recstrap", INSTALL_PATH: "", INIT: "", SYSTEM_NAME: "" },
     outputs: #{ program: "file", rootfs: "directory" },
@@ -110,6 +111,7 @@ fn build(src, out) {
     }
     if bin == "recupdate" { install_recupdate(out.rootfs); }
     if bin == "recboot" { install_recboot(out.rootfs); }
+    if bin == "recguest" { install_recguest(out.rootfs); }
     if bin == "recmcp" { install_recmcp(out.rootfs); }
     if bin == "recagent" { install_recagent(out.rootfs); }
 }
@@ -239,8 +241,14 @@ fn install_man(root) {
     target_mode(root, "usr/share/man", 0o755);
 }
 
-// recupdate's service files for the INIT define, the release keys and the revocation floor
-// (revoked.json and its .sig, when the repository has one), as [source, path, mode].
+// Switches a service on: `link` is a link to `target`, both paths of `root`.
+fn switch_on(root, target, link) {
+    let up = "";
+    for part in dirname(link).split("/") { up += "../"; }
+    put_link(root, link, up + target);
+}
+
+// recupdate's service files for the INIT define, as [source, path, mode].
 fn recupdate_files() {
     if INPUTS.dist == () { throw "recupdate packaging requires the dist input (tools/recupdate/dist)"; }
     let dist = INPUTS.dist;
@@ -256,22 +264,10 @@ fn recupdate_files() {
     } else {
         throw "recupdate packaging requires INIT (systemd or openrc), not '" + init + "'";
     }
-    if INPUTS.keys != () {
-        for key in glob_list(join_path(INPUTS.keys, "*")) {
-            let name = basename(key);
-            if !name.ends_with(".pub") && name != "revoked.json" && name != "revoked.json.sig" {
-                throw "the keys input holds " + name + ", not a .pub key or the revocation list (revoked.json and its .sig)";
-            }
-            files.push([key, "usr/share/levitate/release-keys/" + name, 0o644]);
-        }
-    }
     files
 }
 
 fn install_recupdate(root) {
-    // A key removed from the repository leaves the image too.
-    let keys = join_path(root, "usr/share/levitate/release-keys");
-    if is_dir(keys) { rm(keys); }
     for file in recupdate_files() {
         let dest = join_path(root, file[1]);
         mkdir(dirname(dest));
@@ -279,22 +275,12 @@ fn install_recupdate(root) {
         chmod(dest, file[2]);
         target_mode(root, file[1], file[2]);
     }
-    // The folder exists even without a key: recupdate then refuses every release.
-    mkdir(join_path(root, "usr/share/levitate/release-keys"));
-    target_mode(root, "usr/share/levitate/release-keys", 0o755);
     if DEFINES.INIT == "systemd" {
-        // This tree starts empty: ln_force makes no parent folders.
-        let wants = join_path(root, "etc/systemd/system/timers.target.wants/recupdate-notice.timer");
-        mkdir(dirname(wants));
-        ln_force("/usr/lib/systemd/system/recupdate-notice.timer", wants);
+        switch_on(root, "usr/lib/systemd/system/recupdate-notice.timer", "etc/systemd/system/timers.target.wants/recupdate-notice.timer");
         // Enabled from /usr/lib, a base path: every update carries the link.
-        let after = join_path(root, "usr/lib/systemd/system/multi-user.target.wants/recupdate-after-update.service");
-        mkdir(dirname(after));
-        ln_force("/usr/lib/systemd/system/recupdate-after-update.service", after);
+        switch_on(root, "usr/lib/systemd/system/recupdate-after-update.service", "usr/lib/systemd/system/multi-user.target.wants/recupdate-after-update.service");
     } else if DEFINES.INIT == "openrc" {
-        let link = join_path(root, "etc/runlevels/default/recupdate-after-update");
-        mkdir(dirname(link));
-        ln_force("/etc/init.d/recupdate-after-update", link);
+        switch_on(root, "etc/init.d/recupdate-after-update", "etc/runlevels/default/recupdate-after-update");
     }
 }
 
@@ -321,14 +307,24 @@ fn install_recboot(root) {
     }
     if DEFINES.INIT == "systemd" {
         // Enabled from /usr/lib, a base path: every update carries the link.
-        let link = join_path(root, "usr/lib/systemd/system/multi-user.target.wants/recboot-refresh.service");
-        mkdir(dirname(link));
-        ln_force("/usr/lib/systemd/system/recboot-refresh.service", link);
+        switch_on(root, "usr/lib/systemd/system/recboot-refresh.service", "usr/lib/systemd/system/multi-user.target.wants/recboot-refresh.service");
     } else {
-        let link = join_path(root, "etc/runlevels/default/recboot-refresh");
-        mkdir(dirname(link));
-        ln_force("/etc/init.d/recboot-refresh", link);
+        switch_on(root, "etc/init.d/recboot-refresh", "etc/runlevels/default/recboot-refresh");
     }
+}
+
+// recguest's service and device rule, or its OpenRC script, as [file of the dist input, path, mode].
+fn recguest_files() {
+    if INPUTS.dist == () { throw "recguest packaging requires the dist input (tools/recguest/dist)"; }
+    if DEFINES.INIT == "openrc" { return [["recguest.openrc", "etc/init.d/vm-guest-agents", 0o755]]; }
+    if DEFINES.INIT != "systemd" { throw "recguest packaging requires INIT (systemd or openrc), not '" + DEFINES.INIT + "'"; }
+    [["recguest.service", "usr/lib/systemd/system/recguest.service", 0o644],
+     ["60-recguest.rules", "usr/lib/udev/rules.d/60-recguest.rules", 0o644]]
+}
+
+fn install_recguest(root) {
+    for file in recguest_files() { put(root, file[1], read_file(join_path(INPUTS.dist, file[0])), file[2]); }
+    if DEFINES.INIT == "openrc" { switch_on(root, "etc/init.d/vm-guest-agents", "etc/runlevels/default/vm-guest-agents"); }
 }
 
 // recagent's units, or its OpenRC service, with the tmpfiles rule, the polkit action and the login notice, as [file of the dist input, path].
@@ -374,9 +370,7 @@ fn install_recagent(root) {
     if DEFINES.INIT == "openrc" { terminal_copy(root, "recagent-notice.sh"); }
     // Enabled from /usr/lib with systemd, a base path: every update carries the link.
     for unit in recagent_units() {
-        let link = join_path(root, recagent_enabled(unit));
-        mkdir(dirname(link));
-        ln_force((if DEFINES.INIT == "openrc" { "/etc/init.d/" } else { "/usr/lib/systemd/system/" }) + unit, link);
+        switch_on(root, (if DEFINES.INIT == "openrc" { "etc/init.d/" } else { "usr/lib/systemd/system/" }) + unit, recagent_enabled(unit));
     }
 }
 
@@ -435,6 +429,11 @@ fn verify(out) {
     if DEFINES.BIN == "recboot" {
         for file in recboot_files() {
             if !is_file(join_path(out.rootfs, file[1])) { throw "recboot is missing /" + file[1]; }
+        }
+    }
+    if DEFINES.BIN == "recguest" {
+        for file in recguest_files() {
+            if !is_file(join_path(out.rootfs, file[1])) { throw "recguest is missing /" + file[1]; }
         }
     }
     if DEFINES.BIN == "recagent" {

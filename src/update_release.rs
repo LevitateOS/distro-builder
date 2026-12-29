@@ -8,7 +8,8 @@
 //!   recipes, and their dependencies) as base files at [`RELEASE_RECIPES`];
 //!   they change only with a release, and the installed Recipe reads them
 //!   there as the release's; each recipe's pins file (`NAME.pins`) and the
-//!   modules it imports go beside it;
+//!   modules it imports go beside it. The recipes of the system's own programs
+//!   come after them (`crate::own_programs`);
 //! - [`record_base`]: Recipe's `record-base` on the finished tree, its very
 //!   last change before the EROFS image: the receipt entry `base` and
 //!   `usr/lib/levitate/release.json`. That file cannot name the digests of
@@ -321,6 +322,13 @@ pub(crate) fn add_release_recipes(variant: &Variant, rootfs: &Path) -> Result<()
         variant.contract.identity.os_id
     );
     Ok(())
+}
+
+/// Writes the base file `path` of a system tree: `bytes`, 0644, owned by root.
+pub(crate) fn write_base_file(path: &Path, bytes: &[u8]) -> Result<()> {
+    fs::write(path, bytes).with_context(|| format!("writing {}", path.display()))?;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o644))?;
+    chown_root(path)
 }
 
 fn chown_root(path: &Path) -> Result<()> {

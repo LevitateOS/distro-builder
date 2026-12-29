@@ -1,8 +1,8 @@
 //! Products and their prepared directories. Every product is the installable
 //! base system plus an overlay, as `crate::product::build` says. Both are
 //! parts (`crate::parts`): the one system part `system` is built here by
-//! `prepare_system` (the rootfs recipe's tree and the rootfs
-//! tools), and the overlay part `overlay-<product>` by `build_overlay` on that
+//! `prepare_system` (the rootfs recipe's tree and the system's own
+//! programs), and the overlay part `overlay-<product>` by `build_overlay` on that
 //! system's tree. Every product shares the system part, so test-installed-boot
 //! boots exactly the rootfs every ISO installs; the release medium's overlay
 //! adds the default software set, which recsetup installs through Recipe
@@ -17,7 +17,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::pipeline::io::create_empty_overlay_dir;
-use crate::pipeline::live_tools::{add_tools, ToolLayer};
+use crate::pipeline::live_tools::add_tools;
 use crate::pipeline::overlay::{create_live_overlay, LiveSession};
 use crate::pipeline::source::{materialize_rootfs_source, os_release};
 use crate::pipeline::sources;
@@ -147,9 +147,9 @@ pub(crate) fn write_manifest(variant: &Variant, product: ProductId, dir: &Path) 
 /// Writes `product`'s overlay into `overlay` (an empty directory) for the
 /// system tree `rootfs`, which it only reads: the live session with the
 /// `network` group, for a product with the install screen the overlay tools
-/// and the screen, and on the release medium (the desktop flavour) the recab
-/// app for A/B installs, the Updater for mutable installs and the default
-/// software set's recipes and list. Its package cache is not in the overlay:
+/// and the screen, and on the release medium (the desktop flavour) the default
+/// software set's recipes and list, with the recipes of the recab app and the
+/// Updater, of which recsetup installs the one that fits the install. Its package cache is not in the overlay:
 /// the release parts (`parts-<category>.tar.zst`) are written into `parts_dir`
 /// (the overlay part's directory, where they are recorded outputs).
 pub(crate) fn build_overlay(variant: &Variant, product: ProductId, rootfs: &Path, overlay: &Path, parts_dir: &Path) -> Result<()> {
@@ -161,7 +161,7 @@ pub(crate) fn build_overlay(variant: &Variant, product: ProductId, rootfs: &Path
             .with_context(|| format!("adding the live session's network to {}", variant.id))?;
     }
     if build.install_screen {
-        add_tools(variant, overlay, ToolLayer::Overlay)
+        add_tools(variant, overlay)
             .with_context(|| format!("adding the live tools for {}", variant.id))?;
         crate::install_ux::write_payload(
             &variant.repo_root,
@@ -173,11 +173,7 @@ pub(crate) fn build_overlay(variant: &Variant, product: ProductId, rootfs: &Path
         )
         .with_context(|| format!("writing the install screen for {}", variant.id))?;
         if product.flavour() == Flavour::Desktop {
-            if variant.contract.profile.has_desktop() {
-                crate::desktop_apps::install_mode_only(variant, overlay)
-                    .with_context(|| format!("adding the recab app and the Updater to the live medium of {}", variant.id))?;
-            }
-            crate::default_set::write_medium(variant, overlay, parts_dir)
+            crate::default_set::write_medium(variant, rootfs, overlay, parts_dir)
                 .with_context(|| format!("adding the default software set to the live medium of {}", variant.id))?;
         }
     }
@@ -185,23 +181,21 @@ pub(crate) fn build_overlay(variant: &Variant, product: ProductId, rootfs: &Path
 }
 
 /// The installable base system in `rootfs`: the rootfs recipe's tree, with
-/// the rootfs tools (recab among them), the recab app's and the Updater's
-/// programs and policies (`crate::base_apps`) and the release's group recipes
-/// (`crate::update_release::add_release_recipes`).
-pub(crate) fn prepare_system(variant: &Variant, rootfs: &Path) -> Result<()> {
+/// the system's own programs (`crate::own_programs`, whose archives go into
+/// `part`, the system part's directory), the release's group recipes
+/// (`crate::update_release::add_release_recipes`) and those of the programs.
+pub(crate) fn prepare_system(variant: &Variant, rootfs: &Path, part: &Path) -> Result<()> {
     let source = materialize_rootfs_source(variant)?;
     levitate_recipe::target::merge_tree(&source, rootfs)?;
-    add_tools(variant, rootfs, ToolLayer::Rootfs)?;
-    if variant.contract.profile.has_desktop() {
-        crate::base_apps::add_to_system(variant, rootfs)
-            .with_context(|| format!("adding the recab app's and the Updater's programs to the {} system", variant.id))?;
-    }
+    let own = crate::own_programs::add_to_system(variant, rootfs, part)?;
     if variant.contract.blood_tools {
         crate::blood_desktop::add_to_system(variant, rootfs)
             .with_context(|| format!("adding the BLOODLOSS Plasma look and fonts to the {} system", variant.id))?;
     }
     crate::update_release::add_release_recipes(variant, rootfs)
         .with_context(|| format!("adding the release's group recipes to the {} system", variant.id))?;
+    own.record(rootfs)
+        .with_context(|| format!("listing the own programs of the {} system", variant.id))?;
     check_installable(rootfs, variant).with_context(|| {
         format!(
             "the rootfs recipe's tree {} predates the current system recipe; remove it to rebuild it",

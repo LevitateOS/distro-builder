@@ -20,14 +20,11 @@
 //! 4. That tree is published as the prebuilt `desktop-apps-<key>`
 //!    (`prebuilt publish desktop-apps`), which the `rec-apps` group recipe pins:
 //!    Recipe and Recdirstat reach a system through Recipe, never through an
-//!    image. The recab app ([`AB_DESKTOP_APP_FILES`]) and the Updater
-//!    ([`MUTABLE_DESKTOP_APP_FILES`]) are the exceptions: their programs and
-//!    polkit policies are in every system's base ([`BASE_DESKTOP_APP_FILES`],
-//!    `crate::base_apps`), and only their launchers and icons depend on the kind
-//!    of installation: the release medium carries those in recsetup's A/B-only
-//!    and mutable-only trees ([`install_tools::AB_ONLY_TREE`],
-//!    [`install_tools::MUTABLE_ONLY_TREE`]), and the boot step of that kind
-//!    copies its tree into the target.
+//!    image. So do the recab app ([`distro_contract::AB_DESKTOP_APP_FILES`]) and the Updater
+//!    ([`distro_contract::MUTABLE_DESKTOP_APP_FILES`]), each by a recipe of its own that takes
+//!    the same archive (`crate::own_programs`); their programs and polkit
+//!    policies are in every system's base too ([`distro_contract::BASE_DESKTOP_APP_FILES`],
+//!    `crate::base_apps`).
 //!
 //! Steps 1-3 are skipped when a prebuilt tree exists (`crate::prebuilt`, family
 //! `desktop-apps`): the local cache, else a download. A compile fills the cache.
@@ -37,99 +34,13 @@
 
 use anyhow::{bail, Context, Result};
 use distro_contract::profile::Flavour;
-use distro_contract::{
-    mode_only_app_files, Variant, AB_DESKTOP_APP_FILES, BASE_DESKTOP_APP_FILES, MUTABLE_DESKTOP_APP_FILES,
-};
+use distro_contract::Variant;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::pipeline::source::{apps_build_preseed_recipe, apps_build_root_recipe, preseed_recipe};
 use crate::process::Cmd;
 use crate::recipe::{rootfs_source, Invocation};
-
-/// Puts the launchers and icons that only one kind of installation gets into the
-/// live `overlay`, with the metadata the compiled tree records for them: the
-/// recab app's ([`AB_DESKTOP_APP_FILES`] less [`BASE_DESKTOP_APP_FILES`]) below
-/// recsetup's A/B-only tree and the Updater's ([`MUTABLE_DESKTOP_APP_FILES`]
-/// less the base files) below its mutable-only tree, which recsetup's boot step
-/// of that kind copies into the target. The programs and policies are in the
-/// base already.
-pub(crate) fn install_mode_only(variant: &Variant, overlay: &Path) -> Result<()> {
-    let tree = obtain_tree(variant)?;
-    check_mode_files(&tree)?;
-    let incoming = levitate_recipe::target::load(&tree)?;
-    let mut manifest = levitate_recipe::target::load(overlay)?;
-    for (only, files) in [
-        (install_tools::AB_ONLY_TREE, AB_DESKTOP_APP_FILES),
-        (install_tools::MUTABLE_ONLY_TREE, MUTABLE_DESKTOP_APP_FILES),
-    ] {
-        let prefix = only.trim_start_matches('/');
-        for file in mode_only_app_files(files) {
-            let dest = overlay.join(prefix).join(file);
-            fs::create_dir_all(dest.parent().context("an app file has a parent")?)?;
-            fs::copy(tree.join(file), &dest).with_context(|| format!("copying /{file} into the live medium"))?;
-            let entry = incoming
-                .entries
-                .get(file)
-                .cloned()
-                .with_context(|| format!("the desktop apps' tree records no metadata for /{file}"))?;
-            manifest.entries.insert(format!("{prefix}/{file}"), entry);
-        }
-    }
-    levitate_recipe::target::save(overlay, &manifest)
-}
-
-/// Refuses a desktop apps' tree whose recab app files are not exactly
-/// [`AB_DESKTOP_APP_FILES`] or whose Updater files are not exactly
-/// [`MUTABLE_DESKTOP_APP_FILES`] (a launcher or icon a list misses would reach
-/// the other kind of system), or that lacks a file of [`BASE_DESKTOP_APP_FILES`],
-/// which every base carries.
-fn check_mode_files(tree: &Path) -> Result<()> {
-    for file in BASE_DESKTOP_APP_FILES {
-        if !tree.join(file).is_file() {
-            bail!("the desktop apps' tree lacks /{file}, which every system's base carries (BASE_DESKTOP_APP_FILES)");
-        }
-    }
-    for (app, word, files, list, only) in [
-        ("the recab app", "recab", AB_DESKTOP_APP_FILES, "AB_DESKTOP_APP_FILES", "an A/B"),
-        ("the Updater app", "updater", MUTABLE_DESKTOP_APP_FILES, "MUTABLE_DESKTOP_APP_FILES", "a mutable"),
-    ] {
-        for file in files {
-            if !tree.join(file).is_file() {
-                bail!("the desktop apps' tree lacks /{file} ({app})");
-            }
-        }
-        for entry in walkdir::WalkDir::new(tree).follow_links(false) {
-            let entry = entry?;
-            let relative = entry.path().strip_prefix(tree)?.to_string_lossy().into_owned();
-            if !entry.file_type().is_dir() && relative.contains(word) && !files.contains(&relative.as_str()) {
-                bail!(
-                    "the desktop apps' tree has /{relative}, a file of {app} that {list} \
-                     (distro/contract) does not list; only {only} system may get it"
-                );
-            }
-        }
-    }
-    Ok(())
-}
-
-/// The desktop apps tree: prebuilt (local or downloaded), else compiled and stored.
-fn obtain_tree(variant: &Variant) -> Result<PathBuf> {
-    let repo = &variant.repo_root;
-    let step = crate::timeline::Step::begin("prebuilt", &format!("desktop-apps {}", variant.id));
-    if !crate::recipe::exact_identity() {
-        step.key(crate::prebuilt::desktop_apps_key(repo, variant)?.short());
-    }
-    let tree = match crate::prebuilt::lookup_desktop_apps(repo, variant)? {
-        Some(tree) => tree,
-        None => {
-            let compiled = compile_tree(variant)?;
-            crate::prebuilt::store_desktop_apps(repo, variant, &compiled)?
-        }
-    };
-    step.finish();
-    Ok(tree)
-}
 
 /// `prebuilt build desktop-apps`: compiles the apps into the local cache, with no download
 /// and no ISO. The package locks it reads are acquired by [`build_root`], as on an ISO build.

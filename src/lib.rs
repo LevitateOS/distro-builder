@@ -26,6 +26,7 @@ pub(crate) mod licence_files;
 pub(crate) mod tui_binary;
 pub(crate) mod default_set;
 pub(crate) mod base_apps;
+pub mod own_programs;
 pub(crate) mod blood_desktop;
 pub(crate) mod desktop_apps;
 pub(crate) mod display_server;

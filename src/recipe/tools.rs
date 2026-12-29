@@ -1872,7 +1872,7 @@ fn obtain_tool_bins(repo: &Path, package: &str, prefer_blood: bool) -> Result<(P
 
 /// Where the repository keeps the release public keys (`*.pub`, `*.root.pub`)
 /// and the revocation floor (`revoked.json` + `.sig`) every image carries at
-/// `/usr/share/levitate/release-keys/` (with recupdate's tree).
+/// `/usr/share/levitate/release-keys/` ([`add_release_keys`]).
 pub(crate) const RELEASE_KEYS_DIR: &str = "distro/keys/release";
 /// The root-signed list of withdrawn release keys beside the keys (the revocation floor).
 const REVOCATION_FILE: &str = "revoked.json";
@@ -1881,9 +1881,8 @@ const REVOCATION_FILE: &str = "revoked.json";
 /// as a static musl program on every distro, and return the published package tree,
 /// which holds it at `usr/bin/<binary>` (recagent's programs that no person runs at
 /// `usr/libexec/recagent/<binary>`), for a system whose init is `init`:
-/// recupdate's tree takes the init's service files from `tools/recupdate/dist`
-/// and the release public keys from [`RELEASE_KEYS_DIR`] (a build without one
-/// says so). The levitate-recipe tree also ships both runtime images.
+/// a tree with service files takes the init's from the program's `dist` folder.
+/// The levitate-recipe tree also ships both runtime images.
 pub(crate) fn build_system_tool_tree(
     variant: &Variant,
     package: &str,
@@ -1909,9 +1908,9 @@ pub(crate) fn build_system_tool_tree(
     let recipe = repo
         .join("distro/builder/os-recipes")
         .join("install-tools.rhai");
-    // recupdate, recboot, recagent and recmcp carry files chosen by the init system, so
+    // recupdate, recboot, recguest, recagent and recmcp carry files chosen by the init system, so
     // their trees are made per init system; recmcp's also names this system.
-    let init_name = if matches!(package, "recupdate" | "recboot" | "recmcp") || binary == "recagent" {
+    let init_name = if matches!(package, "recupdate" | "recboot" | "recguest" | "recmcp") || binary == "recagent" {
         Some(init.as_str())
     } else {
         None
@@ -1930,11 +1929,10 @@ pub(crate) fn build_system_tool_tree(
         .define("INSTALL_PATH", &install_path)
         .input("source", source_path)
         .input("program", &bins.join(binary));
-    let keys = tempfile::Builder::new().prefix("release-keys-").tempdir()?;
-    if package == "recboot" {
+    if matches!(package, "recboot" | "recguest" | "recupdate") {
         invocation = invocation
             .define("INIT", init.as_str())
-            .input("dist", &repo.join("tools/recboot/dist"));
+            .input("dist", &repo.join("tools").join(package).join("dist"));
     } else if package == "recagent" && binary == "recagent" {
         invocation = invocation
             .define("INIT", init.as_str())
@@ -1944,18 +1942,6 @@ pub(crate) fn build_system_tool_tree(
             .define("INIT", init.as_str())
             .define("SYSTEM_NAME", recmcp_system_name(&variant.id)?)
             .input("dist", &repo.join("tools/recmcp/system"));
-    } else if package == "recupdate" {
-        let found = copy_release_keys(repo, keys.path())?;
-        if found == 0 {
-            crate::tprintln!(
-                "[release-keys] no key in {RELEASE_KEYS_DIR}/*.pub: this image will refuse every release \
-                 (make one with `levitate-release-key keygen`, docs/release-keys.md)"
-            );
-        }
-        invocation = invocation
-            .define("INIT", init.as_str())
-            .input("dist", &repo.join("tools/recupdate/dist"))
-            .input("keys", keys.path());
     }
     // The package manager ships the same pinned runtime the builder uses (the
     // checkout's five Ginux tools and the compiler image layout), and the
@@ -1990,14 +1976,46 @@ pub(crate) fn build_system_tool_tree(
             .input("minimal_reference", minimal_reference_file.path());
     }
     let tree = invocation.discard_superseded().run()?.directory("rootfs")?;
-    drop(keys);
     drop(licences);
     Ok(tree)
 }
 
+/// Puts the licences of `package`'s programs into `dir`, as its package carries them:
+/// the project's two and the notice of the crates this build links.
+pub(crate) fn add_licences(variant: &Variant, package: &str, dir: &Path) -> Result<()> {
+    let repo = &variant.repo_root;
+    let (bins, _) = obtain_tool_bins(repo, package, variant.contract.blood_tools)?;
+    fs::create_dir_all(dir)?;
+    for file in ["LICENSE-MIT", "LICENSE-APACHE"] {
+        fs::copy(repo.join(file), dir.join(file)).with_context(|| format!("copying {file}"))?;
+    }
+    fs::copy(bins.join(crate::notices::NOTICE_FILE), dir.join(crate::notices::NOTICE_FILE))
+        .with_context(|| format!("copying the notice of {package}'s build"))?;
+    Ok(())
+}
+
+/// Puts the release public keys and the list of withdrawn ones into the system tree
+/// `rootfs`, as files of the base itself: no program's package has them, so no update of
+/// a program can change them. The folder is there even without a key (a build without
+/// one says so): the system then refuses every release.
+pub(crate) fn add_release_keys(repo: &Path, rootfs: &Path) -> Result<()> {
+    const DIR: &str = "usr/share/levitate/release-keys";
+    let tree = tempfile::Builder::new().prefix("release-keys-").tempdir()?;
+    let keys = tree.path().join(DIR);
+    fs::create_dir_all(&keys)?;
+    if copy_release_keys(repo, &keys)? == 0 {
+        crate::tprintln!(
+            "[release-keys] no key in {RELEASE_KEYS_DIR}/*.pub: this image will refuse every release \
+             (make one with `levitate-release-key keygen`, docs/release-keys.md)"
+        );
+    }
+    crate::prebuilt::normalize_modes(tree.path())?;
+    crate::own_programs::place(tree.path(), rootfs, |path| path.starts_with(DIR))
+}
+
 /// The name recmcp gives this system's server in the people's settings:
 /// `/etc/os-release`'s ID without its `os`, as `docs/recmcp/HOSTS.md` says.
-fn recmcp_system_name(distro: &str) -> Result<&'static str> {
+pub(crate) fn recmcp_system_name(distro: &str) -> Result<&'static str> {
     match distro {
         "levitate" => Ok("levitate"),
         "ember" => Ok("ember"),

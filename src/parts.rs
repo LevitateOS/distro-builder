@@ -189,7 +189,7 @@ pub(crate) fn system(variant: &Variant, kernel: &Path) -> Result<Part> {
             let rootfs = create_empty_overlay_dir(dir, ROOTFS_SOURCE_DIR)?;
 
             let what = step("preparing the system tree");
-            products::prepare_system(variant, &rootfs)
+            products::prepare_system(variant, &rootfs, dir)
                 .with_context(|| format!("preparing the {} system rootfs", variant.id))
                 .context(what)?;
 

@@ -167,7 +167,7 @@ fn quoted_field<'a>(block: &'a str, key: &str) -> Option<&'a str> {
 /// The `url`/`sha256` pairs of the recipe's own `SOURCES` for `libc`: every
 /// `#{ ... }` block with an `https://` `url` and a 64-digit `sha256`; a block
 /// with a `libc` field counts only for that C library.
-fn sources_of(text: &str, libc: &str) -> Vec<(String, String)> {
+pub(crate) fn sources_of(text: &str, libc: &str) -> Vec<(String, String)> {
     let text: String = text
         .lines()
         .filter(|line| !line.trim_start().starts_with("//"))
@@ -190,7 +190,7 @@ fn sources_of(text: &str, libc: &str) -> Vec<(String, String)> {
     pins
 }
 
-fn libc_name(libc: Libc) -> &'static str {
+pub(crate) fn libc_name(libc: Libc) -> &'static str {
     match libc {
         Libc::Glibc => "glibc",
         Libc::Musl => "musl",
@@ -210,8 +210,11 @@ pub(crate) fn part_name(category: &str) -> String {
 /// recipes with their deps. The package cache of every file they pin does not
 /// go there: it is written into `parts_dir` as one `parts-<category>.tar.zst`
 /// per category of the variant, each cache file in the first category (in the
-/// contract's order) whose recipes, with their deps, need it.
-pub(crate) fn write_medium(variant: &Variant, overlay: &Path, parts_dir: &Path) -> Result<()> {
+/// contract's order) whose recipes, with their deps, need it. The recipes of
+/// the recab app and the Updater go beside them, as the release of the system
+/// tree `rootfs` has them: recsetup adds the one that fits the install to the
+/// list. What they pin is `rec-apps`'s archive, so it is in a part already.
+pub(crate) fn write_medium(variant: &Variant, rootfs: &Path, overlay: &Path, parts_dir: &Path) -> Result<()> {
     let repo = &variant.repo_root;
     let id = &variant.id;
     let set = &variant.contract.desktop.recipes;
@@ -262,6 +265,20 @@ pub(crate) fn write_medium(variant: &Variant, overlay: &Path, parts_dir: &Path) 
                 fs::copy(&source, &target)
                     .with_context(|| format!("copying {} into the medium's recipes", source.display()))?;
             }
+        }
+    }
+    if variant.contract.profile.has_desktop() {
+        for app in crate::own_programs::APPS {
+            let file = format!("{}.rhai", app.name);
+            let release = rootfs.join(levitate_recipe::sources::RELEASE_RECIPES).join(&file);
+            let text = fs::read_to_string(&release).with_context(|| format!("reading {}", release.display()))?;
+            for (sha, _) in sources_of(&text, libc) {
+                ensure!(pins.iter().any(|(pinned, _)| *pinned == sha), "{file} pins {sha}, which no recipe of the default set does");
+            }
+            for dep in deps_of(&text) {
+                ensure!(all.contains(&dep), "{file} needs {dep}, which is not in the default set");
+            }
+            fs::write(recipes.join(&file), &text).with_context(|| format!("copying {file} into the medium's recipes"))?;
         }
     }
     let pins_file = inputs.join("pins");

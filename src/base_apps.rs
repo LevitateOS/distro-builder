@@ -1,19 +1,16 @@
 //! The recab app's and the Updater app's programs and polkit policies in every
 //! system's base ([`BASE_DESKTOP_APP_FILES`]), on both install modes.
 //!
-//! The base is the one thing every update replaces as a whole
-//! (`recipe --system apply-release`), so a file in it changes with every
-//! release. The Recab app and the Updater are therefore in the base of every
-//! system, the way recab itself is (a rootfs tool,
-//! `pipeline::live_tools`). What decides which app a person sees is the
-//! launcher and the icon: recsetup's boot step of each install mode copies only
-//! that mode's tree from the release medium (`desktop_apps::install_mode_only`),
-//! so an A/B system shows the Recab app and a mutable system the Updater.
+//! The two apps are packages (`crate::own_programs::APPS`), and the installer
+//! puts the one that fits the install on a system. The base has these files for
+//! the systems that come from 1.3 alone: there they were files of the base, and
+//! 1.3's Recipe deletes what a new base does not have. The list of the system's
+//! own programs marks them so (`for_1_3`). They go with the first release after
+//! 2027-07-01 (docs/own-programs-as-packages.md, section 8).
 //!
 //! The files come from the same desktop apps' tree as everything else of
 //! `tools/gui/`: the prebuilt (local cache, else a download), else compiled in
-//! the variant's apps-build root and stored, as `desktop_apps` does for the
-//! release medium.
+//! the variant's apps-build root and stored.
 
 use anyhow::{Context, Result};
 use distro_contract::{Variant, BASE_DESKTOP_APP_FILES};

@@ -50,6 +50,16 @@ fn package_effects(root) {
         "#%PAM-1.0\nauth        include      system-auth\naccount     include      system-auth\n" +
         "password    include      system-auth\nsession     include      system-auth\n", 0o644);
     system::put(root, "etc/pam.d/postlogin", "#%PAM-1.0\nsession     optional     pam_keyinit.so force revoke\n", 0o644);
+    // Wire recsecret into console login and passwd only (never sudo, su or polkit-1).
+    replace_once(root, "etc/pam.d/login",
+        "auth       substack     system-auth\n",
+        "auth       substack     system-auth\n-auth      optional     pam_recsecret.so\n");
+    replace_once(root, "etc/pam.d/login",
+        "session    include      system-auth\n",
+        "session    include      system-auth\n-session   optional     pam_recsecret.so\n");
+    replace_once(root, "etc/pam.d/passwd",
+        "-password   optional\tpam_gnome_keyring.so use_authtok\n",
+        "-password   optional\tpam_recsecret.so\n");
     // The lock screen's PAM services kde-fingerprint and kde-smartcard include
     // these two. Without the profile's fingerprint and smart card features
     // authselect writes "not available" into them.

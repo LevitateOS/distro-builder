@@ -150,11 +150,17 @@ fn pam_stack(root) {
         "auth [success=1 default=bad] pam_unix.so\n" +
         "auth [default=die] pam_faillock.so authfail " + faillock +
         "auth required pam_faillock.so authsucc " + faillock);
+    pam_edit(root, "base-auth", "-auth optional pam_gnome_keyring.so",
+        "-auth optional pam_recsecret.so\n");
     pam_edit(root, "base-account", "account required pam_unix.so",
         "account required pam_faillock.so\naccount required pam_unix.so\n");
     pam_edit(root, "base-password", "password required pam_unix.so nullok sha512 shadow",
         "password requisite pam_pwquality.so try_first_pass local_users_only retry=3 authtok_type=\n" +
         "password required pam_unix.so nullok sha512 shadow use_authtok\n");
+    pam_edit(root, "base-password", "-password optional pam_gnome_keyring.so use_authtok",
+        "-password optional pam_recsecret.so\n");
+    pam_edit(root, "base-session", "-session optional pam_gnome_keyring.so auto_start",
+        "-session optional pam_recsecret.so\n");
     // The audit login id and an isolated kernel session keyring (matching LevitateOS).
     let loginuid = "session   optional   pam_loginuid.so\n";
     let keyinit = "-session  optional   pam_keyinit.so force revoke\n";

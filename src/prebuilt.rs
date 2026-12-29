@@ -1353,7 +1353,7 @@ pub fn desktop_apps_key(repo: &Path, variant: &distro_contract::Variant) -> Resu
     ];
     fields.extend(build_root_fields(repo, variant)?);
     fields.extend([
-        ("desktop_apps_recipe", recipe_digest(repo, &repo.join("distro/builder/os-recipes/desktop-apps.rhai"))?),
+        ("desktop_apps_recipe", recipe_digest(repo, &repo.join(crate::desktop_apps::recipe_path(variant)))?),
         ("behaviour", behaviour()),
     ]);
     Ok(Key::new(&fields))
@@ -1454,6 +1454,18 @@ pub fn display_server_key(repo: &Path, variant: &distro_contract::Variant) -> Re
 /// libraries it links, the root's recipes and the images they run in), Recipe's declared
 /// behaviour versions, and the distro and its libc.
 pub fn login_screen_key(repo: &Path, variant: &distro_contract::Variant) -> Result<Key> {
+    if variant.contract.blood_tools {
+        let blood_key = crate::recipe::tools::blood_prebuilt_key(repo, "login")?;
+        let assets = crate::login_screen::blood_assets_digest(repo)?;
+        return Ok(Key::new(&[
+            ("family", "login-screen".into()),
+            ("distro", variant.id.clone()),
+            ("backend", "blood".into()),
+            ("blood_login_key", blood_key.hex),
+            ("blood_assets", assets),
+            ("behaviour", behaviour()),
+        ]));
+    }
     let source = crate::login_screen::prepare_source(repo, variant)?;
     let defines: Vec<String> =
         crate::login_screen::defines(variant).iter().map(|(name, value)| format!("{name}={value}")).collect();
@@ -1472,13 +1484,18 @@ pub fn login_screen_key(repo: &Path, variant: &distro_contract::Variant) -> Resu
 
 /// [`store_desktop_apps`] for the login screen tree.
 pub fn store_login_screen(repo: &Path, variant: &distro_contract::Variant, tree: &Path) -> Result<PathBuf> {
+    let source_dir = if variant.contract.blood_tools {
+        "blood/login"
+    } else {
+        crate::login_screen::CRATE_DIR
+    };
     store_tree(
         repo,
         Family::LoginScreen,
         variant,
         tree,
         || login_screen_key(repo, variant),
-        &[PathBuf::from(crate::login_screen::CRATE_DIR)],
+        &[PathBuf::from(source_dir)],
     )
 }
 

@@ -339,14 +339,65 @@ pub fn tool_packages() -> Vec<&'static str> {
     TOOLS.iter().map(|spec| spec.package).collect()
 }
 
+/// Standalone Blood ports that have no `Family::Tools` counterpart (because the
+/// Rust versions are linked into `distro-builder` or compiled per-distro in
+/// `login-screen`). `release-key` is intentionally omitted: the real release
+/// key is only used with the Rust tool.
+struct BloodStandaloneSpec {
+    blood: BloodSpec,
+    binaries: &'static [&'static str],
+}
+
+const BLOOD_STANDALONE: &[BloodStandaloneSpec] = &[
+    BloodStandaloneSpec {
+        blood: BloodSpec {
+            name: "init",
+            dirs: &["init"],
+            entries: &[("init.main", "recinit")],
+        },
+        binaries: &["recinit"],
+    },
+    BloodStandaloneSpec {
+        blood: BloodSpec {
+            name: "iso",
+            dirs: &["iso"],
+            entries: &[("iso.main", "reciso")],
+        },
+        binaries: &["reciso"],
+    },
+    BloodStandaloneSpec {
+        blood: BloodSpec {
+            name: "login",
+            dirs: &["login"],
+            entries: &[
+                ("logind.main", "reclogind"),
+                ("login_greeter.main", "reclogin-greeter"),
+                ("login_page.main", "reclogin-page"),
+            ],
+        },
+        binaries: &["reclogind", "reclogin-greeter", "reclogin-page"],
+    },
+];
+
+/// Resolved target for a Blood build (either paired with a `ToolSpec` or standalone).
+struct BloodTarget<'a> {
+    name: &'a str,
+    package: &'a str,
+    binaries: &'a [&'a str],
+    blood: &'a BloodSpec,
+    extras: &'static [&'static str],
+}
+
 /// Every unpromoted Blood port with a `Family::Blood` prebuilt (`prebuilt list`).
 /// Once a tool's `backend` flips to `Backend::Blood`, it leaves this list and
-/// ships solely under `Family::Tools`.
+/// ships solely under `Family::Tools`. Includes standalone ports (`init`, `iso`,
+/// `login`), excluding `release-key`.
 pub fn blood_packages() -> Vec<&'static str> {
     TOOLS
         .iter()
         .filter(|spec| spec.backend == Backend::Rust)
         .filter_map(|spec| spec.blood.as_ref().map(|blood| blood.name))
+        .chain(BLOOD_STANDALONE.iter().map(|spec| spec.blood.name))
         .collect()
 }
 
@@ -357,19 +408,37 @@ fn tool_spec(package: &str) -> Result<&'static ToolSpec> {
         .with_context(|| format!("no live tool declared for package {package}"))
 }
 
-fn blood_tool(name: &str) -> Result<(&'static ToolSpec, &'static BloodSpec)> {
-    let spec = TOOLS
+fn blood_tool(name: &str) -> Result<BloodTarget<'static>> {
+    if let Some(spec) = TOOLS
         .iter()
         .find(|spec| spec.blood.as_ref().is_some_and(|blood| blood.name == name))
-        .with_context(|| format!("no Blood port declared for '{name}'"))?;
-    if spec.backend == Backend::Blood {
-        bail!(
-            "blood/{name} was promoted to tools/{}; use family 'tools' name '{}' instead",
-            spec.package,
-            spec.package
-        );
+    {
+        if spec.backend == Backend::Blood {
+            bail!(
+                "blood/{name} was promoted to tools/{}; use family 'tools' name '{}' instead",
+                spec.package,
+                spec.package
+            );
+        }
+        let blood = spec.blood.as_ref().expect("matched blood spec");
+        return Ok(BloodTarget {
+            name: blood.name,
+            package: spec.package,
+            binaries: spec.binaries,
+            blood,
+            extras: tool_extras(spec.package),
+        });
     }
-    Ok((spec, spec.blood.as_ref().expect("matched blood spec")))
+    if let Some(standalone) = BLOOD_STANDALONE.iter().find(|spec| spec.blood.name == name) {
+        return Ok(BloodTarget {
+            name: standalone.blood.name,
+            package: standalone.blood.name,
+            binaries: standalone.binaries,
+            blood: &standalone.blood,
+            extras: &[],
+        });
+    }
+    bail!("no Blood port declared for '{name}'")
 }
 
 fn tool(package: &str) -> Result<(&'static str, &'static str, &'static [&'static str])> {
@@ -1411,7 +1480,14 @@ pub(crate) fn compile_crate_with_origin(repo: &Path, package: &str) -> Result<(P
             .blood
             .as_ref()
             .with_context(|| format!("package {package} selects Backend::Blood but declares no BloodSpec"))?;
-        return compile_blood_in_family(repo, Family::Tools, package, spec, blood);
+        let target = BloodTarget {
+            name: package,
+            package: spec.package,
+            binaries: spec.binaries,
+            blood,
+            extras: tool_extras(spec.package),
+        };
+        return compile_blood_in_family(repo, Family::Tools, &target);
     }
     let (_, relative, binaries) = (spec.package, spec.crate_dir, spec.binaries);
     let crates = repo.join(".artifacts/work/recipe-tools/crates");
@@ -1519,8 +1595,15 @@ pub fn prebuilt_key(repo: &Path, package: &str) -> Result<crate::prebuilt::Key> 
             .blood
             .as_ref()
             .with_context(|| format!("package {package} selects Backend::Blood but declares no BloodSpec"))?;
-        let source = prepare_blood_source(repo, spec, blood)?;
-        return blood_key(repo, crate::prebuilt::Family::Tools, package, spec, blood, source.path());
+        let target = BloodTarget {
+            name: package,
+            package: spec.package,
+            binaries: spec.binaries,
+            blood,
+            extras: tool_extras(spec.package),
+        };
+        let source = prepare_blood_source(repo, &target)?;
+        return blood_key(repo, crate::prebuilt::Family::Tools, &target, source.path());
     }
     let source = prepare_tool_source(repo, package)?;
     tool_key(repo, package, source.path())
@@ -1537,10 +1620,13 @@ pub fn tool_prebuilt_files(package: &str) -> Result<Vec<String>> {
 }
 
 /// The files of an unpromoted Blood port's prebuilt (identical canonical layout
-/// to its `Family::Tools` counterpart).
+/// to its `Family::Tools` counterpart, or binaries + notice for standalone ports).
 pub fn blood_prebuilt_files(name: &str) -> Result<Vec<String>> {
-    let (spec, _) = blood_tool(name)?;
-    tool_prebuilt_files(spec.package)
+    let target = blood_tool(name)?;
+    let mut files: Vec<String> = target.binaries.iter().map(|b| b.to_string()).collect();
+    files.push(crate::notices::NOTICE_FILE.to_string());
+    files.extend(target.extras.iter().map(|path| extra_name(path).to_string()));
+    Ok(files)
 }
 
 /// Copies regular files and symlinks from `src` into `dst`, skipping dotfiles and build caches.
@@ -1580,9 +1666,10 @@ fn copy_blood_dir(src: &Path, dst: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Prepares an isolated Blood workspace source closure containing only `blood.dirs`,
-/// any `tools/...` extras of `spec.package`, and `notice/{LICENSE-MIT,LICENSE-APACHE,head.txt}`.
-fn prepare_blood_source(repo: &Path, spec: &ToolSpec, blood: &BloodSpec) -> Result<tempfile::TempDir> {
+/// Prepares an isolated Blood workspace source closure containing only `target.blood.dirs`,
+/// any `tools/...` extras of `target.package`, and `notice/{LICENSE-MIT,LICENSE-APACHE,head.txt}`.
+fn prepare_blood_source(repo: &Path, target: &BloodTarget<'_>) -> Result<tempfile::TempDir> {
+    let blood = target.blood;
     let blood_root = repo.join("blood");
     if !blood_root.is_dir() {
         bail!("blood/ submodule is missing at '{}' (run `git submodule update --init blood`)", blood_root.display());
@@ -1602,7 +1689,7 @@ fn prepare_blood_source(repo: &Path, spec: &ToolSpec, blood: &BloodSpec) -> Resu
             .with_context(|| format!("copying blood/{dir} for Blood port '{}'", blood.name))?;
     }
     let extras_dir = source.path().join("extras");
-    for path in tool_extras(spec.package) {
+    for path in target.extras {
         if path.starts_with("notice/") {
             continue;
         }
@@ -1621,8 +1708,8 @@ fn prepare_blood_source(repo: &Path, spec: &ToolSpec, blood: &BloodSpec) -> Resu
         "{} ({}) — built with Blood v0.0.25 from blood/{}\n\
          Project code is licensed under MIT OR Apache-2.0 (see LICENSE-MIT and LICENSE-APACHE).\n\
          Blood compiler/runtime notices follow.\n",
-        spec.package,
-        spec.binaries.join(", "),
+        target.package,
+        target.binaries.join(", "),
         blood.dirs.join(", blood/"),
     );
     fs::write(notice_dir.join("head.txt"), head)?;
@@ -1642,19 +1729,18 @@ fn blood_entries_define(blood: &BloodSpec) -> String {
 fn blood_key(
     repo: &Path,
     family: crate::prebuilt::Family,
-    name: &str,
-    spec: &ToolSpec,
-    blood: &BloodSpec,
+    target: &BloodTarget<'_>,
     source: &Path,
 ) -> Result<crate::prebuilt::Key> {
-    let mut sorted = spec.binaries.to_vec();
+    let blood = target.blood;
+    let mut sorted = target.binaries.to_vec();
     sorted.sort_unstable();
     let os_recipes = repo.join("distro/builder/os-recipes");
     let tool_recipe = os_recipes.join("blood-tool.rhai");
     let toolchain_recipe = os_recipes.join("blood-toolchain.rhai");
     let mut fields = vec![
         ("family", family.name().into()),
-        ("package", name.into()),
+        ("package", target.name.into()),
         ("binaries", sorted.join(",")),
         ("entries", blood_entries_define(blood)),
         ("target", crate::prebuilt::BLOOD_TARGET.into()),
@@ -1662,7 +1748,7 @@ fn blood_key(
         ("blood_tool_recipe", crate::prebuilt::file_digest(&tool_recipe)?),
         ("blood_toolchain_recipe", crate::prebuilt::recipe_digest(repo, &toolchain_recipe)?),
     ];
-    let extras = tool_extras(spec.package);
+    let extras = target.extras;
     if !extras.is_empty() {
         fields.push(("extra_files", extras.join(",")));
     }
@@ -1674,19 +1760,19 @@ fn blood_key(
 /// `distro-builder prebuilt key blood <name>`: prepares the Blood source closure and
 /// computes its key.
 pub fn blood_prebuilt_key(repo: &Path, name: &str) -> Result<crate::prebuilt::Key> {
-    let (spec, blood) = blood_tool(name)?;
-    let source = prepare_blood_source(repo, spec, blood)?;
-    blood_key(repo, crate::prebuilt::Family::Blood, name, spec, blood, source.path())
+    let target = blood_tool(name)?;
+    let source = prepare_blood_source(repo, &target)?;
+    blood_key(repo, crate::prebuilt::Family::Blood, &target, source.path())
 }
 
 fn compile_blood_in_family(
     repo: &Path,
     family: crate::prebuilt::Family,
-    name: &str,
-    spec: &ToolSpec,
-    blood: &BloodSpec,
+    target: &BloodTarget<'_>,
 ) -> Result<(PathBuf, crate::prebuilt::Origin)> {
     use crate::prebuilt;
+    let name = target.name;
+    let blood = target.blood;
     let work_root = repo.join(".artifacts/work/recipe-tools/blood");
     fs::create_dir_all(&work_root)?;
     let lock = fs::OpenOptions::new()
@@ -1700,10 +1786,10 @@ fn compile_blood_in_family(
         "cannot lock the blood {name} build: {}",
         std::io::Error::last_os_error()
     );
-    let source = prepare_blood_source(repo, spec, blood)?;
+    let source = prepare_blood_source(repo, target)?;
     let recipe = repo.join("distro/builder/os-recipes/blood-tool.rhai");
-    let extras = tool_extras(spec.package);
-    let files: Vec<&str> = spec
+    let extras = target.extras;
+    let files: Vec<&str> = target
         .binaries
         .iter()
         .copied()
@@ -1715,7 +1801,7 @@ fn compile_blood_in_family(
         repo,
         family,
         name,
-        || blood_key(repo, family, name, spec, blood, source.path()),
+        || blood_key(repo, family, target, source.path()),
         &files,
         || {
             let mut dirs: Vec<PathBuf> = blood.dirs.iter().map(|dir| PathBuf::from("blood").join(dir)).collect();
@@ -1730,7 +1816,7 @@ fn compile_blood_in_family(
                 .discard_superseded()
                 .run()?;
             let bins = result.directory("bins")?;
-            let mut compiled: Vec<(String, PathBuf)> = spec
+            let mut compiled: Vec<(String, PathBuf)> = target
                 .binaries
                 .iter()
                 .copied()
@@ -1750,7 +1836,7 @@ fn compile_blood_in_family(
         },
     )?;
     let bins = obtained
-        .path(spec.binaries[0])?
+        .path(target.binaries[0])?
         .parent()
         .context("a program has a directory")?
         .to_path_buf();
@@ -1763,8 +1849,8 @@ pub(crate) fn compile_blood(repo: &Path, name: &str) -> Result<PathBuf> {
 }
 
 pub(crate) fn compile_blood_with_origin(repo: &Path, name: &str) -> Result<(PathBuf, crate::prebuilt::Origin)> {
-    let (spec, blood) = blood_tool(name)?;
-    compile_blood_in_family(repo, crate::prebuilt::Family::Blood, name, spec, blood)
+    let target = blood_tool(name)?;
+    compile_blood_in_family(repo, crate::prebuilt::Family::Blood, &target)
 }
 
 /// Resolves the compiled binary directory for `package`:
@@ -1916,6 +2002,7 @@ fn recmcp_system_name(distro: &str) -> Result<&'static str> {
         "levitate" => Ok("levitate"),
         "ember" => Ok("ember"),
         "acorn" => Ok("acorn"),
+        "bloodloss" => Ok("bloodloss"),
         other => bail!("recmcp has no server name for distro '{other}'"),
     }
 }

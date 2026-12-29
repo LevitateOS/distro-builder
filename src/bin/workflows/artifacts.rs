@@ -56,9 +56,9 @@ pub(crate) fn prepare_product_cmd(
         anyhow::bail!("the container product, AcornOCI, is built from acorn; '{distro_id}' has no container image");
     }
     // The system part carries the kernel's modules and binding.
-    let kernel = distro_contract::runs::kernel_dir(&bundle.repo_root, distro_id);
+    let kernel = distro_contract::runs::kernel_dir(&bundle.repo_root, bundle.kernel_variant_id());
     distro_builder::kernel::check_kernel_installed(&bundle, &kernel).with_context(|| {
-        format!("install it first: cargo xtask build kernel {distro_id} (--prebuilt downloads it)")
+        format!("install it first: cargo xtask build kernel {} (--prebuilt downloads it)", bundle.kernel_variant_id())
     })?;
     let prepared = distro_builder::prepare_product(&bundle, product, output_dir, &kernel)
         .with_context(|| format!("preparing {product} for '{distro_id}'"))?;

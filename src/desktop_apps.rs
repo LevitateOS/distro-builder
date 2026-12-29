@@ -148,6 +148,17 @@ pub(crate) fn refuse_exact_cache_fill(variant: &Variant) -> Result<()> {
     Ok(())
 }
 
+/// The OS recipe that compiles the desktop apps for `variant`: BLOODLOSS
+/// enables `-DLEVITATE_BLOODLOSS=ON` via its own recipe so LevitateOS and
+/// AcornOS keep their existing `desktop-apps.rhai` prebuilt keys unchanged.
+pub(crate) fn recipe_path(variant: &Variant) -> &'static str {
+    if variant.contract.blood_tools {
+        "distro/builder/os-recipes/desktop-apps-bloodloss.rhai"
+    } else {
+        "distro/builder/os-recipes/desktop-apps.rhai"
+    }
+}
+
 /// Compiles the desktop apps for `variant` in its apps-build root and returns the tree
 /// `cmake --install` wrote (Recipe's output `rootfs`).
 fn compile_tree(variant: &Variant) -> Result<PathBuf> {
@@ -157,7 +168,7 @@ fn compile_tree(variant: &Variant) -> Result<PathBuf> {
     let source = source_snapshot(repo, &work)?;
     compile_in_build_root(
         variant,
-        &repo.join("distro/builder/os-recipes/desktop-apps.rhai"),
+        &repo.join(recipe_path(variant)),
         &work,
         &[("source", source.path())],
         &[],

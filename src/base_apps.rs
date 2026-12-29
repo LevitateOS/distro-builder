@@ -63,7 +63,7 @@ fn desktop_apps_tree(variant: &Variant) -> Result<PathBuf> {
             let source = crate::desktop_apps::source_snapshot(repo, &work)?;
             let compiled = crate::desktop_apps::compile_in_build_root(
                 variant,
-                &repo.join("distro/builder/os-recipes/desktop-apps.rhai"),
+                &repo.join(crate::desktop_apps::recipe_path(variant)),
                 &work,
                 &[("source", source.path())],
                 &[],

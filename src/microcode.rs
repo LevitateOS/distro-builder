@@ -28,7 +28,7 @@ pub(crate) const OUTPUT: &str = "microcode.img";
 
 /// Whether the variant's system part must carry an early-microcode archive.
 pub(crate) fn expected(variant: &Variant) -> bool {
-    matches!(variant.id.as_str(), "levitate" | "ember" | "acorn")
+    matches!(variant.id.as_str(), "levitate" | "ember" | "acorn" | "bloodloss")
 }
 
 /// Assemble the variant's early-microcode archive from the composed `rootfs`

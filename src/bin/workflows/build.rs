@@ -15,7 +15,7 @@ pub(crate) fn build_one(repo_root: &Path, distro_id: &str, product: ProductId) -
         distro_builder::release::begin_release_source(&bundle.repo_root)?;
     }
 
-    let kernel_output_dir = runs::kernel_dir(&bundle.repo_root, distro_id);
+    let kernel_output_dir = runs::kernel_dir(&bundle.repo_root, bundle.kernel_variant_id());
     let mut run = runs::Run::start_release(&bundle.repo_root, distro_id, product)?;
     let iso_path = if product.is_iso() {
         let iso_path = run.dir.join(bundle.contract.artifacts.iso(product));

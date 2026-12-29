@@ -95,7 +95,8 @@ impl Metadata {
 
     /// The variant's pin, as the map the recipes use and as a [`KernelPin`].
     fn spec(&self, variant: &Variant) -> Result<(rhai::Map, KernelPin)> {
-        let spec: rhai::Map = self.call("source_spec", (variant.id.clone(),))?;
+        let target = variant.kernel_variant_id();
+        let spec: rhai::Map = self.call("source_spec", (target.to_string(),))?;
         let field = |name: &str| -> Result<String> {
             spec.get(name)
                 .and_then(|v| v.clone().into_string().ok())
@@ -105,7 +106,7 @@ impl Metadata {
         let declared = variant.contract.profile.kernel_line.as_str();
         if line != declared {
             bail!(
-                "{METADATA} pins {} to the '{line}' kernel line, but its distro.toml [profile] kernel_line is '{declared}'",
+                "{METADATA} pins {target} to the '{line}' kernel line, but {}'s distro.toml [profile] kernel_line is '{declared}'",
                 variant.id
             );
         }
@@ -127,7 +128,8 @@ pub fn pin(variant: &Variant) -> Result<KernelPin> {
 /// The kernel.org URL of the source tarball the variant's pin names
 /// (`source_layout` in the kernel metadata), for the release's source list.
 pub fn source_tarball_url(variant: &Variant) -> Result<String> {
-    let layout: rhai::Map = Metadata::load(&variant.repo_root)?.call("source_layout", (variant.id.clone(),))?;
+    let layout: rhai::Map =
+        Metadata::load(&variant.repo_root)?.call("source_layout", (variant.kernel_variant_id().to_string(),))?;
     layout
         .get("tarball_url")
         .and_then(|v| v.clone().into_string().ok())
@@ -137,7 +139,7 @@ pub fn source_tarball_url(variant: &Variant) -> Result<String> {
 /// What the variant's kernel output directory holds, by the kernel recipes'
 /// own bundle rule. Reads files only: no Recipe run, no privileges.
 pub fn status(variant: &Variant) -> Result<KernelStatus> {
-    check_bundle(variant, &kernel_dir(&variant.repo_root, &variant.id))
+    check_bundle(variant, &kernel_dir(&variant.repo_root, variant.kernel_variant_id()))
 }
 
 /// The builder's own check of the kernel bundle behind `current` (the kernel
@@ -170,6 +172,12 @@ fn check_bundle(variant: &Variant, current: &Path) -> Result<KernelStatus> {
 /// Install the variant's kernel from `source` (again, with `force`) and select
 /// it as its kernel output directory. Returns the installed release.
 pub fn install(variant: &Variant, source: &Source, force: bool) -> Result<String> {
+    if let Some(from) = &variant.contract.kernel_from {
+        bail!(
+            "{} uses {from}'s kernel unchanged (kernel_from = \"{from}\"); build or install {from}'s kernel instead",
+            variant.id
+        );
+    }
     let repo_root = &variant.repo_root;
     let current = kernel_dir(repo_root, &variant.id);
     let kconfig = merged_kconfig(variant)?;
@@ -276,11 +284,12 @@ fn existing_bundle(current: &Path) -> Result<Option<PathBuf>> {
 /// value, and the dropped-options check then sees only the winning value
 /// instead of failing on the superseded shared line.
 pub fn kconfig_text(variant: &Variant) -> Result<String> {
+    let variant_kconfig = match &variant.contract.kernel_from {
+        Some(from) => distro_contract::load(&variant.repo_root, from)?.path("kconfig"),
+        None => variant.path("kconfig"),
+    };
     let mut lines: Vec<String> = Vec::new();
-    for path in [
-        variant.repo_root.join(SHARED_KCONFIG),
-        variant.path("kconfig"),
-    ] {
+    for path in [variant.repo_root.join(SHARED_KCONFIG), variant_kconfig] {
         let text = std::fs::read_to_string(&path)
             .with_context(|| format!("reading {}", path.display()))?;
         // A symbol set twice in one fragment is a mistake, not an override:

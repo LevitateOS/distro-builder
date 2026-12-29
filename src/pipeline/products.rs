@@ -196,6 +196,10 @@ pub(crate) fn prepare_system(variant: &Variant, rootfs: &Path) -> Result<()> {
         crate::base_apps::add_to_system(variant, rootfs)
             .with_context(|| format!("adding the recab app's and the Updater's programs to the {} system", variant.id))?;
     }
+    if variant.contract.blood_tools {
+        crate::blood_desktop::add_to_system(variant, rootfs)
+            .with_context(|| format!("adding the BLOODLOSS Plasma look and fonts to the {} system", variant.id))?;
+    }
     crate::update_release::add_release_recipes(variant, rootfs)
         .with_context(|| format!("adding the release's group recipes to the {} system", variant.id))?;
     check_installable(rootfs, variant).with_context(|| {

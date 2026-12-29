@@ -37,10 +37,111 @@ pub(crate) const RECIPE: &str = "distro/builder/os-recipes/reclogin.rhai";
 /// made of.
 pub(crate) fn build_cache(variant: &Variant) -> Result<()> {
     crate::desktop_apps::refuse_exact_cache_fill(variant)?;
-    let source = prepare_source(&variant.repo_root, variant)?;
-    let tree = compile_tree(variant, source.path())?;
-    crate::prebuilt::store_login_screen(&variant.repo_root, variant, &tree)?;
+    let tree = if variant.contract.blood_tools {
+        assemble_blood_tree(variant)?
+    } else {
+        let source = prepare_source(&variant.repo_root, variant)?;
+        let compiled = compile_tree(variant, source.path())?;
+        return crate::prebuilt::store_login_screen(&variant.repo_root, variant, &compiled)
+            .map(|_| ());
+    };
+    let result = crate::prebuilt::store_login_screen(&variant.repo_root, variant, tree.path());
+    drop(tree);
+    result.map(|_| ())
+}
+
+/// The `blood/login` assets, PAM files, guest files, and systemd unit installed
+/// when `variant.contract.blood_tools` is true (BLOODLOSS). Reuses
+/// `tools/reclogin/dist/` read-only for PAM/systemd/guest files (using the
+/// Fedora 45 systemd PAM files `*.levitateos` because `tools/reclogin` is not
+/// modified here) and `blood/login/assets/bloodloss/` for brand, page,
+/// backgrounds, and fonts.
+const BLOOD_LOGIN_ASSETS: &str = "blood/login/assets/bloodloss";
+const BLOOD_LOGIN_FILES: &[(&str, &str, u32)] = &[
+    // (source relative to repo root, dest relative to tree, mode)
+    ("tools/reclogin/dist/pam/reclogin.levitateos", "etc/pam.d/reclogin", 0o644),
+    ("tools/reclogin/dist/pam/reclogin-autologin.levitateos", "etc/pam.d/reclogin-autologin", 0o644),
+    ("tools/reclogin/dist/pam/reclogin-guest.levitateos", "etc/pam.d/reclogin-guest", 0o644),
+    ("tools/reclogin/dist/reclogin.conf", "etc/reclogin.conf", 0o644),
+    ("tools/reclogin/dist/sysusers/reclogin.conf", "usr/lib/sysusers.d/reclogin.conf", 0o644),
+    ("tools/reclogin/dist/guest/50-reclogin-guest.limits.conf", "etc/security/limits.d/50-reclogin-guest.conf", 0o644),
+    ("tools/reclogin/dist/guest/50-reclogin-guest.sshd.conf", "etc/ssh/sshd_config.d/50-reclogin-guest.conf", 0o644),
+    ("tools/reclogin/dist/guest/00-reclogin-guest.rules", "usr/share/polkit-1/rules.d/00-reclogin-guest.rules", 0o644),
+    ("tools/reclogin/dist/guest/reclogin-guest-notice", "usr/libexec/reclogin/reclogin-guest-notice", 0o755),
+    (
+        "tools/reclogin/dist/guest/guest-home/.config/autostart/reclogin-guest-notice.desktop",
+        "usr/share/reclogin/guest-home/.config/autostart/reclogin-guest-notice.desktop",
+        0o644,
+    ),
+    ("tools/reclogin/dist/systemd/reclogin.service", "usr/lib/systemd/system/reclogin.service", 0o644),
+    (
+        "tools/reclogin/dist/guest/user@60600.service.d/50-reclogin-guest.conf",
+        "usr/lib/systemd/system/user@60600.service.d/50-reclogin-guest.conf",
+        0o644,
+    ),
+    ("LICENSE-MIT", "usr/share/licenses/reclogin/LICENSE-MIT", 0o644),
+    ("LICENSE-APACHE", "usr/share/licenses/reclogin/LICENSE-APACHE", 0o644),
+];
+
+const BLOOD_LOGIN_BINS: &[&str] = &["reclogind", "reclogin-greeter", "reclogin-page"];
+
+/// Digest of all non-binary inputs of the Blood login-screen tree
+/// (`blood/login/assets/bloodloss/` + `BLOOD_LOGIN_FILES`), for `prebuilt::login_screen_key`.
+pub(crate) fn blood_assets_digest(repo: &Path) -> Result<String> {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    let assets_digest = crate::prebuilt::dir_digest(&repo.join(BLOOD_LOGIN_ASSETS))?;
+    hash.update(format!("assets\0{assets_digest}\n"));
+    for (src, dest, mode) in BLOOD_LOGIN_FILES {
+        let digest = crate::prebuilt::file_digest(&repo.join(src))?;
+        hash.update(format!("file\0{src}\0{dest}\0{mode:o}\0{digest}\n"));
+    }
+    Ok(crate::prebuilt::hex(&hash.finalize()))
+}
+
+fn copy_file_mode(src: &Path, dst: &Path, mode: u32) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::create_dir_all(dst.parent().context("destination has a parent")?)?;
+    std::fs::copy(src, dst).with_context(|| format!("copying '{}'", src.display()))?;
+    std::fs::set_permissions(dst, std::fs::Permissions::from_mode(mode))?;
     Ok(())
+}
+
+fn copy_asset_tree(src: &Path, dst: &Path) -> Result<()> {
+    for entry in walkdir::WalkDir::new(src).follow_links(false).min_depth(1) {
+        let entry = entry?;
+        let rel = entry.path().strip_prefix(src)?;
+        let target = dst.join(rel);
+        let meta = std::fs::symlink_metadata(entry.path())?;
+        if meta.is_dir() {
+            std::fs::create_dir_all(&target)?;
+        } else if meta.is_file() {
+            copy_file_mode(entry.path(), &target, 0o644)?;
+        }
+    }
+    Ok(())
+}
+
+/// Assembles the BLOODLOSS login-screen tree using the `blood/login` prebuilt
+/// binaries, `blood/login/assets/bloodloss/`, and `BLOOD_LOGIN_FILES`.
+fn assemble_blood_tree(variant: &Variant) -> Result<tempfile::TempDir> {
+    let repo = &variant.repo_root;
+    let bins = crate::recipe::tools::compile_blood(repo, "login")
+        .context("building blood/login binaries for login-screen")?;
+    let tree = tempfile::Builder::new().prefix("blood-login-screen-").tempdir()?;
+    for bin in BLOOD_LOGIN_BINS {
+        copy_file_mode(&bins.join(bin), &tree.path().join("usr/bin").join(bin), 0o755)?;
+    }
+    copy_file_mode(
+        &bins.join(crate::notices::NOTICE_FILE),
+        &tree.path().join("usr/share/licenses/reclogin").join(crate::notices::NOTICE_FILE),
+        0o644,
+    )?;
+    copy_asset_tree(&repo.join(BLOOD_LOGIN_ASSETS), &tree.path().join("usr/share/reclogin"))?;
+    for (src, dest, mode) in BLOOD_LOGIN_FILES {
+        copy_file_mode(&repo.join(src), &tree.path().join(dest), *mode)?;
+    }
+    Ok(tree)
 }
 
 /// The offline source closure of the crate for `variant` (see the module docs):

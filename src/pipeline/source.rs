@@ -122,6 +122,7 @@ pub fn acquire_locks(variant: &Variant) -> Result<()> {
 /// The Fedora and Rocky recipes share their effects (`rpm-effects.rhai`)
 /// and differ only in the lock they verify against.
 const FEDORA_RPM_EFFECTS_RECIPE: &str = "distro/builder/os-recipes/fedora-rpm-package-effects.rhai";
+const BLOODLOSS_RPM_EFFECTS_RECIPE: &str = "distro/builder/os-recipes/bloodloss-rpm-package-effects.rhai";
 const ROCKY_RPM_EFFECTS_RECIPE: &str = "distro/builder/os-recipes/rocky-rpm-package-effects.rhai";
 const APK_EFFECTS_RECIPE: &str = "distro/builder/os-recipes/alpine-apk-package-effects.rhai";
 
@@ -163,15 +164,19 @@ pub fn materialize_rootfs_source(variant: &Variant) -> Result<PathBuf> {
     let base_preseed = preseed_recipe(variant, Flavour::Base);
     let effects_recipe = repo.join(match variant.contract.profile.packages {
         PackageBackend::Rpm => {
-            match variant
-                .contract
-                .sources
-                .rootfs_source
-                .base
-                .upstream(PackageBackend::Rpm)
-            {
-                distro_contract::PackageUpstream::Rocky => ROCKY_RPM_EFFECTS_RECIPE,
-                _ => FEDORA_RPM_EFFECTS_RECIPE,
+            if variant.id == "bloodloss" {
+                BLOODLOSS_RPM_EFFECTS_RECIPE
+            } else {
+                match variant
+                    .contract
+                    .sources
+                    .rootfs_source
+                    .base
+                    .upstream(PackageBackend::Rpm)
+                {
+                    distro_contract::PackageUpstream::Rocky => ROCKY_RPM_EFFECTS_RECIPE,
+                    _ => FEDORA_RPM_EFFECTS_RECIPE,
+                }
             }
         }
         PackageBackend::Apk => APK_EFFECTS_RECIPE,

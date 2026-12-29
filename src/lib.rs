@@ -31,6 +31,7 @@ pub(crate) mod blood_desktop;
 pub(crate) mod desktop_apps;
 pub(crate) mod display_server;
 pub(crate) mod login_screen;
+pub(crate) mod recsecret;
 pub(crate) mod microcode;
 pub mod prebuilt;
 pub mod process;

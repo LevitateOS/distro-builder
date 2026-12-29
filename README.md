@@ -480,7 +480,7 @@ Every line the builder prints starts with the local time (`HH:MM:SS`; `tprintln!
 ## Prebuilt programs
 
 Our own tools (`recpart`, `recstrap`, `recab`, `recguest`, `recupdate`, `recweb`, `recfirewall`, `recipe`, `install-split`), the TUI
-binary (`install-tui`), the Qt desktop apps (family `desktop-apps`, one whole tree per distro: programs, menu entries, polkit actions, Recipe's metadata, kept with exact modes and links) the display server (family `display-server`, AcornOS only), the login screen (family `login-screen`, reclogin, one tree per distro) and EmberOS's Rust core utilities (family `core-utilities`, the program with its licences) are identified by a **key**, the SHA-256 of
+binary (`install-tui`), the Qt desktop apps (family `desktop-apps`, one whole tree per distro: programs, menu entries, polkit actions, Recipe's metadata, kept with exact modes and links) the display server (family `display-server`, AcornOS only), the login screen (family `login-screen`, reclogin, one tree per distro), the password store (family `recsecret`, with its PAM module, one tree per distro) and EmberOS's Rust core utilities (family `core-utilities`, the program with its licences) are identified by a **key**, the SHA-256 of
 everything their compile depends on (`src/prebuilt.rs`): the prepared source closure,
 the compile recipe, the target, the runtime images its recipes run in (the compiler image,
 the minimal image, each only where a recipe of the part runs in it) and Recipe's two behaviour
@@ -496,7 +496,7 @@ program says which: `[prebuilt] recab: local|downloaded|compiled <key16>`.
 
 - `release build --exact` never uses prebuilts and touches no cache.
 - `--no-prebuilt` (`cargo xtask build ... --no-prebuilt`) compiles but still fills the cache.
-- `distro-builder prebuilt key <tools|tui|desktop-apps|display-server|login-screen|core-utilities> <name> [--distro <id>]` prints the key (CI uses it);
+- `distro-builder prebuilt key <tools|tui|desktop-apps|display-server|login-screen|recsecret|core-utilities> <name> [--distro <id>]` prints the key (CI uses it);
   a TUI key needs `--distro` for its libc; for the other families but `tools` the name is the distro and no flag is taken.
 - The desktop apps key covers `tools/gui` (tracked files, modes, worktree content), the base and apps-build
   locks, the apps-build root, both preseed recipes and `desktop-apps.rhai` with their imports, the
@@ -528,7 +528,7 @@ program says which: `[prebuilt] recab: local|downloaded|compiled <key16>`.
   image build does and prints its key, the cache directory and one line saying where it came from: `from the local
   cache`, `downloaded tools-<key16>` or `compiled here`. `prebuilt build` always compiles; `get` compiles only when
   the cache and the release both miss (`cargo xtask release recipe` uses it for the Recipe program).
-- `distro-builder prebuilt publish <tools|tui|desktop-apps|display-server|login-screen|core-utilities> <name> [--distro <id>]` (also `cargo xtask
+- `distro-builder prebuilt publish <tools|tui|desktop-apps|display-server|login-screen|recsecret|core-utilities> <name> [--distro <id>]` (also `cargo xtask
   prebuilt publish ...`, run as the user) uploads the cache entry of the current key with
   `gh`: it creates the release if missing, never replaces an asset with different bytes, and
   uploads `<family>-<name>.tar.gz` before `prebuilt.json`.

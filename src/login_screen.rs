@@ -164,7 +164,7 @@ pub(crate) fn prepare_source(repo: &Path, variant: &Variant) -> Result<tempfile:
         ],
         components: Vec::new(),
     };
-    crate::recipe::tools::prepare_crate_source(repo, Path::new(CRATE_DIR), &installed_sources(os_id, init), &notice)
+    crate::recipe::tools::prepare_crate_source(repo, Path::new(CRATE_DIR), &[], &installed_sources(os_id, init), &notice)
 }
 
 /// The crate files (relative to `tools/reclogin`) `os-recipes/reclogin.rhai`'s

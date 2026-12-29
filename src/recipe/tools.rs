@@ -500,7 +500,7 @@ fn prepare_tool_source_at(repo: &Path, package: &str, source: &Path) -> Result<(
         .map(|path| path.display().to_string())
         .collect();
     let features: Vec<String> = tool_features(package).iter().map(|feature| feature.to_string()).collect();
-    prepare_crate_source_at(repo, Path::new(relative), &extra, source, &notice, &features)
+    prepare_crate_source_at(repo, Path::new(relative), &[], &extra, source, &notice, &features)
         .with_context(|| format!("preparing the offline source closure for {package}"))
 }
 
@@ -568,17 +568,20 @@ pub fn tool_notice(repo: &Path, packages: &[&str], name: &str) -> Result<crate::
 /// tool, is prepared this way. The source also carries `notice/`: the
 /// third-party notice of the crate's binaries ([`crate::notices`], as `notice`
 /// describes them) with the project's licence files, so the notice is part of
-/// the source closure and of every key that hashes it.
+/// the source closure and of every key that hashes it. `also` names further crates
+/// compiled from the same source (recsecret's PAM module), as members of that workspace;
+/// their crates.io dependencies must be among the first one's, whose notice covers both.
 pub(crate) fn prepare_crate_source(
     repo: &Path,
     relative: &Path,
+    also: &[&str],
     extra: &[String],
     notice: &NoticeSpec,
 ) -> Result<tempfile::TempDir> {
     let source = tempfile::Builder::new()
         .prefix("recipe-crate-source-")
         .tempdir()?;
-    prepare_crate_source_at(repo, relative, extra, source.path(), notice, &[])
+    prepare_crate_source_at(repo, relative, also, extra, source.path(), notice, &[])
         .with_context(|| format!("preparing the offline source closure of {}", relative.display()))?;
     Ok(source)
 }
@@ -586,6 +589,7 @@ pub(crate) fn prepare_crate_source(
 fn prepare_crate_source_at(
     repo: &Path,
     relative: &Path,
+    also: &[&str],
     extra: &[String],
     source: &Path,
     notice: &NoticeSpec,
@@ -603,7 +607,7 @@ fn prepare_crate_source_at(
     let workspace_dependencies = root_workspace
         .and_then(|w| w.get("dependencies"))
         .and_then(toml::Value::as_table);
-    let closure = resolve_closure(&repo, &relative, workspace_dependencies, features)?;
+    let closure = resolve_closure(&repo, &relative, also, workspace_dependencies, features)?;
     for (dir, manifest) in &closure {
         let output = source.join(dir);
         let mut crate_extra: Vec<String> = if *dir == relative { extra.to_vec() } else { Vec::new() };
@@ -613,14 +617,10 @@ fn prepare_crate_source_at(
     }
     let mut workspace = toml::map::Map::new();
     workspace.insert("resolver".into(), "2".into());
-    workspace.insert(
-        "members".into(),
-        vec![relative.to_string_lossy().to_string()].into(),
-    );
-    workspace.insert(
-        "default-members".into(),
-        vec![relative.to_string_lossy().to_string()].into(),
-    );
+    let mut members = vec![relative.to_string_lossy().to_string()];
+    members.extend(also.iter().map(|dir| dir.to_string()));
+    workspace.insert("members".into(), members.clone().into());
+    workspace.insert("default-members".into(), members.into());
     // Inherited package fields and dependencies (`x.workspace = true`) resolve
     // against the same entries as in the repository; only the entries the
     // closure's crates inherit are carried, so an unrelated workspace
@@ -1041,6 +1041,7 @@ fn activate(
 fn resolve_closure(
     repo: &Path,
     relative: &Path,
+    also: &[&str],
     workspace_dependencies: Option<&toml::map::Map<String, toml::Value>>,
     features: &[String],
 ) -> Result<BTreeMap<PathBuf, toml::map::Map<String, toml::Value>>> {
@@ -1050,6 +1051,9 @@ fn resolve_closure(
         relative.to_path_buf(),
         Request { default: true, features: features.iter().cloned().collect() },
     );
+    for dir in also {
+        requests.insert(PathBuf::from(dir), Request { default: true, features: Default::default() });
+    }
     loop {
         let mut changed = false;
         for dir in requests.keys().cloned().collect::<Vec<_>>() {
@@ -1247,8 +1251,9 @@ pub(crate) fn crate_closure_dirs(repo: &Path, relative: &Path) -> Result<BTreeSe
 
 /// The crates whose build script reads only files [`crate_files`] takes. The
 /// compile gets those files alone, so a script that reads another one stops it.
-///   tools/recmcp  joins the web pages `src/web.rs` embeds into one page
-const BUILD_SCRIPTS: &[&str] = &["tools/recmcp"];
+///   tools/recmcp         joins the web pages `src/web.rs` embeds into one page
+///   tools/recsecret/pam  asks which libpam the build root has
+const BUILD_SCRIPTS: &[&str] = &["tools/recmcp", "tools/recsecret/pam"];
 
 /// The files of the crate at `original` its compile reads, relative to it:
 /// every file under `src/` that git knows of (tracked, or new and not

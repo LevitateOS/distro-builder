@@ -55,10 +55,55 @@ fn package_effects(root) {
     for path in ["prestera", "cpt*"] { rm(join_path(root, "lib/firmware/mrvl/" + path)); }
     progress(0, 0, "package effects: password dictionary (create-cracklib-dict)");
     password_dictionary(root);
+    progress(0, 0, "package effects: hardware database (udevadm hwdb)");
+    hardware_database(root);
+    login_shells(root);
     progress(0, 0, "package effects: audit rules");
     audit_rules(root);
     progress(0, 0, "package effects: core utilities");
     utilities::make_default(root, INPUTS.coreutils, INPUTS.coreutils_notice, gnu_coreutils(root));
+}
+
+// Compile usr/lib/udev/hwdb.bin in the base image (matches rpm-effects.rhai)
+// so the live ISO and base-only AcornOS have udev's hardware database before
+// any Recipe system install runs root-effects.rhai.
+fn hardware_database(root) {
+    let tool = if is_file(join_path(root, "bin/udevadm")) { "bin/udevadm" }
+               else if is_file(join_path(root, "sbin/udevadm")) { "sbin/udevadm" }
+               else { return; };
+    if !is_dir(join_path(root, "usr/lib/udev/hwdb.d")) { return; }
+    let loader = join_path(root, "lib/ld-musl-x86_64.so.1");
+    chmod(loader, 0o755);
+    shell("'" + loader + "' --library-path '" + join_path(root, "lib") + ":" + join_path(root, "usr/lib") +
+        "' '" + join_path(root, tool) + "' hwdb --update --usr --root='" + root + "'");
+    if !is_file(join_path(root, "usr/lib/udev/hwdb.bin")) { throw "udevadm hwdb made no /usr/lib/udev/hwdb.bin"; }
+    target_mode(root, "usr/lib/udev/hwdb.bin", 0o644);
+}
+
+// Speed and locale fixes for /etc/profile.d scripts:
+// - debuginfod.sh (from libdebuginfod/elfutils) runs two find|xargs|cat|tr
+//   pipelines on every `bash -lc` even when /etc/debuginfod does not exist.
+// - 20locale.sh forces LC_COLLATE=C, overriding the user's /etc/locale.conf.
+fn login_shells(root) {
+    let dbg = join_path(root, "etc/profile.d/debuginfod.sh");
+    if is_file(dbg) {
+        let text = read_file(dbg);
+        if !text.contains("[ -d /etc/debuginfod ]") {
+            system::put(root, "etc/profile.d/debuginfod.sh", "[ -d /etc/debuginfod ] || return 0\n" + text, 0o644);
+        }
+    }
+    let loc = join_path(root, "etc/profile.d/20locale.sh");
+    if is_file(loc) {
+        let text = read_file(loc);
+        if text.contains("LC_COLLATE") {
+            let out = "";
+            for line in text.split("\n") {
+                if line.contains("LC_COLLATE") { continue; }
+                out += line + "\n";
+            }
+            system::put(root, "etc/profile.d/20locale.sh", out, 0o644);
+        }
+    }
 }
 
 // The paths of the GNU coreutils packages (coreutils, coreutils-env, ...),
@@ -110,16 +155,27 @@ fn pam_stack(root) {
     pam_edit(root, "base-password", "password required pam_unix.so nullok sha512 shadow",
         "password requisite pam_pwquality.so try_first_pass local_users_only retry=3 authtok_type=\n" +
         "password required pam_unix.so nullok sha512 shadow use_authtok\n");
-    // The audit login id. Optional: the baseline audit rules make it immutable,
-    // and a service that a person restarted has theirs already.
+    // The audit login id and an isolated kernel session keyring (matching LevitateOS).
     let loginuid = "session   optional   pam_loginuid.so\n";
+    let keyinit = "-session  optional   pam_keyinit.so force revoke\n";
     let include = "session   include    base-session";
-    pam_edit(root, "login", include, loginuid + include + "\n");
+    pam_edit(root, "login", include, loginuid + keyinit + include + "\n");
     include = "session   include   base-session";
-    pam_edit(root, "sshd", include, loginuid + include + "\n");
+    pam_edit(root, "sshd", include, loginuid + keyinit + include + "\n");
     // `su -` with the session of Alpine's su: base-session has pam_elogind, which
     // would take the root of an AI's `sudo su -` out of its mark (agent_mark).
     pam_edit(root, "su-l", "session  include    base-session", "session  include    base-session-noninteractive\n");
+    // Explicit PAM file for passwd and fail-closed `other` (Alpine's packaged
+    // /usr/lib/pam.d/other includes base-auth and allows unknown services).
+    system::put(root, "etc/pam.d/passwd",
+        "auth       include    base-auth\n" +
+        "account    include    base-account\n" +
+        "password   include    base-password\n", 0o644);
+    system::put(root, "etc/pam.d/other",
+        "auth       required   pam_deny.so\n" +
+        "account    required   pam_deny.so\n" +
+        "password   required   pam_deny.so\n" +
+        "session    required   pam_deny.so\n", 0o644);
     // polkit's own file (in /usr/lib/pam.d) names pam_unix alone, so the
     // password window would neither count a wrong password nor honor a lock.
     system::put(root, "etc/pam.d/polkit-1",
@@ -127,6 +183,12 @@ fn pam_stack(root) {
         "account    include    base-account\n" +
         "password   include    base-password\n" +
         "session    include    base-session-noninteractive\n", 0o644);
+    // OpenRC ignores polkit-tmpfiles.conf; pre-create /etc/polkit-1/rules.d
+    // with the restrictive mode and owner polkit expects.
+    if has_entry(root, "etc/group", "polkitd") {
+        system::directory(root, "etc/polkit-1/rules.d", 0o750);
+        target_owner(root, "etc/polkit-1/rules.d", "root", "polkitd");
+    }
 }
 
 // What cracklib's trigger does: the dictionary pam_pwquality looks a new
@@ -163,6 +225,8 @@ fn agent_mark(root) {
         sudoers = sudoers.replace("\n# " + line + "\n", "\n" + line + "\n");
     }
     system::put(root, "etc/sudoers", sudoers, 0o440);
+    // Match LevitateOS's execute-only setuid mode for sudo-rs (sudo.rhai).
+    if is_file(join_path(root, "usr/bin/sudo")) { target_mode(root, "usr/bin/sudo", 0o4111); }
     for name in ["base-auth", "base-account", "base-password", "base-session-noninteractive"] {
         let file = join_path(root, "usr/lib/pam.d/" + name);
         if !is_file(file) { throw "linux-pam no longer has /usr/lib/pam.d/" + name; }

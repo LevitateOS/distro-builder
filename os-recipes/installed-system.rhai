@@ -688,9 +688,20 @@ fn openrc_parity(root, init) {
     if init != "openrc" { return; }
     // The kernel settings systemd ships that Alpine's 00-alpine.conf lacks.
     // Magic SysRq may only sync: the kernel's default lets anyone at the
-    // keyboard kill every program, from the locked screen too.
+    // keyboard kill every program, from the locked screen too. Loose rp_filter
+    // matches systemd for VPN/asymmetric routing; ping_group_range lets
+    // unprivileged users (including guest 60600) use ICMP sockets.
     put(root, "usr/lib/sysctl.d/50-default.conf",
-        "kernel.sysrq = 16\nkernel.kptr_restrict = 1\nfs.protected_fifos = 1\nfs.protected_regular = 1\nvm.max_map_count = 1048576\n", 0o644);
+        "kernel.sysrq = 16\n" +
+        "kernel.kptr_restrict = 1\n" +
+        "kernel.pid_max = 4194304\n" +
+        "fs.protected_fifos = 1\n" +
+        "fs.protected_regular = 1\n" +
+        "vm.max_map_count = 1048576\n" +
+        "net.ipv4.conf.default.rp_filter = 2\n" +
+        "net.ipv4.conf.all.rp_filter = 2\n" +
+        "net.ipv4.conf.default.promote_secondaries = 1\n" +
+        "net.ipv4.ping_group_range = 0 2147483647\n", 0o644);
     // systemd-backlight. Alpine's own `backlight` service leaves the keyboard
     // out and fails on a computer without a backlight. As with systemd, a
     // screen gets at least 5%: 0 turns some panels off.
@@ -699,7 +710,7 @@ fn openrc_parity(root, init) {
     backlight += "\n";
     backlight += "depend() {\n";
     backlight += "    need localmount\n";
-    backlight += "    after udev-settle\n";
+    backlight += "    after udev-trigger\n";
     backlight += "}\n";
     backlight += "\n";
     backlight += "start() {\n";
@@ -734,10 +745,11 @@ fn openrc_parity(root, init) {
     pstore += "\n";
     pstore += "depend() {\n";
     pstore += "    need localmount\n";
-    pstore += "    after udev-settle\n";
+    pstore += "    after udev-trigger\n";
     pstore += "}\n";
     pstore += "\n";
     pstore += "start() {\n";
+    pstore += "    modprobe -q efi_pstore 2>/dev/null || :\n";
     pstore += "    set -- /sys/fs/pstore/*\n";
     pstore += "    [ -e \"$1\" ] || return 0\n";
     pstore += "    dir=/var/lib/pstore/$(date -u +%Y-%m-%dT%H%M%SZ)\n";
@@ -876,7 +888,8 @@ fn fast_boot_shutdown(root, init) {
             "[Unit]\nAfter=multi-user.target\n", 0o644);
         return;
     }
-    put(root, "etc/conf.d/killprocs", "killall5_opts=\"$( [ -r /run/rec-power.pid ] && printf -- '-o %s' \"$(cat /run/rec-power.pid)\" )\"\nkill_delay=2\n", 0o644);
+    // OpenRC's killprocs sleeps kill_delay twice; 1 s avoids a 4 s stall on every reboot.
+    put(root, "etc/conf.d/killprocs", "killall5_opts=\"$( [ -r /run/rec-power.pid ] && printf -- '-o %s' \"$(cat /run/rec-power.pid)\" )\"\nkill_delay=1\n", 0o644);
     put(root, "etc/conf.d/chronyd", "FAST_STARTUP=\"yes\"\n", 0o644);
     put(root, "etc/conf.d/smartd", "SMARTD_OPTS=\"-q never\"\nrc_after=\"reclogin\"\n", 0o644);
     put(root, "etc/conf.d/bootmisc", "clean_tmp_dirs=\"/tmp\"\nwipe_tmp=\"YES\"\nlog_dmesg=\"YES\"\n", 0o644);
@@ -951,10 +964,21 @@ fn apply(root, init) {
         if !is_file(interfaces) {
             put(root, "etc/network/interfaces", "auto lo\niface lo inet loopback\n", 0o644);
         }
+        // Drop Alpine's obsolete /dev/cdrom and /dev/usbdisk lines from /etc/fstab.
+        let fstab = join_path(root, "etc/fstab");
+        if is_file(fstab) {
+            let kept = "";
+            for line in read_file(fstab).split("\n") {
+                if line.starts_with("/dev/cdrom") || line.starts_with("/dev/usbdisk") { continue; }
+                kept += line + "\n";
+            }
+            put(root, "etc/fstab", kept, 0o644);
+        }
         // D-Bus cannot initialize an existing empty machine-id, and /var/log
         // may be a fresh live tmpfs or the installed system's shared state.
+        // Also ensure /run/audit is 0700 root:root (matching audit's tmpfiles.d).
         put(root, "etc/init.d/recipe-system-setup",
-            "#!/sbin/openrc-run\ndescription=\"Initialize machine identity and runtime directories\"\n\ndepend() {\n    need localmount\n    after bootmisc\n    before dbus auditd\n}\n\nstart() {\n    if [ -s /etc/machine-id ] && read -r _id < /etc/machine-id && [ ${#_id} -eq 32 ] && [ -d /var/log/audit ]; then\n        return 0\n    fi\n    /usr/libexec/recipe-system-setup machine-id || return 1\n    checkpath -d -m 0700 -o root:root /var/log/audit\n}\n", 0o755);
+            "#!/sbin/openrc-run\ndescription=\"Initialize machine identity and runtime directories\"\n\ndepend() {\n    need localmount\n    after bootmisc\n    before dbus auditd\n}\n\nstart() {\n    checkpath -d -m 0700 -o root:root /run/audit\n    if [ -s /etc/machine-id ] && read -r _id < /etc/machine-id && [ ${#_id} -eq 32 ] && [ -d /var/log/audit ]; then\n        return 0\n    fi\n    /usr/libexec/recipe-system-setup machine-id || return 1\n    checkpath -d -m 0700 -o root:root /var/log/audit\n}\n", 0o755);
         enable(root, init, "recipe-system-setup");
     }
 }

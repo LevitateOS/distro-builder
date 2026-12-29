@@ -91,10 +91,11 @@ pub(crate) fn harvest(variant: &Variant) -> Result<Harvest> {
     let dir = state.join("licence-files");
     let json = state.join("licences.json");
     let key_file = state.join("licence-files.key");
+    let index_file = state.join(INDEX);
 
     if variant.contract.profile.packages == PackageBackend::Apk {
         if let Some(cache_key) = apk_harvest_cache_key(variant, &state)? {
-            if let Some(cached) = try_reuse_apk_harvest(&dir, &json, &key_file, &cache_key)? {
+            if let Some(cached) = try_reuse_apk_harvest(&dir, &json, &key_file, &index_file, &cache_key)? {
                 return Ok(cached);
             }
         }
@@ -106,7 +107,7 @@ pub(crate) fn harvest(variant: &Variant) -> Result<Harvest> {
     make_dir(&dir)?;
     let outcome = match variant.contract.profile.packages {
         PackageBackend::Rpm => Outcome { records: String::new(), complete: true, gaps: Vec::new(), failure: None },
-        PackageBackend::Apk => apk(variant, &dir)?,
+        PackageBackend::Apk => apk(variant, &dir, &index_file)?,
     };
     let text = serde_json::to_string_pretty(&serde_json::json!({
         "complete": outcome.complete,
@@ -140,13 +141,15 @@ fn apk_harvest_cache_key(variant: &Variant, state: &Path) -> Result<Option<Strin
         hasher.update(fs::read(&overrides)?);
     }
     hasher.update([0u8]);
-    for lock in ["base-lock.toml", "desktop-lock.toml", "server-lock.toml", "package-lock.toml"] {
-        let p = variant.path(lock);
-        if p.is_file() {
-            hasher.update(lock.as_bytes());
-            hasher.update([0u8]);
-            hasher.update(fs::read(&p)?);
-            hasher.update([0u8]);
+    for flavour in [Flavour::Base, Flavour::Desktop] {
+        let recipe = preseed_recipe(variant, flavour);
+        if let Ok(lock) = crate::recipe::rootfs_source::lock_path(&recipe) {
+            if lock.is_file() {
+                hasher.update(lock.file_name().unwrap_or_default().to_string_lossy().as_bytes());
+                hasher.update([0u8]);
+                hasher.update(fs::read(&lock)?);
+                hasher.update([0u8]);
+            }
         }
     }
     let common_dir = variant.repo_root.join("LICENSES");
@@ -176,9 +179,10 @@ fn try_reuse_apk_harvest(
     dir: &Path,
     json: &Path,
     key_file: &Path,
+    index_path: &Path,
     expected_key: &str,
 ) -> Result<Option<Harvest>> {
-    if !dir.is_dir() || !json.is_file() || !key_file.is_file() {
+    if !dir.is_dir() || !json.is_file() || !key_file.is_file() || !index_path.is_file() {
         return Ok(None);
     }
     let saved = fs::read_to_string(key_file).unwrap_or_default();
@@ -202,13 +206,9 @@ fn try_reuse_apk_harvest(
     if status.get("complete").and_then(|v| v.as_bool()) != Some(true) {
         return Ok(None);
     }
-    let index_path = dir.join(INDEX);
-    if !index_path.is_file() {
-        return Ok(None);
-    }
-    let records = fs::read_to_string(&index_path)?;
+    let index = fs::read_to_string(index_path)?;
     Ok(Some(Harvest {
-        records,
+        records: format!("@@@ {INDEX}\n{index}"),
         dir: dir.to_path_buf(),
         digest: saved_digest.to_string(),
     }))
@@ -288,7 +288,7 @@ enum Place {
     NoSources,
 }
 
-fn apk(variant: &Variant, dir: &Path) -> Result<Outcome> {
+fn apk(variant: &Variant, dir: &Path, index_file: &Path) -> Result<Outcome> {
     // The desktop lock's APKs are in the store only once its preseed ran;
     // every package a lock names has to be read, or the index is incomplete.
     let desktop = preseed_recipe(variant, Flavour::Desktop);
@@ -405,6 +405,7 @@ fn apk(variant: &Variant, dir: &Path) -> Result<Outcome> {
         index.ends_with('\n') && !index.lines().any(|line| line.starts_with("@@@ ")),
         "{INDEX} would break the record format of the license_texts input"
     );
+    fs::write(index_file, &index).with_context(|| format!("writing {}", index_file.display()))?;
     Ok(Outcome { records: format!("@@@ {INDEX}\n{index}"), complete: gaps.is_empty(), gaps, failure })
 }
 

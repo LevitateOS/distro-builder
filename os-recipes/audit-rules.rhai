@@ -20,6 +20,7 @@ fn baseline_rules(init) {
         "-w /etc/crontabs -p wa -k cron\n" +
         "-w /etc/periodic -p wa -k cron\n"
     } else {
+        "-w /etc/gshadow -p wa -k identity\n" +
         "-w /etc/systemd/system -p wa -k systemd\n" +
         "-w /etc/systemd/user -p wa -k systemd\n"
     };
@@ -42,7 +43,6 @@ fn baseline_rules(init) {
     "-w /etc/passwd -p wa -k identity\n" +
     "-w /etc/group -p wa -k identity\n" +
     "-w /etc/shadow -p wa -k identity\n" +
-    "-w /etc/gshadow -p wa -k identity\n" +
     "-w /etc/sudoers -p wa -k scope\n" +
     "-w /etc/sudoers.d -p wa -k scope\n" +
     "-w /etc/pam.d -p wa -k pam\n" +

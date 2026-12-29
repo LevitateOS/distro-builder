@@ -78,8 +78,8 @@ case "${1:-}" in
         case "$init" in
             systemd) assignment /etc/vconsole.conf KEYMAP "$2" ;;
             openrc)
-                # kbd's keymaps, loaded by the kbd-openrc loadkeys service.
-                if [ -z "$(find /usr/share/keymaps -name "$2.map.gz" | head -n 1)" ]; then echo "keymap is unavailable: $2" >&2; exit 2; fi
+                # kbd's keymaps (compressed or plain), loaded by the kbd-openrc loadkeys service.
+                if [ -z "$(find /usr/share/keymaps \( -name "$2.map.gz" -o -name "$2.map" \) | head -n 1)" ]; then echo "keymap is unavailable: $2" >&2; exit 2; fi
                 assignment /etc/conf.d/loadkeys keymap "\"$2\""
                 rc-update add loadkeys boot
                 ;;

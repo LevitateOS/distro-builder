@@ -309,7 +309,7 @@ fn persistent_journal(root, init) {
     }
     if !found { throw "the installed system lacks the systemd-journal group"; }
     put(root, "usr/lib/systemd/journald.conf.d/50-keep.conf",
-        "[Journal]\nStorage=persistent\nSystemMaxUse=500M\nSystemKeepFree=1G\n", 0o644);
+        "[Journal]\nStorage=persistent\nSystemMaxUse=500M\nSystemKeepFree=1G\n# journald multiplies RateLimitBurst by 4..6 on 4 GB..1 TB disks;\n# 200 gives ~800..1,200 lines per 30s per service instead of 40,000..60,000.\nRateLimitIntervalSec=30s\nRateLimitBurst=200\n", 0o644);
     put(root, "usr/lib/tmpfiles.d/journald-keep.conf",
         "d /var/log/journal 2755 root systemd-journal -\n", 0o644);
     directory(root, "var/log/journal", 0o2755);

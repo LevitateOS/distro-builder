@@ -157,18 +157,22 @@ fn seat_services(init) {
 // is a login prompt, "root" logs root in without asking, and a path runs that
 // program as root in place of login. A serial login prompt runs only when
 // the boot names the port as a console: systemd's getty generator starts it
-// then; busybox init's line runs `serial-login`, which checks the same. No
-// login starts on a serial port the kernel found no hardware behind (its
-// /sys/class/tty type is 0); a port without that file keeps its login.
+// then; busybox init's line runs `serial-login`, which checks the same.
 fn consoles(root, init, gettys) {
     check_init(init);
     if init == "systemd" {
         for getty in gettys { systemd_getty(root, getty[0], getty[1]); }
-        put(root, "usr/lib/systemd/system/serial-getty@.service.d/50-port.conf",
-            "[Service]\nExecCondition=/bin/sh -c '! grep -qx 0 /sys/class/tty/%I/type 2>/dev/null'\n", 0o644);
     } else {
         openrc_inittab(root, gettys);
     }
+}
+// No login starts on a serial port the kernel found no hardware behind (its
+// /sys/class/tty type is 0); a port without that file keeps its login. The
+// live session runs on this tree, so it has the file from here.
+fn serial_port_check(root, init) {
+    if init != "systemd" { return; }
+    put(root, "usr/lib/systemd/system/serial-getty@.service.d/50-port.conf",
+        "[Service]\nExecCondition=/bin/sh -c '! grep -qx 0 /sys/class/tty/%I/type 2>/dev/null'\n", 0o644);
 }
 fn systemd_getty(root, console, login) {
     let serial = console.starts_with("ttyS");
@@ -904,6 +908,7 @@ fn apply(root, init) {
     let gettys = [];
     for console in all_consoles() { gettys.push([console, ""]); }
     consoles(root, init, gettys);
+    serial_port_check(root, init);
     boot_target(root, init);
     for service in base_services(init) + capability_services(init) + seat_services(init) {
         if !is_file(join_path(root, service_file(init, service))) {

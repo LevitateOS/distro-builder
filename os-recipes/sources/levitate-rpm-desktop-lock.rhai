@@ -5,7 +5,7 @@
 // command.
 
 fn release() { 45 }
-fn locked_on() { "2026-12-27" }
+fn locked_on() { "2026-12-29" }
 
 // [name, NEVRA, URL, SHA256]
 fn packages() {
@@ -332,7 +332,6 @@ fn packages() {
         ["kscreen", "kscreen-6.8.4-2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/kscreen/6.8.4/2.fc45/data/signed/f577861e/x86_64/kscreen-6.8.4-2.fc45.x86_64.rpm", "8925551eceaf500c789262631491d32990f224511f598830d13a9b685111510d"],
         ["kscreenlocker", "kscreenlocker-6.8.4-2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/kscreenlocker/6.8.4/2.fc45/data/signed/f577861e/x86_64/kscreenlocker-6.8.4-2.fc45.x86_64.rpm", "e7a6a7e1c7f6b81ef9e52b1478706ab31966a982ff7cb484bf45b06f255350f8"],
         ["ksystemstats", "ksystemstats-6.8.4-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/ksystemstats/6.8.4/1.fc45/data/signed/f577861e/x86_64/ksystemstats-6.8.4-1.fc45.x86_64.rpm", "86516720ee44418e6d0be6b17f9f14e7a1b4602e2f6efde14947fc3370feeb27"],
-        ["kwalletmanager5", "kwalletmanager5-26.12.0-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/kwalletmanager5/26.12.0/1.fc45/data/signed/f577861e/x86_64/kwalletmanager5-26.12.0-1.fc45.x86_64.rpm", "09f103b289703576566c327f448a685b62c8146b76ec53cfdcc57b4f9a24f0f5"],
         ["kwayland", "kwayland-6.8.4-2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/kwayland/6.8.4/2.fc45/data/signed/f577861e/x86_64/kwayland-6.8.4-2.fc45.x86_64.rpm", "7ece1190f30051b96ac59159887fad039919839521fbd83e6ab9c0e8ee0163d4"],
         ["kwin", "kwin-6.8.4-3.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/kwin/6.8.4/3.fc45/data/signed/f577861e/x86_64/kwin-6.8.4-3.fc45.x86_64.rpm", "a1bb7795addaf88b497c4a8a3cd9a939a229611e2a8225472fc5240b4660e6cb"],
         ["kwin-common", "kwin-common-6.8.4-3.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/kwin/6.8.4/3.fc45/data/signed/f577861e/x86_64/kwin-common-6.8.4-3.fc45.x86_64.rpm", "b154ab9fb608a523aa4ce0cdacf564ac33f9276b974d4258dae97f63fbcca16e"],
@@ -512,7 +511,7 @@ fn packages() {
         ["libppd", "libppd-2.1.1-6.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/libppd/2.1.1/6.fc45/data/signed/f577861e/x86_64/libppd-2.1.1-6.fc45.x86_64.rpm", "5d3297c291b25b61975f67bbe46ff957a6836d6c0166ddba108dad85f06b1650"],
         ["libproxy", "libproxy-0.5.12-3.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libproxy-0.5.12-3.fc45.x86_64.rpm", "df5515b252c81b14d21be42a5b851bcad614962a17bdf3dcc7e6a6b1630c2018"],
         ["libqalculate", "libqalculate-5.11.0-3.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libqalculate-5.11.0-3.fc45.x86_64.rpm", "afd8b73337e1ad0a4a5530905fa1b46d5fdff39ad88b197272379db2b6b32083"],
-        ["librabbitmq", "librabbitmq-0.18.1-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/librabbitmq/0.18.1/1.fc45/data/signed/f577861e/x86_64/librabbitmq-0.18.1-1.fc45.x86_64.rpm", "4e72fb6bd0e4868a8197b57580b15cd167e2c3424f3e71f77c90d43af27a6772"],
+        ["librabbitmq", "librabbitmq-0.18.2-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/librabbitmq/0.18.2/1.fc45/data/signed/f577861e/x86_64/librabbitmq-0.18.2-1.fc45.x86_64.rpm", "ddd1f589983cf02384fd3e638178d2ccbd345587c19af69c037b5f6418267631"],
         ["libraw1394", "libraw1394-2.1.2-39.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libraw1394-2.1.2-39.fc45.x86_64.rpm", "1fffc66d88aa68f8a491343ed7b264b473c2532b511af2db88e515cbcb7bf753"],
         ["libreport-filesystem", "libreport-filesystem-2.17.15-14.fc45.noarch", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libreport-filesystem-2.17.15-14.fc45.noarch.rpm", "3a73612739a7e734626b0a090d3257841b9fd13e1a2d000c7763bbffc663fa99"],
         ["librist", "librist-0.2.11-2.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/librist-0.2.11-2.fc45.x86_64.rpm", "4bd5f232cfc676f5874b296bd4c3a34aa97b9ec525e4888584facd7eab9f1b9d"],
@@ -639,7 +638,6 @@ fn packages() {
         ["orc", "orc-0.4.41-4.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/o/orc-0.4.41-4.fc45.x86_64.rpm", "7af9cf7668a23600bb77a0863a91279857e6360be88484a612a8c27f91683092"],
         ["orca", "orca-51.2-1.fc45.noarch", "https://kojipkgs.fedoraproject.org/packages/orca/51.2/1.fc45/data/signed/f577861e/noarch/orca-51.2-1.fc45.noarch.rpm", "fe0022dd00bd17b9653896b37013330f7bafb3ed04b0a36c0c58b97ae3c70eb6"],
         ["ostree-libs", "ostree-libs-2026.8-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/ostree/2026.8/1.fc45/data/signed/f577861e/x86_64/ostree-libs-2026.8-1.fc45.x86_64.rpm", "aab26427935b8af3cd4882065f4b2d077baa2d44eeeddd0417ad1ead76275ee8"],
-        ["pam-kwallet", "pam-kwallet-6.8.4-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/pam-kwallet/6.8.4/1.fc45/data/signed/f577861e/x86_64/pam-kwallet-6.8.4-1.fc45.x86_64.rpm", "4b8161700968495cde15f72648d742975a4b11eadb52b1135ef57bb898a7779f"],
         ["pango", "pango-1.58.3-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/pango/1.58.3/1.fc45/data/signed/f577861e/x86_64/pango-1.58.3-1.fc45.x86_64.rpm", "590c569c26e217a2d3c043429f6e0e695bd69f33740640de6b8f3982a16cbb6c"],
         ["passim-libs", "passim-libs-0.1.13-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/passim/0.1.13/1.fc45/data/signed/f577861e/x86_64/passim-libs-0.1.13-1.fc45.x86_64.rpm", "6dfe6341f99f91b8c897aaec9a56d9b256e35e54fc143e99fadba1442c4edcb8"],
         ["patch", "patch-2.8.1-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/patch/2.8.1/1.fc45/data/signed/f577861e/x86_64/patch-2.8.1-1.fc45.x86_64.rpm", "9c05f126a991154e452ccb01009287e14a7745004d75d718d12dc5075bb5c9c6"],

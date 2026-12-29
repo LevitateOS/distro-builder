@@ -345,12 +345,20 @@ const WEBKIT_ICU_FILES: [&str; 2] = ["Dockerfile", "Dockerfile.musl"];
 /// The ICU source tarballs the WebKit release at `webkit` builds into its
 /// Linux libraries, with their SHA-256: read from its Dockerfiles through
 /// GitHub's raw view (the WebKit archive, mirrored too, holds the same
-/// files and ICU's patch).
+/// files and ICU's patch). Where they name `${ICU_VERSION}` and `${ICU_SHA256}`,
+/// `icu/source.json` of the same tree has the values.
 fn webkit_icu(webkit: &str) -> Result<Vec<(String, String)>> {
     let mut found: Vec<(String, String)> = Vec::new();
+    let read = |file: &str| fetch::fetch_text(&format!("https://raw.githubusercontent.com/oven-sh/WebKit/{webkit}/{file}"));
     for file in WEBKIT_ICU_FILES {
-        let url = format!("https://raw.githubusercontent.com/oven-sh/WebKit/{webkit}/{file}");
-        let Some(text) = fetch::fetch_text(&url)? else { continue };
+        let Some(mut text) = read(file)? else { continue };
+        if text.contains("${ICU_VERSION}") {
+            let pin = read("icu/source.json")?.context("the Dockerfile names ${ICU_VERSION}, and there is no icu/source.json")?;
+            let pin: serde_json::Value = serde_json::from_str(&pin).context("icu/source.json does not parse")?;
+            for (name, key) in [("${ICU_VERSION}", "version"), ("${ICU_SHA256}", "sha256")] {
+                text = text.replace(name, pin[key].as_str().with_context(|| format!("icu/source.json has no {key}"))?);
+            }
+        }
         for line in text.lines() {
             let Some(rest) = line.trim().strip_prefix("ADD --checksum=sha256:") else { continue };
             let mut words = rest.split_whitespace();

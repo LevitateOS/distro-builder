@@ -19,13 +19,13 @@ const NEEDS = #{
     timeout_secs: 7200,
 };
 const PACKAGE = #{ name: "desktop-apps" };
-const PROGRAMS = ["recipe-gui", "recab-gui", "disk-gui", "updater-gui"];
+const PROGRAMS = ["recipe-gui", "recab-gui", "disk-gui", "updater-gui", "recsecret-ask"];
 
 fn work() { join_path(WORK, "cmake") }
-// Where the one build of all four puts each program: in the folder of its
-// first name part.
+// Where the one build puts each program: in the folder of its first name part,
+// except recsecret-ask which lives in secret/.
 fn built(program) {
-    let folder = program.split("-")[0];
+    let folder = if program == "recsecret-ask" { "secret" } else { program.split("-")[0] };
     join_path(work(), folder + "/" + program)
 }
 // The build tools' temporary files go below the run's output root (/out), not

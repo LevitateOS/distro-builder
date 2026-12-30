@@ -555,7 +555,8 @@ it on the ISO. Preflight checks a release run against it. The format is in
 ## Releases and updates
 
 docs/release-engineering.md (at the repository root) is the design; the
-variant's `[identity]` names the release: `os_version` (`1.0`, ...),
+variant's `[identity]` names the release: `os_version` (`MAJOR.MINOR.PATCH`,
+e.g. `1.4.1`; the rule is in `docs/release-runbook.md`, section 1),
 `release_serial` (raised by hand for every release, never automatically) and
 `release_notes` (an https URL).
 

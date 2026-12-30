@@ -18,7 +18,7 @@ const NEEDS = #{
     memory_mib: 8192,
     timeout_secs: 7200,
 };
-const PACKAGE = #{ name: "desktop-apps" };
+const PACKAGE = #{ name: "desktop-apps-bloodloss" };
 const PROGRAMS = ["recipe-gui", "recab-gui", "disk-gui", "updater-gui", "recsecret-ask"];
 
 fn work() { join_path(WORK, "cmake") }

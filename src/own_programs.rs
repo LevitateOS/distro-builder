@@ -100,9 +100,26 @@ fn recipe_file(repo: &Path, name: &str) -> Result<PathBuf> {
     Ok(repo.join(folder).join(format!("{name}.rhai")))
 }
 
-/// The version of the program or app `name` in this checkout: its Cargo.toml's. An app has
-/// none of its own: it is the time of the last commit that changed what the app is made of.
-pub fn version(repo: &Path, name: &str) -> Result<String> {
+/// The folder of the program `name` as `variant` has it: a system with the Blood tools has the port.
+pub fn folder(variant: &Variant, name: &str) -> Result<String> {
+    let program = PROGRAMS.iter().find(|p| p.name == name).with_context(|| format!("{name} is no program of its own"))?;
+    if variant.contract.blood_tools {
+        return tools::blood_folder(program.package).with_context(|| format!("{name} has no Blood port"));
+    }
+    Ok(program.folder.to_owned())
+}
+
+/// The version a `package.blood` gives its program.
+pub fn blood_version(manifest: &str) -> Option<String> {
+    let line = manifest.lines().find_map(|line| line.trim().strip_prefix("version:"))?;
+    line.split('"').nth(1).filter(|version| !version.is_empty()).map(str::to_owned)
+}
+
+/// The version of the program or app `name` that `variant` has in this checkout: its
+/// Cargo.toml's, or its package.blood's on a system with the Blood tools. An app has none of
+/// its own: it is the time of the last commit that changed what the app is made of.
+pub fn version(variant: &Variant, name: &str) -> Result<String> {
+    let repo = &variant.repo_root;
     if let Some(app) = APPS.iter().find(|app| app.name == name) {
         let time = Cmd::new("git")
             .arg("-C")
@@ -115,6 +132,11 @@ pub fn version(repo: &Path, name: &str) -> Result<String> {
         let time = time.stdout.trim().to_string();
         ensure!(!time.is_empty(), "no commit of tools/gui changed {name}");
         return Ok(time);
+    }
+    if variant.contract.blood_tools {
+        let manifest = repo.join(folder(variant, name)?).join("package.blood");
+        let text = fs::read_to_string(&manifest).with_context(|| format!("reading {}", manifest.display()))?;
+        return blood_version(&text).with_context(|| format!("{} has no version", manifest.display()));
     }
     let manifest = recipe_file(repo, name)?.with_file_name("Cargo.toml");
     let text = fs::read_to_string(&manifest).with_context(|| format!("reading {}", manifest.display()))?;
@@ -142,7 +164,7 @@ pub fn archive(variant: &Variant, name: &str, dir: &Path) -> Result<Archive> {
 
 /// The filled recipe of the program `name` for `variant`, with the archive [`archive`] made.
 pub fn recipe(variant: &Variant, name: &str, archive: &Archive) -> Result<String> {
-    fill(variant, name, &version(&variant.repo_root, name)?, &archive.url, &archive.sha256)
+    fill(variant, name, &version(variant, name)?, &archive.url, &archive.sha256)
 }
 
 /// The trees `install-tools.rhai` makes of `program`, one for each of its binaries.
@@ -382,7 +404,7 @@ pub(crate) fn add_to_system(variant: &Variant, rootfs: &Path, part: &Path) -> Re
         let files = files_of(&tree)?;
         let taken: BTreeSet<&str> = files.iter().map(String::as_str).collect();
         place(&tree, rootfs, |path| taken.contains(path))?;
-        own.push(Filled { name: program.name, version: version(repo, program.name)?, recipe, files, for_1_3: None });
+        own.push(Filled { name: program.name, version: version(variant, program.name)?, recipe, files, for_1_3: None });
     }
     tools::add_release_keys(repo, rootfs)?;
     if variant.contract.profile.has_desktop() {
@@ -407,7 +429,7 @@ fn apps(variant: &Variant) -> Result<Vec<Filled>> {
     };
     APPS.iter()
         .map(|app| {
-            let version = version(repo, app.name)?;
+            let version = version(variant, app.name)?;
             let (held, placed): (Vec<&str>, Vec<&str>) = app.files.iter().partition(|file| BASE_DESKTOP_APP_FILES.contains(file));
             let placed = |end: &str| -> Result<String> {
                 let file = placed.iter().find(|file| file.ends_with(end));

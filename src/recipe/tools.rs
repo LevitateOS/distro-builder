@@ -392,6 +392,12 @@ struct BloodTarget<'a> {
 /// Once a tool's `backend` flips to `Backend::Blood`, it leaves this list and
 /// ships solely under `Family::Tools`. Includes standalone ports (`init`, `iso`,
 /// `login`), excluding `release-key`.
+/// The folder of the Blood port of a live tool's `package` (`blood/ab` of `recab`).
+pub fn blood_folder(package: &str) -> Option<String> {
+    let blood = TOOLS.iter().find(|spec| spec.package == package)?.blood.as_ref()?;
+    Some(format!("blood/{}", blood.name))
+}
+
 pub fn blood_packages() -> Vec<&'static str> {
     TOOLS
         .iter()

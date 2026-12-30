@@ -23,6 +23,7 @@ fn pins() {
         acorn: #{
             line: "lts",
             version: "6.18.71",
+            build: 2,
             sha256: "d11c81147c62c5e79497a5b21c53e157cc76ffca768b677f52d8433664896536",
         },
         ember: #{

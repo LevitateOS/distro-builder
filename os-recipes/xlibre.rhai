@@ -24,17 +24,17 @@ const NEEDS = #{
     storage_max_objects: 262144,
     timeout_secs: 10800,
 };
-const PACKAGE = #{ name: "xlibre", version: "25.2.4", description: "The XLibre X server and its libinput driver for AcornOS" };
+const PACKAGE = #{ name: "xlibre", version: "25.3.0", description: "The XLibre X server and its libinput driver for AcornOS" };
 const SOURCES = #{
     xserver: #{
         git: "https://github.com/X11Libre/xserver",
-        tag: "xlibre-xserver-25.2.4",
-        commit: "2c8d442e113324e03f849ed8bc466157fe70aac2",
+        tag: "xlibre-xserver-25.3.0",
+        commit: "b8d1e1174d00f99c01db89e16a464c9928fec558",
     },
     libinput: #{
         git: "https://github.com/X11Libre/xf86-input-libinput",
-        tag: "xlibre-xf86-input-libinput-25.0.1",
-        commit: "4eb6691efeef4969a05b1d6b77d980943fb9760e",
+        tag: "xlibre-xf86-input-libinput-25.0.2",
+        commit: "42ba889ef457b0fb433178e1fa2496792be2b11c",
     },
 };
 // The server's ABI directory under the module path: XLibre loads modules

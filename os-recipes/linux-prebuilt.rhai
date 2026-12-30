@@ -26,7 +26,7 @@ const ASSETS = #{
     },
     acorn: #{
         repo: "LevitateOS/AcornOS",
-        sha256: "6e7cde3e9ad99fd89d8f62e81128e08fdf29ecef12a609afa07566fe5c39b5c5",
+        sha256: "07ff61370aa974760de88f71245fbd42065118bd87ff092bd25f07af020b5b45",
     },
     ember: #{
         repo: "LevitateOS/EmberOS",

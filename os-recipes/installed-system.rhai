@@ -178,8 +178,12 @@ fn systemd_getty(root, console, login) {
     let serial = console.starts_with("ttyS");
     if serial && login == "" { return; }
     // Without autologin, systemd-logind spawns getty@tty2..6 on demand
-    // (NAutoVTs=6); only tty1 needs an eager link at boot.
-    if !serial && login == "" && console != "tty1" { return; }
+    // (NAutoVTs=6); only tty1 needs an eager link at boot. It starts them as
+    // autovt@ttyN, a name that only the enabled getty@.service has.
+    if !serial && login == "" {
+        link(root, "etc/systemd/system/autovt@.service", "/usr/lib/systemd/system/getty@.service");
+        if console != "tty1" { return; }
+    }
     let unit = if serial { "serial-getty@" } else { "getty@" };
     let instance = "etc/systemd/system/" + unit + console + ".service";
     link(root, "etc/systemd/system/getty.target.wants/" + unit + console + ".service",

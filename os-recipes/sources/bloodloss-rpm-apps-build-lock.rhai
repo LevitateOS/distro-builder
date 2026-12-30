@@ -5,7 +5,7 @@
 // command.
 
 fn release() { 45 }
-fn locked_on() { "2026-12-29" }
+fn locked_on() { "2026-12-30" }
 
 // [name, NEVRA, URL, SHA256]
 fn packages() {
@@ -104,11 +104,11 @@ fn packages() {
         ["make", "make-4.4.1-13.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/m/make-4.4.1-13.fc45.x86_64.rpm", "0396ed3a5009d229aa3f341fa28acdf943d5f2945601328aeeaa03914c44d630"],
         ["mariadb-connector-c", "mariadb-connector-c-3.4.12-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mariadb-connector-c/3.4.12/1.fc45/data/signed/f577861e/x86_64/mariadb-connector-c-3.4.12-1.fc45.x86_64.rpm", "e4e5624ccd8ee4e6740dd64b8b9902accac8ef428a378a96ddac149fe4dd7be4"],
         ["mariadb-connector-c-config", "mariadb-connector-c-config-3.4.12-1.fc45.noarch", "https://kojipkgs.fedoraproject.org/packages/mariadb-connector-c/3.4.12/1.fc45/data/signed/f577861e/noarch/mariadb-connector-c-config-3.4.12-1.fc45.noarch.rpm", "3be38727c1b0426380d23ee91e04ed3f0df4182307d3ef09d2f13c74d1cf59c4"],
-        ["mesa-dri-drivers", "mesa-dri-drivers-26.3.2-2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mesa/26.3.2/2.fc45/data/signed/f577861e/x86_64/mesa-dri-drivers-26.3.2-2.fc45.x86_64.rpm", "d6a934e28be296f2e8812bb0acd0efa2a3bdb385239d296062a3e933ae14596c"],
-        ["mesa-filesystem", "mesa-filesystem-26.3.2-2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mesa/26.3.2/2.fc45/data/signed/f577861e/x86_64/mesa-filesystem-26.3.2-2.fc45.x86_64.rpm", "33fd73a56d4644064ca3b14458dcb207c687f66aa7c5e9a41311d4f4b5d13e61"],
-        ["mesa-libEGL", "mesa-libEGL-26.3.2-2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mesa/26.3.2/2.fc45/data/signed/f577861e/x86_64/mesa-libEGL-26.3.2-2.fc45.x86_64.rpm", "074ad5900cc8fc9455fddd73974cc44490fcea9f504fa06d37f3a8a9137b84d8"],
-        ["mesa-libGL", "mesa-libGL-26.3.2-2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mesa/26.3.2/2.fc45/data/signed/f577861e/x86_64/mesa-libGL-26.3.2-2.fc45.x86_64.rpm", "5fdddf5bb3d398014bb0a25758e4d370d07b20350c79d703f0eaea2768a57005"],
-        ["mesa-libgbm", "mesa-libgbm-26.3.2-2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mesa/26.3.2/2.fc45/data/signed/f577861e/x86_64/mesa-libgbm-26.3.2-2.fc45.x86_64.rpm", "7b48523cffe959e0f7bf6b87999b7661901d354708371fc89ec1c30ca1ee535e"],
+        ["mesa-dri-drivers", "mesa-dri-drivers-26.3.3-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mesa/26.3.3/1.fc45/data/signed/f577861e/x86_64/mesa-dri-drivers-26.3.3-1.fc45.x86_64.rpm", "cc90ab85178dee67941c910f87560f8afbc55bc4e554119ca6512ebe0d7ae227"],
+        ["mesa-filesystem", "mesa-filesystem-26.3.3-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mesa/26.3.3/1.fc45/data/signed/f577861e/x86_64/mesa-filesystem-26.3.3-1.fc45.x86_64.rpm", "cd3c9bf85d1ae533b7911951eaa6c7eadc1e102a4265da8e46c25d04c7e5faa2"],
+        ["mesa-libEGL", "mesa-libEGL-26.3.3-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mesa/26.3.3/1.fc45/data/signed/f577861e/x86_64/mesa-libEGL-26.3.3-1.fc45.x86_64.rpm", "7073a2e56066e69a3e4a00f5c2dd56184ca962558476fbf5bc5858170bf0512f"],
+        ["mesa-libGL", "mesa-libGL-26.3.3-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mesa/26.3.3/1.fc45/data/signed/f577861e/x86_64/mesa-libGL-26.3.3-1.fc45.x86_64.rpm", "2147e6af863e61a7d9d7e4a842cf26eaed602dc9e19a47a625b07db83e014173"],
+        ["mesa-libgbm", "mesa-libgbm-26.3.3-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mesa/26.3.3/1.fc45/data/signed/f577861e/x86_64/mesa-libgbm-26.3.3-1.fc45.x86_64.rpm", "7cf5ed2e50175631b41331973be99d90837ccdcab67f05e5a6e8256752913462"],
         ["mtdev", "mtdev-1.1.6-13.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/m/mtdev-1.1.6-13.fc45.x86_64.rpm", "af8867c2ca0595faf0e4be7ca61b3177af37f2de389cf73e8f425d3429c26095"],
         ["odbcinst-generate", "odbcinst-generate-2.3.14-36.fc45.noarch", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/o/odbcinst-generate-2.3.14-36.fc45.noarch.rpm", "5a0b35ce73b466c5d1c1a4a07c4d5870b06663ee1c96943a78d3e92fc73552cd"],
         ["pam-devel", "pam-devel-1.7.2-4.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/p/pam-devel-1.7.2-4.fc45.x86_64.rpm", "0308a3969d3523f3f22f1399709db6c1d57421d823a2dc75aa3c83b47b055c00"],
@@ -146,6 +146,6 @@ fn packages() {
         ["xml-common", "xml-common-0.6.3-70.fc45.noarch", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/x/xml-common-0.6.3-70.fc45.noarch.rpm", "5ae547e42074aa15e78e61b7921602126d2ec603f4f23b289a7c28df321abe9f"],
         ["xorg-x11-proto-devel", "xorg-x11-proto-devel-2025.1-3.fc45.noarch", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/x/xorg-x11-proto-devel-2025.1-3.fc45.noarch.rpm", "4b665eaad4e91e61bee14502ab264002506ff91a51d6ba88ab3a26ac82e14a9e"],
         ["xz-devel", "xz-devel-5.8.3-2.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/x/xz-devel-5.8.3-2.fc45.x86_64.rpm", "b90ee9cee39e37d4a25af07a1ee4ad39b0fb9d58a27e19cd4f8fa025f63346ae"],
-        ["zlib-ng-compat-devel", "zlib-ng-compat-devel-2.3.3-6.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/z/zlib-ng-compat-devel-2.3.3-6.fc45.x86_64.rpm", "ea3cf02979f8726e00f27b62e17d54668e5142bd8095be406f179380258f73fb"],
+        ["zlib-ng-compat-devel", "zlib-ng-compat-devel-2.3.3-7.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/zlib-ng/2.3.3/7.fc45/data/signed/f577861e/x86_64/zlib-ng-compat-devel-2.3.3-7.fc45.x86_64.rpm", "bf219c4c4e8a57de375fa51ffe161450cfcb7972456fcd44f2543231e6af6d7a"],
     ]
 }

@@ -5,7 +5,7 @@
 // command.
 
 fn release() { 45 }
-fn locked_on() { "2026-12-29" }
+fn locked_on() { "2026-12-30" }
 
 // [name, NEVRA, URL, SHA256]
 fn packages() {
@@ -552,7 +552,7 @@ fn packages() {
         ["libvisual", "libvisual-0.4.2-4.fc44.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libvisual-0.4.2-4.fc44.x86_64.rpm", "0b774886a4ec6468c3e967aa808e50c7531dedc407f6223b3cd7eff2e2f232ad"],
         ["libvmaf", "libvmaf-3.2.1-1.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libvmaf-3.2.1-1.fc45.x86_64.rpm", "ebf9f689bf191f946db1373ed8eff5c000e1453d8496065dabf9318627283041"],
         ["libvorbis", "libvorbis-1.3.7-21.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libvorbis-1.3.7-21.fc45.x86_64.rpm", "83d088c4085b55a4f23a729e93363a65893ca7258cd6bcef91ad0d6483da78e8"],
-        ["libvpl", "libvpl-2.17.0-2.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libvpl-2.17.0-2.fc45.x86_64.rpm", "22aaf54f233f7d1229a40e1cf9d2df6bd7091cc3eb35899ff214b856b4399df0"],
+        ["libvpl", "libvpl-2.18.0-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/libvpl/2.18.0/1.fc45/data/signed/f577861e/x86_64/libvpl-2.18.0-1.fc45.x86_64.rpm", "a9eda0a4fc9e0141c97e76969bd8ae669f0fab0f9942d3e8c7eaeabc5fd4d2b2"],
         ["libvpx", "libvpx-1.17.0-1.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/l/libvpx-1.17.0-1.fc45.x86_64.rpm", "33598a159afba084f949c789d46bf055e945732aa49d23e43aefc22af036545c"],
         ["libwacom", "libwacom-2.20.1-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/libwacom/2.20.1/1.fc45/data/signed/f577861e/x86_64/libwacom-2.20.1-1.fc45.x86_64.rpm", "5a88cd92c95338f834d59d48ad0951ac2d11aefd8dfcb85fe3c2b9f01f7423ee"],
         ["libwacom-data", "libwacom-data-2.20.1-1.fc45.noarch", "https://kojipkgs.fedoraproject.org/packages/libwacom/2.20.1/1.fc45/data/signed/f577861e/noarch/libwacom-data-2.20.1-1.fc45.noarch.rpm", "6252693a9a9afbbb5611419055d7d2ce54aa22c9c14cc4dc34ce0abc1b690a78"],
@@ -589,13 +589,13 @@ fn packages() {
         ["malcontent-libs", "malcontent-libs-0.14.0-8.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/malcontent/0.14.0/8.fc45/data/signed/f577861e/x86_64/malcontent-libs-0.14.0-8.fc45.x86_64.rpm", "f23bcc1997810526e4c0ccb42b72b67e6a895b2669d37428e78138e399c1c48b"],
         ["man-db", "man-db-2.13.1-4.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/m/man-db-2.13.1-4.fc45.x86_64.rpm", "f92b70d844133e7e1722ad8ddc003867ca1cd1fac831060eb483fd6bd2d79e71"],
         ["mdadm", "mdadm-4.6-3.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mdadm/4.6/3.fc45/data/signed/f577861e/x86_64/mdadm-4.6-3.fc45.x86_64.rpm", "f347e1d05601029cd13c8c889ab10c3c5af8dc0146848093b080b47521fcde03"],
-        ["mesa-dri-drivers", "mesa-dri-drivers-26.3.2-2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mesa/26.3.2/2.fc45/data/signed/f577861e/x86_64/mesa-dri-drivers-26.3.2-2.fc45.x86_64.rpm", "d6a934e28be296f2e8812bb0acd0efa2a3bdb385239d296062a3e933ae14596c"],
-        ["mesa-filesystem", "mesa-filesystem-26.3.2-2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mesa/26.3.2/2.fc45/data/signed/f577861e/x86_64/mesa-filesystem-26.3.2-2.fc45.x86_64.rpm", "33fd73a56d4644064ca3b14458dcb207c687f66aa7c5e9a41311d4f4b5d13e61"],
-        ["mesa-libEGL", "mesa-libEGL-26.3.2-2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mesa/26.3.2/2.fc45/data/signed/f577861e/x86_64/mesa-libEGL-26.3.2-2.fc45.x86_64.rpm", "074ad5900cc8fc9455fddd73974cc44490fcea9f504fa06d37f3a8a9137b84d8"],
-        ["mesa-libGL", "mesa-libGL-26.3.2-2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mesa/26.3.2/2.fc45/data/signed/f577861e/x86_64/mesa-libGL-26.3.2-2.fc45.x86_64.rpm", "5fdddf5bb3d398014bb0a25758e4d370d07b20350c79d703f0eaea2768a57005"],
+        ["mesa-dri-drivers", "mesa-dri-drivers-26.3.3-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mesa/26.3.3/1.fc45/data/signed/f577861e/x86_64/mesa-dri-drivers-26.3.3-1.fc45.x86_64.rpm", "cc90ab85178dee67941c910f87560f8afbc55bc4e554119ca6512ebe0d7ae227"],
+        ["mesa-filesystem", "mesa-filesystem-26.3.3-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mesa/26.3.3/1.fc45/data/signed/f577861e/x86_64/mesa-filesystem-26.3.3-1.fc45.x86_64.rpm", "cd3c9bf85d1ae533b7911951eaa6c7eadc1e102a4265da8e46c25d04c7e5faa2"],
+        ["mesa-libEGL", "mesa-libEGL-26.3.3-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mesa/26.3.3/1.fc45/data/signed/f577861e/x86_64/mesa-libEGL-26.3.3-1.fc45.x86_64.rpm", "7073a2e56066e69a3e4a00f5c2dd56184ca962558476fbf5bc5858170bf0512f"],
+        ["mesa-libGL", "mesa-libGL-26.3.3-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mesa/26.3.3/1.fc45/data/signed/f577861e/x86_64/mesa-libGL-26.3.3-1.fc45.x86_64.rpm", "2147e6af863e61a7d9d7e4a842cf26eaed602dc9e19a47a625b07db83e014173"],
         ["mesa-libGLU", "mesa-libGLU-9.0.3-9.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/m/mesa-libGLU-9.0.3-9.fc45.x86_64.rpm", "008f3791ba477e0a580fe02d7b6d789c70dae5eb9cb42441df64aaf39f3da36a"],
-        ["mesa-libgbm", "mesa-libgbm-26.3.2-2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mesa/26.3.2/2.fc45/data/signed/f577861e/x86_64/mesa-libgbm-26.3.2-2.fc45.x86_64.rpm", "7b48523cffe959e0f7bf6b87999b7661901d354708371fc89ec1c30ca1ee535e"],
-        ["mesa-vulkan-drivers", "mesa-vulkan-drivers-26.3.2-2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mesa/26.3.2/2.fc45/data/signed/f577861e/x86_64/mesa-vulkan-drivers-26.3.2-2.fc45.x86_64.rpm", "3e201fc2473ae1eecfc30ffebc8b297af3b095b4d90c256d9e9b02f774c57952"],
+        ["mesa-libgbm", "mesa-libgbm-26.3.3-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mesa/26.3.3/1.fc45/data/signed/f577861e/x86_64/mesa-libgbm-26.3.3-1.fc45.x86_64.rpm", "7cf5ed2e50175631b41331973be99d90837ccdcab67f05e5a6e8256752913462"],
+        ["mesa-vulkan-drivers", "mesa-vulkan-drivers-26.3.3-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/mesa/26.3.3/1.fc45/data/signed/f577861e/x86_64/mesa-vulkan-drivers-26.3.3-1.fc45.x86_64.rpm", "ce2e8e37383b6915e861f92c8cc64bfbfb32fa00b2fceb6b546d5165a81d4573"],
         ["mozilla-filesystem", "mozilla-filesystem-1.9-39.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/m/mozilla-filesystem-1.9-39.fc45.x86_64.rpm", "eaaab6e3c57b4eed0028232e853189ef97e6be8d8097b03a5d8330d3a952e177"],
         ["mpg123-libs", "mpg123-libs-1.33.6-3.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/m/mpg123-libs-1.33.6-3.fc45.x86_64.rpm", "43aae9af855e6bb2617199fb3627d868604699e14d398fd1ce29f8072ac1dc6d"],
         ["mpv-libs", "mpv-libs-0.41.0-10.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/m/mpv-libs-0.41.0-10.fc45.x86_64.rpm", "4d6367d29c5a23fa0b4378aacc282b2a95733fc1378acf9c16bfca9a083f45ed"],

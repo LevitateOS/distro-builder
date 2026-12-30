@@ -5,7 +5,7 @@
 // command.
 
 fn release() { 45 }
-fn locked_on() { "2026-12-29" }
+fn locked_on() { "2026-12-30" }
 
 // [name, NEVRA, URL, SHA256]
 fn packages() {
@@ -51,7 +51,7 @@ fn packages() {
         ["expat", "expat-2.11.0-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/expat/2.11.0/1.fc45/data/signed/f577861e/x86_64/expat-2.11.0-1.fc45.x86_64.rpm", "888a75230fa9e994ea189cf24162a9158f1f717a68e19b33412f59333711ae36"],
         ["filesystem", "filesystem-3.18-59.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/f/filesystem-3.18-59.fc45.x86_64.rpm", "6361f7541d99ef98ad96d7b85833894ae291e0be966ceb92d1d873cca62da0fc"],
         ["findutils", "findutils-4.11.0-2.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/f/findutils-4.11.0-2.fc45.x86_64.rpm", "bcbee960f291c72f7422d1e750374716c335f8cda6ddbbc061e76d624413f85e"],
-        ["fips-provider", "fips-provider-1.5.3-2.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/fips-provider/1.5.3/2.fc45/data/signed/f577861e/x86_64/fips-provider-1.5.3-2.fc45.x86_64.rpm", "f25d9aad8b0b1913512ab1acc0929797c1b1bd57e2a54063a82ec88d46f19be5"],
+        ["fips-provider", "fips-provider-1.5.5-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/fips-provider/1.5.5/1.fc45/data/signed/f577861e/x86_64/fips-provider-1.5.5-1.fc45.x86_64.rpm", "0f122e12182ada53dd4fed04c855e5f53c3adaf6ae924d9a08c0d86933cd8c2d"],
         ["fuse3-libs", "fuse3-libs-3.18.3-1.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/f/fuse3-libs-3.18.3-1.fc45.x86_64.rpm", "ff4cfeae51ccec5ba95b47bec09727a592d96a038721068bf8c2064696027978"],
         ["gawk", "gawk-5.4.1-1.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/g/gawk-5.4.1-1.fc45.x86_64.rpm", "99745fc23887a69dd516ce3903f61d4d71992a4817d1d31e54337d532beeca7e"],
         ["gdbm", "gdbm-1.23-12.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/g/gdbm-1.23-12.fc45.x86_64.rpm", "03f4940788382467ec5ee9af3962dc6cfe6082d24f4b29713eded06f3fc80c2c"],
@@ -212,7 +212,7 @@ fn packages() {
         ["xkeyboard-config", "xkeyboard-config-2.48-4.fc45.noarch", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/x/xkeyboard-config-2.48-4.fc45.noarch.rpm", "6df60e3254b44d4470e0ffdcdd2db52fb83a5e0e1d151a52c21b36bee779c092"],
         ["xxd", "xxd-9.2.1514-1.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/vim/9.2.1514/1.fc45/data/signed/f577861e/x86_64/xxd-9.2.1514-1.fc45.x86_64.rpm", "de340cc2fba2875c19621b033676a2ded06297086e69d5238f36d3741043c892"],
         ["xz-libs", "xz-libs-5.8.3-2.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/x/xz-libs-5.8.3-2.fc45.x86_64.rpm", "587c17c60ddb7fb1553064c2533cf80a7ff1d7b2ad215cefe6e7d587a21109a5"],
-        ["zlib-ng-compat", "zlib-ng-compat-2.3.3-6.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/z/zlib-ng-compat-2.3.3-6.fc45.x86_64.rpm", "1bab05fecdd71fc4a946852d83405f238c89cccb63987c0941c7f2f0184a99e2"],
+        ["zlib-ng-compat", "zlib-ng-compat-2.3.3-7.fc45.x86_64", "https://kojipkgs.fedoraproject.org/packages/zlib-ng/2.3.3/7.fc45/data/signed/f577861e/x86_64/zlib-ng-compat-2.3.3-7.fc45.x86_64.rpm", "0a5b7dc5f0c1953063db103baf1ffa1204287c2a665d696f4b00f5728f49f0e1"],
         ["zram-generator", "zram-generator-1.2.1-6.fc45.x86_64", "https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Everything/x86_64/os/Packages/z/zram-generator-1.2.1-6.fc45.x86_64.rpm", "9928773f527aae5aa9d254cf19fec8ecb2f4569f6fda0175ca6fffbbd90dba38"],
     ]
 }

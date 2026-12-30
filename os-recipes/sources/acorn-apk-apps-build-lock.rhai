@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "v3.25" }
-fn locked_on() { "2026-12-27" }
+fn locked_on() { "2026-12-30" }
 fn mirror() { "https://dl-cdn.alpinelinux.org/alpine/v3.25" }
 
 // The key Alpine signs the release's packages with: [file name, PEM].
@@ -218,7 +218,7 @@ fn packages() {
         ["mpdecimal", "mpdecimal-4.0.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/mpdecimal-4.0.1-r0.apk", "9e3153644bab4d6efff4fbe41ba872852034706bd0b14dca6b6936746af59d11"],
         ["mpfr4", "mpfr4-4.2.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/mpfr4-4.2.2-r0.apk", "63c36cd475bad2a18d1fc17b96156e31058e3af9f3f66804772847e22ff71bca"],
         ["mtdev", "mtdev-1.1.7-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/mtdev-1.1.7-r0.apk", "2ab9b25e53a4b65f4212d74c9f2f9a2a373d00e7eaea9d4cabd41f66e0939fbf"],
-        ["musl-dev", "musl-dev-1.2.6-r7", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/musl-dev-1.2.6-r7.apk", "4919412b97031273abfb67a863b51a93b3cdbd7e76e8740d73a9409660c4843d"],
+        ["musl-dev", "musl-dev-1.2.6-r9", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/musl-dev-1.2.6-r9.apk", "30d0d96cc1bcd6f13e3efc13af867eb18506174e761f71d20254c51481a79a1b"],
         ["ncurses-dev", "ncurses-dev-6.6_p20261114-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/ncurses-dev-6.6_p20261114-r0.apk", "0e08fe4ce3e14ffd9185d286fb7d58be339e92881b833d70bd9d59cf25f06b24"],
         ["nettle", "nettle-3.10.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/nettle-3.10.2-r0.apk", "93c350f70de46842e31c885547d795436f1a651005e5381593669a5fcfed6c3b"],
         ["nettle-dev", "nettle-dev-3.10.2-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/nettle-dev-3.10.2-r0.apk", "97e54ff363831eb1ccda41d4ab6553503aa707f725aba2629dfee68df47cd2b2"],

@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "v3.25" }
-fn locked_on() { "2026-12-27" }
+fn locked_on() { "2026-12-30" }
 fn mirror() { "https://dl-cdn.alpinelinux.org/alpine/v3.25" }
 
 // The key Alpine signs the release's packages with: [file name, PEM].
@@ -44,6 +44,7 @@ fn packages() {
         ["busybox-openrc", "busybox-openrc-1.38.0-r13", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/busybox-openrc-1.38.0-r13.apk", "69cb6774350959c6ed6fd4945e2b108a75469979ac98f3a44a1f5ec334e9cffa"],
         ["busybox-suid", "busybox-suid-1.38.0-r13", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/busybox-suid-1.38.0-r13.apk", "de2b8c970e9c89131ac664eaa99a879b10ab20d0153e94cdd88b7b8cb8366546"],
         ["c-ares", "c-ares-1.34.9-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/c-ares-1.34.9-r0.apk", "704193543b3545becd01384efb4f0fea7daf6ee4a636d4120f27e4f904bd9a51"],
+        ["ca-certificates", "ca-certificates-20261020-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/ca-certificates-20261020-r0.apk", "5702c1776910ecdb12917c0d5f77427714ee52e7cea10a1c9471ba334958ad03"],
         ["ca-certificates-bundle", "ca-certificates-bundle-20261020-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/ca-certificates-bundle-20261020-r0.apk", "71e9b0df65600594dd5d68b623990ac5fee3612d586baefbe77bdd71e9f91248"],
         ["cfdisk", "cfdisk-2.42.4-r3", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/cfdisk-2.42.4-r3.apk", "0f11bb0d68f35d07852921d3897c47297c7b307686d16fea36203ce9453bb226"],
         ["chrony", "chrony-4.9-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/chrony-4.9-r0.apk", "11cf3ef5eff762fb9bd7ff30093b5be5393f46c87adc27e63b3cf3aab5ece5e2"],
@@ -203,13 +204,13 @@ fn packages() {
         ["lz4-libs", "lz4-libs-1.10.0-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/lz4-libs-1.10.0-r1.apk", "fa9a17f0881ea53b8023db58ecfead825a425422649e159dde078c4a0c34b37d"],
         ["mcookie", "mcookie-2.42.4-r3", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/mcookie-2.42.4-r3.apk", "ab0e6ec417dff2cbbed86b2fe1ff1329afcf412ae062b6ac23c6348139144b16"],
         ["mount", "mount-2.42.4-r3", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/mount-2.42.4-r3.apk", "70b045c3b0b3ff933a2ea4efe1d3615bb48c8a729a860042b213ea853f70e908"],
-        ["musl", "musl-1.2.6-r7", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/musl-1.2.6-r7.apk", "0edad905e671af26699520066eef10cb49d07345fe4d9752c16aa1219f9cd664"],
-        ["musl-dbg", "musl-dbg-1.2.6-r7", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/musl-dbg-1.2.6-r7.apk", "80f05ff93e1c6abd49f51047ae987d27507c6989cdf5baad60bf40f5894fee60"],
+        ["musl", "musl-1.2.6-r9", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/musl-1.2.6-r9.apk", "abd5638563409610d200098550575d482d8d8da2115052659beed0a4d905f688"],
+        ["musl-dbg", "musl-dbg-1.2.6-r9", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/musl-dbg-1.2.6-r9.apk", "35afa22f2370f2327b2d21f496818ba51f0c15bc3b5c47b1fb97ca9a71aee2ca"],
         ["musl-fts", "musl-fts-1.2.7-r7", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/musl-fts-1.2.7-r7.apk", "9c8991d21920307140327b4c78ef07f8517f5b92c371021843476c417d985191"],
         ["musl-locales", "musl-locales-0.1.0-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/musl-locales-0.1.0-r1.apk", "e821b618f1597a9701609c1bd321ec42cf988bb698e9c1b0b922bcbec1fd3375"],
         ["musl-locales-lang", "musl-locales-lang-0.1.0-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/musl-locales-lang-0.1.0-r1.apk", "ad970613854010384666a9035530d7c487b75fd5af59eaeb8d7b47c565d5a56b"],
         ["musl-obstack", "musl-obstack-1.2.3-r2", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/musl-obstack-1.2.3-r2.apk", "a9c0dd4e49afb8d4dd261ea0e089d0d8e812aa4433f29a1cf1de66af989b4f4a"],
-        ["musl-utils", "musl-utils-1.2.6-r7", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/musl-utils-1.2.6-r7.apk", "9f7b3c9f2f73795ccbb95a8bb92742009b54bc7abce07e585719317af3c117b5"],
+        ["musl-utils", "musl-utils-1.2.6-r9", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/musl-utils-1.2.6-r9.apk", "c7346d4b4a56c11770566a65cfde730e7b4953eaa2236d00958063f6b8b3d880"],
         ["ncurses-terminfo-base", "ncurses-terminfo-base-6.6_p20261114-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/ncurses-terminfo-base-6.6_p20261114-r0.apk", "6649525d0ab6e6e0654b7a91b06295e72b97e79cd9b875280680f6fc6a687f4b"],
         ["nghttp2-libs", "nghttp2-libs-1.71.0-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/nghttp2-libs-1.71.0-r0.apk", "3e542df1d06b72257c820bf02651de589fe05403bcf2420319ffe2afcd032810"],
         ["ntfs-3g-libs", "ntfs-3g-libs-2026.11.23-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/ntfs-3g-libs-2026.11.23-r0.apk", "443b4326874f8a44179e7233572a627e0258d6c34700866cc17375572cff406d"],
@@ -312,6 +313,7 @@ fn commands() {
         "bridge",
         "busctl",
         "busybox",
+        "c_rehash",
         "cal",
         "cat",
         "cfdisk",
@@ -772,6 +774,7 @@ fn commands() {
         "unix_chkpwd",
         "unlink",
         "unshare",
+        "update-ca-certificates",
         "update-smart-drivedb",
         "uptime",
         "usb-devices",

@@ -5,7 +5,7 @@
 // command.
 
 fn release() { "v3.25" }
-fn locked_on() { "2026-12-27" }
+fn locked_on() { "2026-12-30" }
 fn mirror() { "https://dl-cdn.alpinelinux.org/alpine/v3.25" }
 
 // The key Alpine signs the release's packages with: [file name, PEM].
@@ -65,7 +65,6 @@ fn packages() {
         ["bubblewrap", "bubblewrap-0.13.1-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/bubblewrap-0.13.1-r1.apk", "83d8602d197a2ed777d919cbfd75d3793fda3fd1150a18cf96724247516ad369"],
         ["bubblewrap-bash-completion", "bubblewrap-bash-completion-0.13.1-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/bubblewrap-bash-completion-0.13.1-r1.apk", "1dd8c0781d6834a89a21461c6e5a8fe4b266d27b23e34c631352d9d709a69c25"],
         ["bzip2", "bzip2-1.0.8-r6", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/bzip2-1.0.8-r6.apk", "e7c3a47cf61e5a32e509c17c80b85c30a3fee28f7d9c9e043a2edbfcb13d0e25"],
-        ["ca-certificates", "ca-certificates-20261020-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/ca-certificates-20261020-r0.apk", "5702c1776910ecdb12917c0d5f77427714ee52e7cea10a1c9471ba334958ad03"],
         ["cairo", "cairo-1.18.4-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/cairo-1.18.4-r1.apk", "c88bd511e52fd611d72554e42f105dd18f61e937eb0893cf215268a833addfa5"],
         ["cairo-gobject", "cairo-gobject-1.18.4-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/cairo-gobject-1.18.4-r1.apk", "eec68231e11f79188e08e5a9311eadd3b9dc817eb7387088b7bd72431fff62c6"],
         ["cargo", "cargo-1.100.1-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/cargo-1.100.1-r0.apk", "eaa1dfd15ab820b2667e6744417e0b06857b9d11c5825b09c60996e4be6933f4"],
@@ -620,7 +619,7 @@ fn packages() {
         ["msgraph", "msgraph-0.3.5-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/msgraph-0.3.5-r0.apk", "156410d7daa6d65d7f3a7f76b84c05357380bd7222a1ade141ea024ed81999e0"],
         ["mtdev", "mtdev-1.1.7-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/mtdev-1.1.7-r0.apk", "2ab9b25e53a4b65f4212d74c9f2f9a2a373d00e7eaea9d4cabd41f66e0939fbf"],
         ["muparser", "muparser-2.3.4-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/muparser-2.3.4-r1.apk", "137f1b164d2e520b5058f090be3aa413a6ea401feb890dec7f2441ca6d2044b9"],
-        ["musl-dev", "musl-dev-1.2.6-r7", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/musl-dev-1.2.6-r7.apk", "4919412b97031273abfb67a863b51a93b3cdbd7e76e8740d73a9409660c4843d"],
+        ["musl-dev", "musl-dev-1.2.6-r9", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/musl-dev-1.2.6-r9.apk", "30d0d96cc1bcd6f13e3efc13af867eb18506174e761f71d20254c51481a79a1b"],
         ["mythes", "mythes-1.2.4-r4", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/mythes-1.2.4-r4.apk", "d15792b61ea4bc03180e7cb0a4ef670a705c320d84d2248b40ea0ba1cd553f5f"],
         ["ncurses", "ncurses-6.6_p20261114-r0", "https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/ncurses-6.6_p20261114-r0.apk", "40ab923acb03760ff7d8b1c6a18dbd028c9e4bc5661f81d31e2e85e3c85b4f90"],
         ["ndctl-libs", "ndctl-libs-80-r1", "https://dl-cdn.alpinelinux.org/alpine/v3.25/community/x86_64/ndctl-libs-80-r1.apk", "33c4382938483f3da4c9efa7e89ca9be433e34b48fcf9964f4d3ff963aa1df5f"],
@@ -1082,7 +1081,6 @@ fn commands() {
         "c++filt",
         "c89",
         "c99",
-        "c_rehash",
         "canberra-boot",
         "cancel",
         "captoinfo",
@@ -1628,7 +1626,6 @@ fn commands() {
         "unzip",
         "unzipsfx",
         "unzstd",
-        "update-ca-certificates",
         "update-desktop-database",
         "update-mime-database",
         "upower",

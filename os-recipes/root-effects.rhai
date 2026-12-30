@@ -250,8 +250,8 @@ fn desktop_database(job) {
 // phones and players, drawing tablets, batteries. The base ships its own as
 // usr/lib/udev/hwdb.bin, which stays; systemd reads this path before it. The
 // sources are copied, not linked: with --root the tool reads an absolute link
-// as a path inside that root. AcornOS' eudev has udevadm for it, whose database
-// goes to usr/lib/udev/hwdb.bin, which eudev reads after /etc/udev/hwdb.bin.
+// as a path inside that root. AcornOS' eudev has udevadm for it and reads no other
+// path of the system's than usr/lib/udev/hwdb.bin, so its base ships none.
 fn hardware_database(job) {
     let sources = "usr/lib/udev/hwdb.d";
     let tool = program(job, ["systemd-hwdb"]);

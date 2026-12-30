@@ -55,29 +55,11 @@ fn package_effects(root) {
     for path in ["prestera", "cpt*"] { rm(join_path(root, "lib/firmware/mrvl/" + path)); }
     progress(0, 0, "package effects: password dictionary (create-cracklib-dict)");
     password_dictionary(root);
-    progress(0, 0, "package effects: hardware database (udevadm hwdb)");
-    hardware_database(root);
     login_shells(root);
     progress(0, 0, "package effects: audit rules");
     audit_rules(root);
     progress(0, 0, "package effects: core utilities");
     utilities::make_default(root, INPUTS.coreutils, INPUTS.coreutils_notice, gnu_coreutils(root));
-}
-
-// Compile usr/lib/udev/hwdb.bin in the base image (matches rpm-effects.rhai)
-// so the live ISO and base-only AcornOS have udev's hardware database before
-// any Recipe system install runs root-effects.rhai.
-fn hardware_database(root) {
-    let tool = if is_file(join_path(root, "bin/udevadm")) { "bin/udevadm" }
-               else if is_file(join_path(root, "sbin/udevadm")) { "sbin/udevadm" }
-               else { return; };
-    if !is_dir(join_path(root, "usr/lib/udev/hwdb.d")) { return; }
-    let loader = join_path(root, "lib/ld-musl-x86_64.so.1");
-    chmod(loader, 0o755);
-    shell("'" + loader + "' --library-path '" + join_path(root, "lib") + ":" + join_path(root, "usr/lib") +
-        "' '" + join_path(root, tool) + "' hwdb --update --usr --root='" + root + "'");
-    if !is_file(join_path(root, "usr/lib/udev/hwdb.bin")) { throw "udevadm hwdb made no /usr/lib/udev/hwdb.bin"; }
-    target_mode(root, "usr/lib/udev/hwdb.bin", 0o644);
 }
 
 // Speed and locale fixes for /etc/profile.d scripts:

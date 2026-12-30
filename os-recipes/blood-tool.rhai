@@ -45,7 +45,19 @@ fn trim_end(text) {
     t
 }
 
-fn write_notice(tc, out_path) {
+fn find_blood_root(unpacked) {
+    if is_file(join_path(unpacked, "blood")) && is_dir(join_path(unpacked, "std-store")) {
+        return unpacked;
+    }
+    for entry in glob_list(join_path(unpacked, "*")) {
+        if is_dir(entry) && is_file(join_path(entry, "blood")) && is_dir(join_path(entry, "std-store")) {
+            return entry;
+        }
+    }
+    throw "the Blood archive contains no directory with blood and std-store";
+}
+
+fn write_notice(blood, out_path) {
     let text = trim_end(read_file(join_path(INPUTS.source, "notice/head.txt"))) + "\n";
     let entries = [
         ["Blood runtime LICENSE", "LICENSE"],
@@ -53,7 +65,7 @@ fn write_notice(tc, out_path) {
         ["Blood runtime UNICODE-LICENSE", "UNICODE-LICENSE.txt"],
     ];
     for item in entries {
-        let file = join_path(tc, "blood/" + item[1]);
+        let file = join_path(blood, item[1]);
         if is_file(file) {
             text += "\n" + RULE + "\n" + item[0] + " (" + item[1] + ")\n\n" + trim_end(read_file(file)) + "\n";
         }
@@ -70,7 +82,7 @@ fn build(src, out) {
         throw "source input lacks notice/head.txt";
     }
     let entries = parse_entries();
-    let tc = DEPS["blood-toolchain"].toolchain;
+    let tc = DEPS["blood-toolchain"];
     let work_src = join_path(WORK, "src");
     let blood_db = join_path(WORK, "blood-db");
     let blood_cache = join_path(WORK, "blood-cache");
@@ -78,9 +90,14 @@ fn build(src, out) {
     mkdir(blood_db);
     mkdir(blood_cache);
     copy_tree_contents(INPUTS.source, work_src);
+    let blood_unpacked = join_path(WORK, "blood");
+    mkdir(blood_unpacked);
+    extract(join_path(tc, "blood.tar.gz"), blood_unpacked);
+    let blood = find_blood_root(blood_unpacked);
+    chmod(join_path(blood, "blood"), 0o755);
 
     let env = #{
-        PATH: tc + "/blood:" + tc + "/clang/usr/bin:/usr/local/bin:/usr/bin:/bin",
+        PATH: blood + ":" + tc + "/clang/usr/bin:/usr/local/bin:/usr/bin:/bin",
         LD_LIBRARY_PATH: tc + "/clang/usr/lib64:/usr/lib64:/usr/lib",
         BLOOD_CC: tc + "/clang/usr/bin/clang",
         BLOOD_CPU: "generic",
@@ -96,7 +113,7 @@ fn build(src, out) {
         let bin = pair[1];
         let target = join_path(out, bin);
         exec_checked(
-            join_path(tc, "blood/blood"),
+            join_path(blood, "blood"),
             ["build", entry, "--release", "--db", blood_db, "-o", target],
             #{ cwd: work_src, env: env },
         );
@@ -109,7 +126,7 @@ fn build(src, out) {
         progress(done, entries.len(), "binaries built");
     }
 
-    write_notice(tc, join_path(out, "THIRD-PARTY-LICENSES.txt"));
+    write_notice(blood, join_path(out, "THIRD-PARTY-LICENSES.txt"));
 }
 
 fn verify(out) {

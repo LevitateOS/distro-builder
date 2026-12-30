@@ -2,7 +2,8 @@ const RECIPE_API = 1;
 // Pinned Blood compiler toolchain and locked Rocky 10 Clang build dependencies.
 //
 // Downloads the official Blood v0.0.25 Linux x86_64 archive (verified by SHA-256)
-// into `toolchain/blood/` and extracts the locked Rocky 10 Clang RPM set written
+// as `toolchain/blood.tar.gz`, still packed because its std-store has paths longer than
+// an input name may be (`blood-tool.rhai` unpacks it), and extracts the locked Rocky 10 Clang RPM set written
 // by `cargo xtask base blood-deps` into `toolchain/clang/`.
 const NEEDS = #{
     outputs: #{ toolchain: "directory" },
@@ -23,29 +24,8 @@ const BLOOD_VERSION = "0.0.25";
 const BLOOD_URL = "https://github.com/anomalyco/blood/releases/download/v0.0.25/blood-0.0.25-linux-x86_64.tar.gz";
 const BLOOD_SHA256 = "0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84";
 
-fn find_blood_root(unpacked) {
-    if is_file(join_path(unpacked, "blood")) && is_dir(join_path(unpacked, "std-store")) {
-        return unpacked;
-    }
-    for entry in glob_list(join_path(unpacked, "*")) {
-        if is_dir(entry) && is_file(join_path(entry, "blood")) && is_dir(join_path(entry, "std-store")) {
-            return entry;
-        }
-    }
-    throw "Blood " + BLOOD_VERSION + " archive contains no directory with blood and std-store";
-}
-
 fn build(src, out) {
-    let blood_archive = join_path(WORK, "blood.tar.gz");
-    let blood_unpacked = join_path(WORK, "blood-unpacked");
-    mkdir(blood_unpacked);
-    download(BLOOD_URL, blood_archive, BLOOD_SHA256);
-    extract(blood_archive, blood_unpacked);
-    let blood_root = find_blood_root(blood_unpacked);
-    let blood_out = join_path(out, "blood");
-    mkdir(blood_out);
-    copy_tree_contents(blood_root, blood_out);
-    chmod(join_path(blood_out, "blood"), 0o755);
+    download(BLOOD_URL, join_path(out, "blood.tar.gz"), BLOOD_SHA256);
 
     let rpms = join_path(WORK, "rpms");
     mkdir(rpms);
@@ -91,14 +71,12 @@ fn build(src, out) {
     }
     let ld_path = join_path(clang_out, "usr/lib64") + ":/usr/lib64:/usr/lib";
     let env = #{ LD_LIBRARY_PATH: ld_path };
-    let blood_ver = trim(exec_output(join_path(blood_out, "blood"), ["--version"]));
     let clang_ver = trim(exec_output(clang_bin, ["--version"], #{ env: env }));
-    if blood_ver == "" { throw "blood --version returned empty output"; }
     if clang_ver == "" { throw "clang --version returned empty output"; }
 }
 
 fn verify(out) {
-    for rel in ["blood/blood", "blood/std-store", "blood/LICENSE", "blood/THIRD-PARTY-NOTICES.md", "clang/usr/bin/clang"] {
+    for rel in ["blood.tar.gz", "clang/usr/bin/clang"] {
         let path = join_path(out, rel);
         if !exists(path) {
             throw "blood-toolchain is missing " + rel;

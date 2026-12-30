@@ -215,7 +215,12 @@ pub fn fill(variant: &Variant, name: &str, version: &str, url: &str, sha256: &st
         ensure!(text.matches(open).count() == 1, "{} does not have {open:?} once", path.display());
         Ok(text.replacen(open, filled, 1))
     };
-    let file = url.rsplit('/').next().unwrap_or_default();
+    // The apps' recipes have one source for each C library, named after LevitateOS and
+    // AcornOS; BLOODLOSS's archive takes the place of LevitateOS's.
+    let file = match url.rsplit('/').next().unwrap_or_default() {
+        "desktop-apps-bloodloss.tar.gz" => "desktop-apps-levitate.tar.gz",
+        file => file,
+    };
     text = once(&text, "version: \"0.0.0\"", &format!("version: \"{version}\""))?;
     let source = |url: &str, sha256: &str| format!("url: \"{url}\",\n        sha256: \"{sha256}\"");
     text = once(

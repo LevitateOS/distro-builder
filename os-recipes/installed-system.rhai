@@ -238,6 +238,13 @@ fn openrc_inittab(root, gettys) {
         line += "38400 " + console + " linux\n";
         inittab += line;
     }
+    // The live session runs on the installed system's tree, whose OpenRC services
+    // would open a second login on each of these consoles.
+    for service in ["getty", "serial-getty"] {
+        put(root, "etc/init.d/" + service,
+            "#!/sbin/openrc-run\ndescription=\"The live session's logins are in /etc/inittab\"\n\nstart() { return 0; }\nstop() { return 0; }\n",
+            0o755);
+    }
     // The live system: the installer on a console starts after the services.
     inittab += "::wait:/sbin/openrc default\n::ctrlaltdel:/sbin/reboot\n::shutdown:/sbin/openrc shutdown\n";
     put(root, "etc/inittab", inittab, 0o644);

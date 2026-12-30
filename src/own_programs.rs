@@ -388,15 +388,17 @@ pub(crate) fn add_to_system(variant: &Variant, rootfs: &Path, part: &Path) -> Re
     Ok(Own(own))
 }
 
-/// The two apps, with the desktop apps' archive that `recipes/rec-apps.rhai` pins: the
-/// default software set brings it already.
+/// The two apps, with the desktop apps' archive that `recipes/rec-apps.rhai` (or
+/// `recipes/rec-apps-bloodloss.rhai` on a Blood-tools system) pins: the default software
+/// set brings it already.
 fn apps(variant: &Variant) -> Result<Vec<Filled>> {
     let repo = &variant.repo_root;
-    let rec_apps = fs::read_to_string(repo.join("recipes/rec-apps.rhai")).context("reading recipes/rec-apps.rhai")?;
+    let recipe = if variant.contract.blood_tools { "recipes/rec-apps-bloodloss.rhai" } else { "recipes/rec-apps.rhai" };
+    let rec_apps = fs::read_to_string(repo.join(recipe)).with_context(|| format!("reading {recipe}"))?;
     let libc = crate::default_set::libc_name(variant.contract.profile.libc);
     let sources = crate::default_set::sources_of(&rec_apps, libc);
     let [(sha256, url)] = sources.as_slice() else {
-        anyhow::bail!("recipes/rec-apps.rhai has {} sources for {libc}, not one", sources.len());
+        anyhow::bail!("{recipe} has {} sources for {libc}, not one", sources.len());
     };
     APPS.iter()
         .map(|app| {

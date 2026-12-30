@@ -8,8 +8,10 @@
 //! libraries (`desktop.apps_build_packages`), as dynamically linked programs of the
 //! OS's C library. Its tree is stored as the prebuilt family `login-screen`
 //! (`prebuilt build` / `prebuilt publish login-screen <distro>`). No image carries
-//! it: it reaches a system only through the `login-screen` group recipe
-//! (`recipes/login-screen.rhai`), which pins the published release of each OS.
+//! it: it reaches a system only through the `login-screen` group recipe on
+//! LevitateOS and AcornOS (`recipes/login-screen.rhai`) and
+//! `login-screen-bloodloss` on BLOODLOSS (`recipes/login-screen-bloodloss.rhai`),
+//! which pin the published release of each OS.
 //!
 //! The source goes in as an offline closure (`tools::prepare_crate_source`): the
 //! crate's compile sources and the `dist/` and `assets/` files the recipe lays out

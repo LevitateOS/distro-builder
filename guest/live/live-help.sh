@@ -5,9 +5,11 @@ cat <<'EOF2'
 Install commands:
   disk-plan       plan, check and apply a disk layout (helper, or do it by hand)
   base-system     copy the system onto the disk and write its fstab
+  system-setup    time zone, language, name, accounts and software
+  boot-setup      make the disk start
+  agent-install   let your AI agent do all of it over the network, and watch
   install-docs    the install guide on its own
-  recsetup        set up the copied system: time zone, locale, accounts, ...
-  recpart / recstrap / recfstab / recchroot   the steps by hand
+  recpart / recstrap / recfstab / recchroot / recsetup   the steps by hand
 
 On the install screen, its bottom line lists the keys. On a console that
 runs the install screen, leaving the login shell (exit or Ctrl-D) brings

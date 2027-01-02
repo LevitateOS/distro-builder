@@ -404,6 +404,10 @@ pub(crate) fn write(variant: &Variant, rootfs: &Path, kernel: &Path, initramfs: 
     let cached_base = base_cache_key
         .as_ref()
         .map(|key| base_cache_dir.join(format!("{key}.tar.zst")));
+    let cached_split = base_cache_key
+        .as_ref()
+        .map(|key| base_cache_dir.join(format!("{key}.split.json")));
+    let mut base_split: Option<serde_json::Value> = None;
     if let Some(cached) = cached_base.as_ref().filter(|p| p.is_file()) {
         crate::tprintln!("[release] reusing cached {BASE_ARCHIVE}");
         if base_dest.exists() {
@@ -418,11 +422,15 @@ pub(crate) fn write(variant: &Variant, rootfs: &Path, kernel: &Path, initramfs: 
                 )
             })?;
         }
+        if let Some(split_path) = cached_split.as_ref().filter(|p| p.is_file()) {
+            base_split = fs::read_to_string(split_path)
+                .ok()
+                .and_then(|s| serde_json::from_str(&s).ok());
+        }
     } else {
-        crate::tprintln!("[release] writing {BASE_ARCHIVE} (the base tree, zstd -19)");
-        compress_into(&base_dest, |out| {
-            levitate_recipe::target::write_tar(rootfs, out).context("writing the base tree as tar")
-        })?;
+        let compiler_rel = levitate_recipe::runtime::IMAGE_LAYOUT.trim_start_matches('/');
+        crate::tprintln!("[release] writing {BASE_ARCHIVE} (two-frame base tree, zstd -19)");
+        base_split = compress_base_split(&base_dest, rootfs, compiler_rel)?;
         if let Some(cached) = &cached_base {
             if fs::create_dir_all(&base_cache_dir).is_ok() {
                 let tmp = base_cache_dir.join(format!(".tmp-{}.tar.zst", std::process::id()));
@@ -430,6 +438,12 @@ pub(crate) fn write(variant: &Variant, rootfs: &Path, kernel: &Path, initramfs: 
                 if fs::hard_link(&base_dest, &tmp).is_ok() || fs::copy(&base_dest, &tmp).is_ok() {
                     let _ = fs::rename(&tmp, cached);
                     let _ = fs::remove_file(&tmp);
+                }
+                if let (Some(split), Some(split_path)) = (&base_split, &cached_split) {
+                    let _ = distro_contract::runs::write_atomic(
+                        split_path,
+                        serde_json::to_string_pretty(split)?.as_bytes(),
+                    );
                 }
             }
         }
@@ -521,7 +535,18 @@ pub(crate) fn write(variant: &Variant, rootfs: &Path, kernel: &Path, initramfs: 
     // date) as the base it carries, also when the system part was reused.
     let mut manifest = installed.clone();
     let object = manifest.as_object_mut().context("the image's release record is an object")?;
-    object.insert("base".into(), empty());
+    let mut base_entry = empty();
+    if let Some(split) = base_split {
+        if let Some(obj) = base_entry.as_object_mut() {
+            if let Some(prefix) = split.get("prefix").cloned() {
+                obj.insert("prefix".into(), prefix);
+            }
+            if let Some(tail) = split.get("tail").cloned() {
+                obj.insert("tail".into(), tail);
+            }
+        }
+    }
+    object.insert("base".into(), base_entry);
     object.insert("boot".into(), empty());
     object.insert("iso".into(), empty());
     object.insert("sources".into(), empty());
@@ -557,6 +582,131 @@ pub(crate) fn append_file<W: Write>(tar: &mut tar::Builder<W>, name: &str, file:
     header.set_size(input.metadata()?.len());
     tar.append_data(&mut header, name, &mut input)
         .with_context(|| format!("archiving {}", file.display()))
+}
+
+/// Write `base.tar.zst` as two concatenated zstd frames when `tail_rel` exists in `rootfs`:
+/// frame 1 holds everything except `tail_rel` (no tar EOF blocks), frame 2 holds `tail_rel`
+/// plus tar EOF blocks. Returns `Some({"prefix": ..., "tail": ...})` when split.
+fn compress_base_split(
+    path: &Path,
+    rootfs: &Path,
+    tail_rel: &str,
+) -> Result<Option<serde_json::Value>> {
+    use sha2::Digest;
+    let partial = PathBuf::from(format!("{}.part", path.display()));
+    let frame2_path = PathBuf::from(format!("{}.tail.part", path.display()));
+    let _ = fs::remove_file(&partial);
+    let _ = fs::remove_file(&frame2_path);
+
+    let has_tail = rootfs.join(tail_rel).is_file();
+    let frame1_file = fs::File::create(&partial).with_context(|| format!("creating {}", partial.display()))?;
+    let mut zstd1 = Command::new("zstd")
+        .args(["-q", "-T0", "-19", "--no-progress", "-c"])
+        .stdin(Stdio::piped())
+        .stdout(frame1_file)
+        .spawn()
+        .context("starting zstd for base frame 1")?;
+
+    let tail_meta = (|| -> Result<Option<levitate_recipe::target::TarTail>> {
+        let mut input1 = std::io::BufWriter::new(zstd1.stdin.take().context("zstd has no stdin")?);
+        if has_tail {
+            let mut zstd2 = Command::new("zstd")
+                .args(["-q", "-T0", "-19", "--no-progress", "-c"])
+                .stdin(Stdio::piped())
+                .stdout(fs::File::create(&frame2_path).with_context(|| format!("creating {}", frame2_path.display()))?)
+                .spawn()
+                .context("starting zstd for base frame 2")?;
+            let mut tail_slot = Some(std::io::BufWriter::new(
+                zstd2.stdin.take().context("zstd frame 2 has no stdin")?,
+            ));
+            let res = levitate_recipe::target::write_tar_split(
+                rootfs,
+                Some(tail_rel),
+                &mut input1,
+                &mut tail_slot,
+            );
+            input1.flush()?;
+            drop(input1);
+            if let Some(mut w2) = tail_slot.take() {
+                w2.flush()?;
+            }
+            let st2 = zstd2.wait().context("waiting for zstd frame 2")?;
+            let tail = res?;
+            if !st2.success() {
+                bail!("zstd frame 2 failed: {st2}");
+            }
+            Ok(tail)
+        } else {
+            levitate_recipe::target::write_tar(rootfs, &mut input1)
+                .context("writing the base tree as tar")?;
+            input1.flush()?;
+            Ok(None)
+        }
+    })();
+    let st1 = zstd1.wait().context("waiting for zstd frame 1")?;
+    let tail = match tail_meta {
+        Ok(t) if st1.success() => t,
+        Ok(_) => {
+            let _ = fs::remove_file(&partial);
+            let _ = fs::remove_file(&frame2_path);
+            bail!("zstd frame 1 failed: {st1}");
+        }
+        Err(err) => {
+            let _ = fs::remove_file(&partial);
+            let _ = fs::remove_file(&frame2_path);
+            return Err(err);
+        }
+    };
+
+    let split = if let Some(tail) = tail {
+        // Compute frame 1 size and SHA-256 before appending frame 2.
+        let mut f1 = fs::File::open(&partial)?;
+        let prefix_size = f1.metadata()?.len();
+        let mut hasher = sha2::Sha256::new();
+        std::io::copy(&mut f1, &mut HashWriter(&mut hasher))?;
+        let prefix_sha256 = format!("{:x}", hasher.finalize());
+        drop(f1);
+
+        let mut combined = fs::OpenOptions::new().append(true).open(&partial)?;
+        let mut f2 = fs::File::open(&frame2_path)?;
+        std::io::copy(&mut f2, &mut combined)?;
+        combined.flush()?;
+        drop(f2);
+        let _ = fs::remove_file(&frame2_path);
+        Some(serde_json::json!({
+            "prefix": {
+                "size": prefix_size,
+                "sha256": prefix_sha256,
+            },
+            "tail": {
+                "path": tail.path,
+                "size": tail.size,
+                "sha256": tail.sha256,
+                "mode": tail.mode,
+                "uid": tail.uid,
+                "gid": tail.gid,
+            }
+        }))
+    } else {
+        let _ = fs::remove_file(&frame2_path);
+        None
+    };
+
+    fs::rename(&partial, path).with_context(|| format!("moving {} into place", path.display()))?;
+    Ok(split)
+}
+
+struct HashWriter<'a>(&'a mut sha2::Sha256);
+
+impl Write for HashWriter<'_> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        use sha2::Digest;
+        self.0.update(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 /// Streams what `write` produces through `zstd -T0 -19` into `path` (written

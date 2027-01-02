@@ -48,8 +48,9 @@ const fn tool(package: &'static str, binary: Option<&'static str>, layer: ToolLa
 /// only. The others are the system's own programs, in every system's base and
 /// each a package (`crate::own_programs`), so every release replaces them and
 /// an update can bring one by itself: recab, recboot, recguest, recipe,
-/// recupdate, recmcp (built with its `system` feature; AcornOCI leaves it out
-/// and installs its own container-only build) and recagent. recab is in the
+/// recupdate, recmcp (built with its `system` feature) and recagent; AcornOCI keeps
+/// recipe and recagent, and
+/// has a build of recmcp without that feature. recab is in the
 /// base of both install modes; only an A/B install's boot step (`recsetup
 /// --boot ab`) writes and enables its `recab-started` service, and on a mutable
 /// system every A/B command refuses. recinit-boot is built with recboot and

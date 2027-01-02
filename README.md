@@ -322,7 +322,7 @@ sections 1 and 2; `src/compose.rs`), each a timeline step:
 
 LevitateOS, EmberOS and AcornOS run uutils coreutils (Rust)
 (`src/core_utilities.rs`). On LevitateOS and EmberOS it is the only one; AcornOS
-keeps GNU coreutils beside it, and AcornOCI has both with AcornOS's base tree.
+keeps GNU coreutils beside it, and AcornOCI has BusyBox's alone.
 
 - The pin is `os-recipes/uutils-coreutils/metadata.rhai`, one version for all:
   upstream's glibc program for LevitateOS (it reads users and groups through

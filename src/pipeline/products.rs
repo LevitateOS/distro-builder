@@ -106,9 +106,9 @@ pub fn prepare_product(
     let rootfs = create_empty_overlay_dir(dir, ROOTFS_SOURCE_DIR)?;
     levitate_recipe::target::merge_tree(&system.tree(), &rootfs)
         .with_context(|| format!("copying the system part's tree into {}", rootfs.display()))?;
-    // The container reuses the shared system part, then strips what a
-    // container must not carry (no A/B, no boot, no kernel, no recab), so the
-    // part cache stays shared with the ISO products.
+    // The container reuses the shared system part, then keeps the
+    // few parts of a base image, so the part cache stays shared with the ISO
+    // products.
     if product == ProductId::Container {
         crate::container::filter_tree(variant, &rootfs)
             .with_context(|| format!("filtering the container tree in {}", rootfs.display()))?;
